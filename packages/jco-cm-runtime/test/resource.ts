@@ -2,7 +2,7 @@ import { expect, suite, test } from 'vitest';
 
 import { tableRep } from '../src/intrinsics/resource-entry.js';
 import * as resource from '../src/intrinsics/resource.js';
-import { CM_RUNTIME_API_VERSION, type ResourceModule } from '../src/runtime.js';
+import { CM_RUNTIME_API_VERSION, type ResourceModule, type ResourceTable } from '../src/runtime.js';
 
 const TABLE_FLAG = 1 << 30;
 const TABLE_OWN = 2 ** 32;
@@ -45,6 +45,39 @@ suite('resource intrinsics', () => {
         const removeContext = context as unknown as Parameters<typeof tableRemove>[0];
         expect(() => tableRemove(removeContext, table, handle)).toThrow(`unknown handle index ${handle >>> 0}`);
         expect(tableGet(context, table, 1)).toEqual({ rep: 42, scope: 0, own: true });
+    });
+
+    test('distinguishes resources in sibling tables until their indices are released', () => {
+        const indexSpaces = resource.initializeHandleIndexSpaces();
+        const removal = { ...context, indexSpaces, scopeTasks: new Map() };
+        const makeTable = (kind: string): ResourceTable =>
+            Object.assign([TABLE_FLAG, 0], { _resourceKind: kind, _componentIdx: 0, _createdReps: new Set<number>() });
+        const host = makeTable('host-defined resource');
+        const guest = makeTable('guest-defined resource');
+        host._resourcePeers = guest._resourcePeers = [host, guest];
+        const handle = resource.tableCreateOwn(indexSpaces, host, 42);
+        for (const read of [tableGet, tableRep]) {
+            expect(() => read(context, guest, handle)).toThrow(
+                'handle index 1 used with the wrong type, expected guest-defined resource but found a different host-defined resource',
+            );
+        }
+        expect(() => tableRemove(removal, guest, handle)).toThrow('used with the wrong type');
+        expect(tableRemove(removal, host, handle).rep).toBe(42);
+        expect(() => tableGet(context, guest, handle)).toThrow('unknown handle index 1');
+        expect(resource.tableCreateOwn(indexSpaces, guest, 7)).toBe(handle);
+        expect(tableRep(context, guest, handle)).toBe(7);
+    });
+
+    test('a failed ownership transfer preserves the borrow and the destination table', () => {
+        const indexSpaces = resource.initializeHandleIndexSpaces();
+        const source = Object.assign([TABLE_FLAG, 0], { _createdReps: new Set<number>() });
+        const tables = [source];
+        const transfer = { ...context, tables, indexSpaces, scopeTasks: new Map() };
+        const handle = resource.tableCreateBorrow(indexSpaces, source, 42, 7);
+        expect(() => resource.transferOwn(transfer, handle, 0, 1)).toThrow('cannot lift a borrow handle as own');
+        expect(tables).toHaveLength(1);
+        expect(tableGet(context, source, handle)).toEqual({ rep: 42, scope: 7, own: false });
+        expect(tableRemove(transfer, source, handle).rep).toBe(42);
     });
 
     test.concurrent('uses only the explicit context, including reentrant table reads', () => {

@@ -59,6 +59,7 @@ export interface ResourceModule {
         context: ResourceTableRemoveContext,
         table: ResourceTable,
         handle: ResourceHandle,
+        requireOwn?: boolean,
     ) => ResourceTableEntry;
     readonly transferBorrow: (
         context: ResourceTransferBorrowContext,
@@ -79,6 +80,8 @@ export interface ResourceModule {
 /** Resizable pair slots and the metadata actually owned by this table. */
 export interface ResourceTable extends Array<number> {
     _componentIdx?: number;
+    _resourceKind?: string;
+    _resourcePeers?: readonly ResourceTable[];
     _createdReps: Set<ResourceRep>;
 }
 export interface HandleIndexSpace {

@@ -2089,6 +2089,23 @@ impl<'a> Instantiator<'a, '_> {
             self.src.js,
             "handleTable{rtid}._componentIdx = {component_idx};"
         );
+        // Resource tables of one instance share handle indices. Inspect sibling
+        // tables only on a failed lookup, so successful operations need no owner map.
+        let kind = if is_imported {
+            "host-defined resource"
+        } else {
+            "guest-defined resource"
+        };
+        uwriteln!(self.src.js, "handleTable{rtid}._resourceKind = '{kind}';");
+        if let Some(peer) = self
+            .resource_tables_initialized
+            .keys()
+            .find(|peer| self.types[**peer].unwrap_concrete_instance().as_u32() == component_idx)
+        {
+            let peer = peer.as_u32();
+            uwriteln!(self.src.js, "handleTable{rtid}._resourcePeers = handleTable{peer}._resourcePeers ??= [handleTable{peer}];
+                handleTable{rtid}._resourcePeers.push(handleTable{rtid});");
+        }
         if is_imported {
             let ridx = resource_idx.as_u32();
             let first_table = !self.resources_initialized.contains_key(&resource_idx);
@@ -8305,8 +8322,8 @@ pub fn gen_flat_lift_fn_js_expr(
             instantiator.add_intrinsic(Intrinsic::SymbolResourceRep);
             instantiator.add_intrinsic(Intrinsic::SymbolDispose);
             instantiator.add_intrinsic(Intrinsic::Resource(ResourceIntrinsic::ResourceTableRemove));
-            instantiator
-                .add_intrinsic(Intrinsic::Resource(ResourceIntrinsic::ResourceTableOwnFlag));
+            instantiator.add_intrinsic(Intrinsic::Resource(ResourceIntrinsic::ResourceTableGet));
+            instantiator.add_intrinsic(Intrinsic::WebAssemblyRuntimeError);
             let f = instantiator
                 .bindgen
                 .intrinsic_call_prefix(Intrinsic::Lift(LiftIntrinsic::LiftFlatOwn));
@@ -8381,7 +8398,16 @@ pub fn gen_flat_lift_fn_js_expr(
                                     Intrinsic::Resource(ResourceIntrinsic::ResourceTableRemove),
                                     &format!("handleTable{tid}, handle"),
                                 );
-                                let rsc_own_flag = ResourceIntrinsic::ResourceTableOwnFlag.name();
+                                let get = instantiator.bindgen.runtime().call(
+                                    Intrinsic::Resource(ResourceIntrinsic::ResourceTableGet),
+                                    &format!("handleTable{tid}, handle"),
+                                );
+                                let error = instantiator
+                                    .bindgen
+                                    .intrinsic(Intrinsic::WebAssemblyRuntimeError);
+                                let check =
+                                    crate::intrinsics::resource::check_owned_entry("entry", &error);
+                                let checked_entry = format!("const entry = {get}; {check}");
                                 let component_idx = component_idx.as_u32();
 
                                 // Mirrors `Instruction::HandleLift` in `function_bindgen.rs`:
@@ -8391,7 +8417,8 @@ pub fn gen_flat_lift_fn_js_expr(
                                     format!(
                                         r#"
                                       (handle) => {{
-                                          const rep = handleTable{tid}[handle * 2 + 1] % {rsc_own_flag};
+                                          {checked_entry}
+                                          const rep = entry.rep;
                                           let resourceObj = captureTable{rid}.get(rep);
                                           if (!resourceObj) {{
                                               resourceObj = Object.create({local_name}.prototype);
@@ -8440,6 +8467,7 @@ pub fn gen_flat_lift_fn_js_expr(
                                     format!(
                                         r#"
                                       (handle) => {{
+                                          {checked_entry}
                                           const resourceObj = Object.create({local_name}.prototype);
                                           Object.defineProperty(resourceObj, {symbol_resource_handle}, {{
                                               writable: true,
