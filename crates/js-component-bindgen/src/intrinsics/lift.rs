@@ -311,7 +311,7 @@ impl LiftIntrinsic {
 
                         if (ctx.useDirectParams) {{
                             if (ctx.params.length === 0) {{ throw new Error('expected at least a single i32 argument'); }}
-                            val = ctx.params[0] === 1;
+                            val = ctx.params[0] !== 0;
                             ctx.params = ctx.params.slice(1);
                             return [val, ctx];
                         }}
@@ -320,7 +320,7 @@ impl LiftIntrinsic {
                             throw new Error(`insufficient storage ([${{ctx.storageLen}}] bytes) for lift (bool requires 1 byte)`);
                         }}
 
-                        val = new DataView(ctx.memory.buffer).getUint8(ctx.storagePtr, true) === 1;
+                        val = new DataView(ctx.memory.buffer).getUint8(ctx.storagePtr, true) !== 0;
 
                         ctx.storagePtr += 1;
                         if (ctx.storageLen !== undefined) {{ ctx.storageLen -= 1; }}
@@ -344,7 +344,7 @@ impl LiftIntrinsic {
 
                         if (ctx.useDirectParams) {{
                             if (ctx.params.length === 0) {{ throw new Error('expected at least a single i32 argument'); }}
-                            val = ctx.params[0];
+                            val = ctx.params[0] << 24 >> 24;
                             ctx.params = ctx.params.slice(1);
                             return [val, ctx];
                         }}
@@ -376,7 +376,7 @@ impl LiftIntrinsic {
 
                         if (ctx.useDirectParams) {{
                             if (ctx.params.length === 0) {{ throw new Error('expected at least a single i32 argument'); }}
-                            val = ctx.params[0];
+                            val = ctx.params[0] & 0xff;
                             ctx.params = ctx.params.slice(1);
                             return [val, ctx];
                         }}
@@ -409,7 +409,7 @@ impl LiftIntrinsic {
 
                         if (ctx.useDirectParams) {{
                             if (ctx.params.length === 0) {{ throw new Error('expected at least a single i32 argument'); }}
-                            val = ctx.params[0];
+                            val = ctx.params[0] << 16 >> 16;
                             ctx.params = ctx.params.slice(1);
                             return [val, ctx];
                         }}
@@ -441,7 +441,7 @@ impl LiftIntrinsic {
 
                         if (ctx.useDirectParams) {{
                             if (ctx.params.length === 0) {{ throw new Error('expected at least a single i32 argument'); }}
-                            val = ctx.params[0];
+                            val = ctx.params[0] & 0xffff;
                             ctx.params = ctx.params.slice(1);
                             return [val, ctx];
                         }}
@@ -1329,7 +1329,7 @@ impl LiftIntrinsic {
                     "{}"
                 };
                 let finish_value = if render_args.transpile_opts.flags_as_bigint {
-                    "val = BigInt(bits >>> 0);"
+                    "val = BigInt.asUintN(names.length, BigInt(bits >>> 0));"
                 } else {
                     r#"
                             for (const name of names) {
