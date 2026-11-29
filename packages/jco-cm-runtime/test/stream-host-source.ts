@@ -243,7 +243,7 @@ suite.concurrent('host reads of a stream lowered from the host', () => {
         expect(await s.read.read(8)).toEqual(done);
     });
 
-    test('a cancel that lost to the host does not cancel the next guest read', async () => {
+    test.each([false, true])('a stale cancel leaves the next read alone (cancel next: %s)', async (cancelNext) => {
         const arrive: ((result: IteratorResult<unknown>) => void)[] = [];
         const source = {
             [Symbol.asyncIterator]() {
@@ -270,9 +270,17 @@ suite.concurrent('host reads of a stream lowered from the host', () => {
 
         // The guest starts its next read; the earlier cancellation must not touch it.
         expect(stream.streamRead(ops.readable, opts, s.index, 0, 1)).toBe(0xffffffff);
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        const afterFirstTimer = new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (cancelNext) {
+            expect(stream.streamCancelRead(ops.readable, opts, s.index)).toBe(0xffffffff);
+        }
+        await afterFirstTimer;
         expect(s.read.hasPendingEvent()).toBe(false);
         expect(s.read.isCopying()).toBe(true);
+        if (cancelNext) {
+            await s.read.waitForPendingEvent();
+            expect(s.read.getPendingEvent()!.payload1).toBe(s.StreamEnd.CopyResult.CANCELLED);
+        }
     });
 
     test('pending on the source end when the stream is dropped', async () => {
