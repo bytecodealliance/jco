@@ -1095,7 +1095,7 @@ mod tests {
             r#"(assert_malformed (module binary "\00as") "unexpected end")"#,
             r#"(assert_malformed (component binary "\00asm\0d\00\01\00\01\08") "unexpected end")"#,
         ] {
-            with_wast_fixture(source, |path| run(path))?;
+            with_wast_fixture(source, run)?;
         }
         for source in [
             r#"(assert_malformed (module (func (result i32))) "type mismatch")"#,
