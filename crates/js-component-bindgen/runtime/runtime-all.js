@@ -1,5 +1,5 @@
-// @bytecodealliance/jco-cm-runtime@0.1.0
-// generated from commit 86ce2867063fb255544839d9e9cb9a00fdc2858f
+// @bytecodealliance/jco-cm-runtime@0.0.2
+// generated from commit 5a08a0e87c8b459edb414143f4dbed03ae939495
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -10,7 +10,11 @@ const RESOURCE_TABLE_FLAG = 1 << 30;
 /** Read a live entry from this table. A hole can belong to another handle kind. */
 function checkedEntryValue(context, table, handle, scope) {
 	const value = table[handle * 2 + 1];
-	if (value === void 0 || (scope & 1073741824) !== 0) throw new context.RuntimeError(`unknown handle index ${handle >>> 0}`);
+	if (value === void 0 || (scope & 1073741824) !== 0) {
+		const owner = table._resourcePeers?.find((peer) => peer[handle * 2 + 1] !== void 0 && (peer[handle * 2] & 1073741824) === 0);
+		if (owner) throw new context.RuntimeError(`handle index ${handle} used with the wrong type, expected ${table._resourceKind} but found a different ${owner._resourceKind}`);
+		throw new context.RuntimeError(`unknown handle index ${handle >>> 0}`);
+	}
 	return value;
 }
 /** The lower 32 bits hold the complete rep for both owned and borrowed handles. */
@@ -1841,11 +1845,12 @@ const tableCreateOwn = (spaces, table, rep, trackRep = true) => {
 const tableEnsureBorrowDrop = (table, handle, scope) => {
 	if (table[handle * 2] === scope) throw new TypeError("Resource borrow was not dropped at end of call");
 };
-const tableRemove = (context, table, handle) => {
+const tableRemove = (context, table, handle, requireOwn = false) => {
 	const scope = table[handle * 2];
 	const value = checkedEntryValue(context, table, handle, scope);
 	const own = value >= RESOURCE_TABLE_OWN;
 	const rep = own ? value - RESOURCE_TABLE_OWN : value;
+	if (requireOwn && !own) throw new context.RuntimeError("cannot lift a borrow handle as own");
 	if (own && scope !== 0) throw new context.RuntimeError("cannot remove owned resource while borrowed");
 	const borrowTask = own ? void 0 : context.scopeTasks.get(scope);
 	table[handle * 2] = RESOURCE_TABLE_FLAG;
@@ -1888,7 +1893,7 @@ const transferBorrow = (context, handle, fromTid, toTid) => {
 };
 const transferBorrowValidLifting = transferBorrow;
 const transferOwn = (context, handle, fromTid, toTid) => {
-	const { rep } = tableRemove(context, context.tables[fromTid], handle);
+	const { rep } = tableRemove(context, context.tables[fromTid], handle, true);
 	return tableCreateOwn(context.indexSpaces, getOrCreateTable(context.tables, toTid), rep);
 };
 const callDestructor = (context, { componentIdx, dtor, rep }) => {
@@ -2851,7 +2856,7 @@ function defineManagedBuffer() {
 					componentIdx: this.#componentIdx,
 					stringEncoding: this.#elemMeta.stringEncoding,
 					liftResource: opts.transferResources ? (handle, tableIdx) => {
-						const { rep } = tableRemove(this.#context, this.#context.tables[tableIdx], handle);
+						const { rep } = tableRemove(this.#context, this.#context.tables[tableIdx], handle, true);
 						return { rep };
 					} : void 0
 				});
