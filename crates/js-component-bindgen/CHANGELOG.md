@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.20.2] - 2026-11-29
+
+### 🐛 Bug Fixes
+
+- _(bindgen)_ canonicalize narrow integers, booleans and flags by @vados-cosmonic
+
+- _(bindgen)_ preserve temporary names when lifting borrows by @vados-cosmonic in #2574
+
+- _(bindgen)_ accept JavaScript names for top-level async exports by @vados-cosmonic
+
+- _(bindgen)_ trap core exceptions escaping lifted exports by @vados-cosmonic
+
+
+### 🎨 Styling
+
+- _(bindgen)_ format scalar lifting checks by @vados-cosmonic in #2572
+
+
+
+
 ## [2.20.1] - 2026-11-27
 
 ### 🚀 Features
