@@ -56,7 +56,7 @@ function liftFlatBoolDirect(ctx: TaskLiftContext): unknown {
     if (remainingParams(ctx) === 0) {
         throw new Error('expected at least a single i32 argument');
     }
-    val = readParam(ctx, 0) === 1;
+    val = readParam(ctx, 0) !== 0;
     consumeParams(ctx, 1);
     return val;
 }
@@ -69,7 +69,7 @@ function liftFlatBoolMemory(ctx: TaskLiftContext): unknown {
         throw new Error(`insufficient storage ([${ctx.storageLen}] bytes) for lift (bool requires 1 byte)`);
     }
 
-    val = memoryView(ctx).getUint8(ctx.storagePtr!) === 1;
+    val = memoryView(ctx).getUint8(ctx.storagePtr!) !== 0;
 
     ctx.storagePtr! += 1;
     if (ctx.storageLen !== undefined) {
@@ -89,7 +89,7 @@ export function liftFlatS8(ctx: TaskLiftContext): [unknown, TaskLiftContext] {
         if (ctx.params.length === 0) {
             throw new Error('expected at least a single i32 argument');
         }
-        const value = ctx.params[0];
+        const value = ((ctx.params[0] as number) << 24) >> 24;
         ctx.params = ctx.params.slice(1);
         return [value, ctx];
     }
@@ -98,7 +98,7 @@ export function liftFlatS8(ctx: TaskLiftContext): [unknown, TaskLiftContext] {
 
 function liftFlatS8Direct(ctx: TaskLiftContext): unknown {
     DEBUG: debugLog('[_liftFlatS8()] args', { ctx });
-    return takeParam(ctx, 'expected at least a single i32 argument');
+    return ((takeParam(ctx, 'expected at least a single i32 argument') as number) << 24) >> 24;
 }
 
 function liftFlatS8Memory(ctx: TaskLiftContext): unknown {
@@ -128,7 +128,7 @@ export function liftFlatU8(ctx: TaskLiftContext): [unknown, TaskLiftContext] {
         if (ctx.params.length === 0) {
             throw new Error('expected at least a single i32 argument');
         }
-        const value = ctx.params[0];
+        const value = (ctx.params[0] as number) & 0xff;
         ctx.params = ctx.params.slice(1);
         return [value, ctx];
     }
@@ -141,7 +141,7 @@ function liftFlatU8Value(ctx: TaskLiftContext): unknown {
 
 function liftFlatU8Direct(ctx: TaskLiftContext): unknown {
     DEBUG: debugLog('[_liftFlatU8()] args', { ctx });
-    return takeParam(ctx, 'expected at least a single i32 argument');
+    return (takeParam(ctx, 'expected at least a single i32 argument') as number) & 0xff;
 }
 
 function liftFlatU8Memory(ctx: TaskLiftContext): unknown {
@@ -172,7 +172,7 @@ export function liftFlatS16(ctx: TaskLiftContext): [unknown, TaskLiftContext] {
         if (ctx.params.length === 0) {
             throw new Error('expected at least a single i32 argument');
         }
-        const value = ctx.params[0];
+        const value = ((ctx.params[0] as number) << 16) >> 16;
         ctx.params = ctx.params.slice(1);
         return [value, ctx];
     }
@@ -181,7 +181,7 @@ export function liftFlatS16(ctx: TaskLiftContext): [unknown, TaskLiftContext] {
 
 function liftFlatS16Direct(ctx: TaskLiftContext): unknown {
     DEBUG: debugLog('[_liftFlatS16()] args', { ctx });
-    return takeParam(ctx, 'expected at least a single i32 argument');
+    return ((takeParam(ctx, 'expected at least a single i32 argument') as number) << 16) >> 16;
 }
 
 function liftFlatS16Memory(ctx: TaskLiftContext): unknown {
@@ -211,7 +211,7 @@ export function liftFlatU16(ctx: TaskLiftContext): [unknown, TaskLiftContext] {
         if (ctx.params.length === 0) {
             throw new Error('expected at least a single i32 argument');
         }
-        const value = ctx.params[0];
+        const value = (ctx.params[0] as number) & 0xffff;
         ctx.params = ctx.params.slice(1);
         return [value, ctx];
     }
@@ -224,7 +224,7 @@ function liftFlatU16Value(ctx: TaskLiftContext): unknown {
 
 function liftFlatU16Direct(ctx: TaskLiftContext): unknown {
     DEBUG: debugLog('[_liftFlatU16()] args', { ctx });
-    return takeParam(ctx, 'expected at least a single i32 argument');
+    return (takeParam(ctx, 'expected at least a single i32 argument') as number) & 0xffff;
 }
 
 function liftFlatU16Memory(ctx: TaskLiftContext): unknown {
@@ -1157,7 +1157,7 @@ export function liftFlatFlags(
         }
 
         if (_context.asBigInt) {
-            val = BigInt(bits >>> 0);
+            val = BigInt.asUintN(names.length, BigInt(bits >>> 0));
         } else {
             for (const name of names) {
                 (val as Record<string, boolean>)[name] = (bits & 1) === 1;

@@ -83,11 +83,11 @@ function indirect(buffer: ArrayBuffer, storagePtr = 0, storageLen = buffer.byteL
     return { componentIdx: 0, params: [], memory: { buffer }, storagePtr, storageLen };
 }
 const primitives: [string, TaskLiftFn, number | bigint, unknown, number, string][] = [
-    ['bool', lift.liftFlatBool, 1, true, 1, 'setUint8'],
-    ['s8', lift.liftFlatS8, -128, -128, 1, 'setInt8'],
-    ['u8', lift.liftFlatU8, 255, 255, 1, 'setUint8'],
-    ['s16', lift.liftFlatS16, -32768, -32768, 2, 'setInt16'],
-    ['u16', lift.liftFlatU16, 65535, 65535, 2, 'setUint16'],
+    ['bool', lift.liftFlatBool, 2, true, 1, 'setUint8'],
+    ['s8', lift.liftFlatS8, 0xff80, -128, 1, 'setInt8'],
+    ['u8', lift.liftFlatU8, 0x1ff, 255, 1, 'setUint8'],
+    ['s16', lift.liftFlatS16, 0x18000, -32768, 2, 'setInt16'],
+    ['u16', lift.liftFlatU16, -1, 65535, 2, 'setUint16'],
     ['s32', lift.liftFlatS32, -2147483648, -2147483648, 4, 'setInt32'],
     ['u32', lift.liftFlatU32, -1, 0xffffffff, 4, 'setUint32'],
     ['s64', lift.liftFlatS64, -9223372036854775808n, -9223372036854775808n, 8, 'setBigInt64'],
@@ -399,7 +399,7 @@ test.concurrent('map and flags consume their original layouts and selected bigin
     expect(ctx.useDirectParams).toBe(true);
     const meta = { names: ['a', 'b'], size32: 1, align32: 1, intSizeBytes: 1 };
     expect(lift.liftFlatFlags({ asBigInt: false }, meta)(direct([2]))[0]).toEqual({ a: false, b: true });
-    expect(lift.liftFlatFlags({ asBigInt: true }, meta)(direct([3]))[0]).toBe(3n);
+    expect(lift.liftFlatFlags({ asBigInt: true }, meta)(direct([0xff]))[0]).toBe(3n);
 });
 test.concurrent('owned resources use their lazy class and explicit live resource capability', () => {
     let calls = 0;
