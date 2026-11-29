@@ -55,6 +55,7 @@ export function initializeStreamEndClass(_context: StreamEndClassContext): Strea
         #elemMeta: StreamElementMetadata;
         // held by both write and read ends
         #pendingBufferMeta: StreamPendingBufferMeta;
+        #cancelToken: symbol | undefined;
 
         // table index that the stream is in (can change after a stream transfer)
         #streamTableIdx: number;
@@ -641,6 +642,7 @@ export function initializeStreamEndClass(_context: StreamEndClassContext): Strea
 
         cancel() {
             DEBUG: debugLog('[StreamEnd#cancel()]');
+            const token = (this.#cancelToken = Symbol());
             const completeCancel = () => {
                 if (this.isDropped()) {
                     return;
@@ -649,7 +651,7 @@ export function initializeStreamEndClass(_context: StreamEndClassContext): Strea
                 // injection may have completed the copy, the cancel returned,
                 // and the guest started a new read on this end. Only a copy
                 // that is still being cancelled may be cancelled here.
-                if (this.getCopyState() !== StreamEnd.CopyState.CANCELLING_COPY) {
+                if (this.#cancelToken !== token || this.getCopyState() !== StreamEnd.CopyState.CANCELLING_COPY) {
                     return;
                 }
                 // Host injection may complete the copy before this deferred
