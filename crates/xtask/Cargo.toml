@@ -18,3 +18,5 @@ wit-component = { workspace = true }
 wit-encoder = { workspace = true }
 xshell = { workspace = true }
 wast = { workspace = true }
+wasm-encoder = { workspace = true, features = ["wasmparser", "component-model"] }
+wasmparser = { workspace = true, features = ["features", "component-model"] }
