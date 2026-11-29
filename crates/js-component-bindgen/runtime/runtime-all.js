@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.2
-// generated from commit 52a08fd170a9d0f3f1257b3dde715614cfd3adf5
+// generated from commit 14859173ccd812c3bfafed3d2b4b6ca574da4ea7
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -10255,6 +10255,7 @@ function initializeStreamEndClass(_context) {
 		#waitable;
 		#elemMeta;
 		#pendingBufferMeta;
+		#cancelToken;
 		#streamTableIdx;
 		#handle;
 		#globalStreamMapRep;
@@ -10635,9 +10636,10 @@ function initializeStreamEndClass(_context) {
 		}
 		cancel() {
 			DEBUG: debugLog("[StreamEnd#cancel()]");
+			const token = this.#cancelToken = Symbol();
 			const completeCancel = () => {
 				if (this.isDropped()) return;
-				if (this.getCopyState() !== _a.CopyState.CANCELLING_COPY) return;
+				if (this.#cancelToken !== token || this.getCopyState() !== _a.CopyState.CANCELLING_COPY) return;
 				if (this.hasPendingEvent()) return;
 				if (this.#hostCancelFn?.()) return;
 				this.resetAndNotifyPending(_a.CopyResult.CANCELLED);
