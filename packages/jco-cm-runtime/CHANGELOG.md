@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.3] - 2026-11-29
+
+### 🐛 Bug Fixes
+
+- _(runtime)_ scope deferred cancellation to its stream read by @vados-cosmonic
+
+- _(runtime)_ check resource types and ownership before transfer by @vados-cosmonic
+
 ## [0.0.2] - 2026-11-28
 
 ### 🚀 Features
