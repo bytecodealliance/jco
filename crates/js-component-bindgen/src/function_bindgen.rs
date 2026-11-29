@@ -3347,7 +3347,7 @@ impl Bindgen for FunctionBindgen<'_> {
                             Intrinsic::Resource(ResourceIntrinsic::ResourceTableRemove),
                             &format!("handleTable{tid}, {handle}"),
                         );
-                        let own_entry = format!("ownedEntry{}", self.tmp());
+                        let own_entry = format!("{handle}Entry");
                         if is_own {
                             let get = self.intrinsic_call(
                                 Intrinsic::Resource(ResourceIntrinsic::ResourceTableGet),
