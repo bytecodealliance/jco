@@ -62,6 +62,7 @@ fn convert_wast_file(
         "#
     )?;
 
+    let mut checked_malformed = false;
     let mut primary_module_seen = false;
     let mut artifacts = Vec::new();
     let mut definitions = HashMap::new();
@@ -143,8 +144,22 @@ fn convert_wast_file(
                     )?;
                 }
             }
-            wast::WastDirective::AssertMalformed { .. } => {
-                bail!("unsupported directive AssertMalformed")
+            wast::WastDirective::AssertMalformed {
+                mut module,
+                message,
+                ..
+            } => {
+                let kind = quote_wat_kind(&module);
+                let diagnostic = match module.encode() {
+                    Err(error) => error.to_string(),
+                    Ok(bytes) => decode_binary(&bytes, kind)?
+                        .context("assert_malformed accepted a well-formed binary")?,
+                };
+                ensure!(
+                    diagnostic.contains(message),
+                    "assert_malformed expected {message:?}, got {diagnostic:?}"
+                );
+                checked_malformed = true;
             }
             wast::WastDirective::AssertInvalid {
                 module, message, ..
@@ -245,7 +260,7 @@ fn convert_wast_file(
     }
 
     ensure!(
-        !artifacts.is_empty(),
+        checked_malformed || !artifacts.is_empty(),
         "wast file did not contain an executable module or component"
     );
 
@@ -297,6 +312,128 @@ fn encoded_kind(encoded: &[u8]) -> Result<&'static str> {
         Some(b"\0asm\x0d\0\x01\0") => Ok("component"),
         Some(b"\0asm\x01\0\0\0") => Ok("module"),
         _ => bail!("encoded WAT artifact has an unknown binary kind"),
+    }
+}
+
+fn quote_wat_kind(quote_wat: &wast::QuoteWat<'_>) -> &'static str {
+    match quote_wat {
+        wast::QuoteWat::Wat(wast::Wat::Module(_)) | wast::QuoteWat::QuoteModule(..) => "module",
+        wast::QuoteWat::Wat(wast::Wat::Component(_)) | wast::QuoteWat::QuoteComponent(..) => {
+            "component"
+        }
+    }
+}
+
+/// Decode binary grammar without semantic validation. A module with an invalid
+/// function stack is `assert_invalid`, never evidence for `assert_malformed`.
+fn decode_binary(bytes: &[u8], kind: &str) -> Result<Option<String>> {
+    use wasm_encoder::reencode::{Error, Reencode, ReencodeComponent};
+    struct SyntaxDecoder;
+    impl Reencode for SyntaxDecoder {
+        type Error = std::io::Error;
+
+        fn parse_function_body(
+            &mut self,
+            code: &mut wasm_encoder::CodeSection,
+            body: wasmparser::FunctionBody<'_>,
+        ) -> std::result::Result<(), Error<Self::Error>> {
+            let mut reader = body.get_operators_reader()?;
+            while !reader.eof() {
+                reader.read()?;
+            }
+            reader.finish()?;
+            wasm_encoder::reencode::utils::parse_function_body(self, code, body)
+        }
+
+        fn const_expr(
+            &mut self,
+            expr: wasmparser::ConstExpr<'_>,
+        ) -> std::result::Result<wasm_encoder::ConstExpr, Error<Self::Error>> {
+            let mut reader = expr.get_operators_reader();
+            while !reader.eof() {
+                reader.read()?;
+            }
+            reader.finish()?;
+            wasm_encoder::reencode::utils::const_expr(self, expr)
+        }
+
+        // The custom section payload is opaque; even a corrupt name metadata
+        // section must not make an otherwise well-formed module malformed.
+        fn parse_custom_section(
+            &mut self,
+            _module: &mut wasm_encoder::Module,
+            _section: wasmparser::CustomSectionReader<'_>,
+        ) -> std::result::Result<(), Error<Self::Error>> {
+            Ok(())
+        }
+
+        fn parse_unknown_section(
+            &mut self,
+            _module: &mut wasm_encoder::Module,
+            id: u8,
+            _contents: &[u8],
+        ) -> std::result::Result<(), Error<Self::Error>> {
+            Err(Error::UserError(std::io::Error::other(format!(
+                "malformed section id: {id}"
+            ))))
+        }
+    }
+    impl ReencodeComponent for SyntaxDecoder {
+        fn parse_unknown_component_section(
+            &mut self,
+            _component: &mut wasm_encoder::Component,
+            id: u8,
+            _contents: &[u8],
+        ) -> std::result::Result<(), Error<Self::Error>> {
+            Err(Error::UserError(std::io::Error::other(format!(
+                "malformed section id: {id}"
+            ))))
+        }
+        fn parse_component_custom_section(
+            &mut self,
+            _component: &mut wasm_encoder::Component,
+            _section: wasmparser::CustomSectionReader<'_>,
+        ) -> std::result::Result<(), Error<Self::Error>> {
+            Ok(())
+        }
+    }
+    let mut decoder = SyntaxDecoder;
+    let header = match wasmparser::Parser::new(0).parse(bytes, true) {
+        Ok(header) => header,
+        Err(error) => return Ok(Some(error.to_string())),
+    };
+    let expected_encoding = if kind == "component" {
+        wasmparser::Encoding::Component
+    } else {
+        wasmparser::Encoding::Module
+    };
+    if !matches!(header, wasmparser::Chunk::Parsed { payload: wasmparser::Payload::Version { encoding, .. }, .. } if encoding == expected_encoding)
+    {
+        return Ok(Some(format!("unknown binary version for declared {kind}")));
+    }
+    let mut parser = wasmparser::Parser::new(0);
+    parser.set_features(wasmparser::WasmFeatures::all());
+    // ReencodeComponent slices unchecked nested-section ranges before decoding
+    // their contents. Traverse those ranges first so truncation remains a
+    // syntax diagnostic instead of an upstream re-encoder bounds panic.
+    for payload in parser.clone().parse_all(bytes) {
+        if let Err(error) = payload {
+            return Ok(Some(error.to_string()));
+        }
+    }
+    let result = if kind == "component" {
+        decoder.parse_component(&mut wasm_encoder::Component::new(), parser, bytes)
+    } else {
+        decoder.parse_core_module(&mut wasm_encoder::Module::new(), parser, bytes)
+    };
+    match result {
+        Ok(()) => Ok(None),
+        Err(Error::ParseError(error)) => Ok(Some(error.to_string())),
+        Err(Error::UserError(error)) => Ok(Some(error.to_string())),
+        Err(Error::InvalidCodeSectionSize) => Ok(Some("invalid code section size".into())),
+        // Re-encoding limitations are harness errors, never proof of malformed
+        // grammar. In particular, unsupported core types must not pass a test.
+        Err(error) => bail!("binary syntax decoder failed: {error}"),
     }
 }
 
@@ -938,6 +1075,40 @@ mod tests {
                 Ok(())
             },
         )
+    }
+
+    #[test]
+    fn checks_malformed_assertions_in_the_upstream_binary_fixture() -> Result<()> {
+        // Executing the whole fixture also requires transpiling a core module export.
+        with_wast_fixture(
+            include_str!(
+                "../../../../packages/jco-transpile/test/fixtures/wast/component-model/binary/binary.wast"
+            ),
+            run,
+        )
+    }
+
+    #[test]
+    fn checks_malformed_assertions_during_conversion() -> Result<()> {
+        for source in [
+            r#"(assert_malformed (component quote "(unknown)") "expected")"#,
+            r#"(assert_malformed (module binary "\00as") "unexpected end")"#,
+            r#"(assert_malformed (component binary "\00asm\0d\00\01\00\01\08") "unexpected end")"#,
+        ] {
+            with_wast_fixture(source, |path| run(path))?;
+        }
+        for source in [
+            r#"(assert_malformed (module (func (result i32))) "type mismatch")"#,
+            r#"(assert_malformed (component (core module (func (result i32)))) "")"#,
+            r#"(assert_malformed (component quote "(unknown)") "wrong diagnostic")"#,
+        ] {
+            with_wast_fixture(source, |path| {
+                let error = format!("{:#}", run(path).unwrap_err());
+                ensure!(error.contains("assert_malformed"), "{error}");
+                Ok(())
+            })?;
+        }
+        Ok(())
     }
 
     #[test]
