@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.2
-// generated from commit 5a08a0e87c8b459edb414143f4dbed03ae939495
+// generated from commit 52a08fd170a9d0f3f1257b3dde715614cfd3adf5
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -7565,7 +7565,7 @@ function liftFlatBoolDirect(ctx) {
 	DEBUG: debugLog("[_liftFlatBool()] args", { ctx });
 	let val;
 	if (remainingParams(ctx) === 0) throw new Error("expected at least a single i32 argument");
-	val = readParam(ctx, 0) === 1;
+	val = readParam(ctx, 0) !== 0;
 	consumeParams(ctx, 1);
 	return val;
 }
@@ -7573,7 +7573,7 @@ function liftFlatBoolMemory(ctx) {
 	DEBUG: debugLog("[_liftFlatBool()] args", { ctx });
 	let val;
 	if (ctx.storageLen !== void 0 && ctx.storageLen < 1) throw new Error(`insufficient storage ([${ctx.storageLen}] bytes) for lift (bool requires 1 byte)`);
-	val = memoryView(ctx).getUint8(ctx.storagePtr) === 1;
+	val = memoryView(ctx).getUint8(ctx.storagePtr) !== 0;
 	ctx.storagePtr += 1;
 	if (ctx.storageLen !== void 0) ctx.storageLen -= 1;
 	return val;
@@ -7584,7 +7584,7 @@ function liftFlatS8(ctx) {
 	if (ctx.useDirectParams) {
 		DEBUG: debugLog("[_liftFlatS8()] args", { ctx });
 		if (ctx.params.length === 0) throw new Error("expected at least a single i32 argument");
-		const value = ctx.params[0];
+		const value = ctx.params[0] << 24 >> 24;
 		ctx.params = ctx.params.slice(1);
 		return [value, ctx];
 	}
@@ -7592,7 +7592,7 @@ function liftFlatS8(ctx) {
 }
 function liftFlatS8Direct(ctx) {
 	DEBUG: debugLog("[_liftFlatS8()] args", { ctx });
-	return takeParam(ctx, "expected at least a single i32 argument");
+	return takeParam(ctx, "expected at least a single i32 argument") << 24 >> 24;
 }
 function liftFlatS8Memory(ctx) {
 	DEBUG: debugLog("[_liftFlatS8()] args", { ctx });
@@ -7609,7 +7609,7 @@ function liftFlatU8(ctx) {
 	if (ctx.useDirectParams) {
 		DEBUG: debugLog("[_liftFlatU8()] args", { ctx });
 		if (ctx.params.length === 0) throw new Error("expected at least a single i32 argument");
-		const value = ctx.params[0];
+		const value = ctx.params[0] & 255;
 		ctx.params = ctx.params.slice(1);
 		return [value, ctx];
 	}
@@ -7620,7 +7620,7 @@ function liftFlatU8Value(ctx) {
 }
 function liftFlatU8Direct(ctx) {
 	DEBUG: debugLog("[_liftFlatU8()] args", { ctx });
-	return takeParam(ctx, "expected at least a single i32 argument");
+	return takeParam(ctx, "expected at least a single i32 argument") & 255;
 }
 function liftFlatU8Memory(ctx) {
 	DEBUG: debugLog("[_liftFlatU8()] args", { ctx });
@@ -7637,7 +7637,7 @@ function liftFlatS16(ctx) {
 	if (ctx.useDirectParams) {
 		DEBUG: debugLog("[_liftFlatS16()] args", { ctx });
 		if (ctx.params.length === 0) throw new Error("expected at least a single i32 argument");
-		const value = ctx.params[0];
+		const value = ctx.params[0] << 16 >> 16;
 		ctx.params = ctx.params.slice(1);
 		return [value, ctx];
 	}
@@ -7645,7 +7645,7 @@ function liftFlatS16(ctx) {
 }
 function liftFlatS16Direct(ctx) {
 	DEBUG: debugLog("[_liftFlatS16()] args", { ctx });
-	return takeParam(ctx, "expected at least a single i32 argument");
+	return takeParam(ctx, "expected at least a single i32 argument") << 16 >> 16;
 }
 function liftFlatS16Memory(ctx) {
 	DEBUG: debugLog("[_liftFlatS16()] args", { ctx });
@@ -7662,7 +7662,7 @@ function liftFlatU16(ctx) {
 	if (ctx.useDirectParams) {
 		DEBUG: debugLog("[_liftFlatU16()] args", { ctx });
 		if (ctx.params.length === 0) throw new Error("expected at least a single i32 argument");
-		const value = ctx.params[0];
+		const value = ctx.params[0] & 65535;
 		ctx.params = ctx.params.slice(1);
 		return [value, ctx];
 	}
@@ -7673,7 +7673,7 @@ function liftFlatU16Value(ctx) {
 }
 function liftFlatU16Direct(ctx) {
 	DEBUG: debugLog("[_liftFlatU16()] args", { ctx });
-	return takeParam(ctx, "expected at least a single i32 argument");
+	return takeParam(ctx, "expected at least a single i32 argument") & 65535;
 }
 function liftFlatU16Memory(ctx) {
 	DEBUG: debugLog("[_liftFlatU16()] args", { ctx });
@@ -8230,7 +8230,7 @@ function liftFlatFlags(_context, meta) {
 				break;
 			default: throw new Error("invalid flags size");
 		}
-		if (_context.asBigInt) val = BigInt(bits >>> 0);
+		if (_context.asBigInt) val = BigInt.asUintN(names.length, BigInt(bits >>> 0));
 		else for (const name of names) {
 			val[name] = (bits & 1) === 1;
 			bits >>>= 1;
