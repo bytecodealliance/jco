@@ -709,7 +709,7 @@ impl Intrinsic {
                     .require_intrinsic(Intrinsic::Resource(ResourceIntrinsic::ResourceTableFlag));
                 let table_remove = args.intrinsic_call(
                     Intrinsic::Resource(ResourceIntrinsic::ResourceTableRemove),
-                    &format!("{handle_tables}[tableIdx], handle"),
+                    &format!("{handle_tables}[tableIdx], handle, true"),
                 );
                 let table_create_own = args.intrinsic_call(
                     Intrinsic::Resource(ResourceIntrinsic::ResourceTableCreateOwn),

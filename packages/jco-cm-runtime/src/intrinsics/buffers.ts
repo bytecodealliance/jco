@@ -262,7 +262,12 @@ function defineManagedBuffer() {
                         stringEncoding: this.#elemMeta.stringEncoding,
                         liftResource: opts.transferResources
                             ? (handle, tableIdx) => {
-                                  const { rep } = tableRemove(this.#context, this.#context.tables[tableIdx], handle);
+                                  const { rep } = tableRemove(
+                                      this.#context,
+                                      this.#context.tables[tableIdx],
+                                      handle,
+                                      true,
+                                  );
                                   return { rep };
                               }
                             : undefined,

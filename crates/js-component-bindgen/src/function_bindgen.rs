@@ -3347,6 +3347,17 @@ impl Bindgen for FunctionBindgen<'_> {
                             Intrinsic::Resource(ResourceIntrinsic::ResourceTableRemove),
                             &format!("handleTable{tid}, {handle}"),
                         );
+                        let own_entry = format!("ownedEntry{}", self.tmp());
+                        if is_own {
+                            let get = self.intrinsic_call(
+                                Intrinsic::Resource(ResourceIntrinsic::ResourceTableGet),
+                                &format!("handleTable{tid}, {handle}"),
+                            );
+                            let error = self.intrinsic(Intrinsic::WebAssemblyRuntimeError);
+                            let check =
+                                crate::intrinsics::resource::check_owned_entry(&own_entry, &error);
+                            uwriteln!(self.src, "var {own_entry} = {get}; {check}");
+                        }
                         if !imported {
                             let symbol_resource_handle =
                                 self.intrinsic(Intrinsic::SymbolResourceHandle);
@@ -3411,10 +3422,14 @@ impl Bindgen for FunctionBindgen<'_> {
                             } else {
                                 (ResourceIntrinsic::ResourceTableGet, ".rep")
                             };
-                            let entry = self.intrinsic_call(
-                                Intrinsic::Resource(read_entry),
-                                &format!("handleTable{tid}, {handle}"),
-                            );
+                            let entry = if is_own {
+                                own_entry
+                            } else {
+                                self.intrinsic_call(
+                                    Intrinsic::Resource(read_entry),
+                                    &format!("handleTable{tid}, {handle}"),
+                                )
+                            };
 
                             let table = format!("captureTable{rid}");
                             let mut lookup = format!("{table}.get({rep})");

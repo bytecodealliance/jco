@@ -80,11 +80,14 @@ export const tableEnsureBorrowDrop: ResourceModule['tableEnsureBorrowDrop'] = (t
         throw new TypeError('Resource borrow was not dropped at end of call');
     }
 };
-export const tableRemove: ResourceModule['tableRemove'] = (context, table, handle) => {
+export const tableRemove: ResourceModule['tableRemove'] = (context, table, handle, requireOwn = false) => {
     const scope = table[handle * 2];
     const value = checkedEntryValue(context, table, handle, scope);
     const own = value >= RESOURCE_TABLE_OWN;
     const rep = own ? value - RESOURCE_TABLE_OWN : value;
+    if (requireOwn && !own) {
+        throw new context.RuntimeError('cannot lift a borrow handle as own');
+    }
     if (own && scope !== 0) {
         throw new context.RuntimeError('cannot remove owned resource while borrowed');
     }
@@ -132,7 +135,7 @@ export const transferBorrow: ResourceModule['transferBorrow'] = (context, handle
 };
 export const transferBorrowValidLifting: ResourceModule['transferBorrowValidLifting'] = transferBorrow;
 export const transferOwn: ResourceModule['transferOwn'] = (context, handle, fromTid, toTid) => {
-    const { rep } = tableRemove(context, context.tables[fromTid], handle);
+    const { rep } = tableRemove(context, context.tables[fromTid], handle, true);
     return tableCreateOwn(context.indexSpaces, getOrCreateTable(context.tables, toTid), rep);
 };
 export const callDestructor: ResourceModule['callDestructor'] = (context, { componentIdx, dtor, rep }) => {

@@ -84,6 +84,12 @@ pub enum ResourceIntrinsic {
     ResourceDestructorCall,
 }
 
+/// Emit the ownership checks shared by direct lifting and flat payload lifting.
+pub(crate) fn check_owned_entry(entry: &str, runtime_error: &str) -> String {
+    format!("if (!{entry}.own) {{ throw new {runtime_error}('cannot lift a borrow handle as own'); }}
+             if ({entry}.scope !== 0) {{ throw new {runtime_error}('cannot remove owned resource while borrowed'); }}")
+}
+
 impl ResourceIntrinsic {
     /// Retrieve global names for
     pub fn get_global_names() -> impl IntoIterator<Item = &'static str> {
@@ -310,6 +316,11 @@ impl ResourceIntrinsic {
                     // would wrap at 2 ** 31 and alias a live entry)
                     // Zero reps are valid; freed entries are identified by the scope flag.
                     if (val === undefined || (scope & {table_flag}) !== 0) {{
+                        const owner = table._resourcePeers?.find(peer =>
+                            peer[handle * 2 + 1] !== undefined && (peer[handle * 2] & {table_flag}) === 0);
+                        if (owner) {{
+                            throw new {runtime_error}(`handle index ${{handle}} used with the wrong type, expected ${{table._resourceKind}} but found a different ${{owner._resourceKind}}`);
+                        }}
                         throw new {runtime_error}(`unknown handle index ${{handle >>> 0}}`);
                     }}
                     return {{ rep, scope, own }};
@@ -339,14 +350,22 @@ impl ResourceIntrinsic {
                 uwriteln!(
                     output,
                     r#"
-                function rscTableRemove(table, handle) {{
+                function rscTableRemove(table, handle, requireOwn = false) {{
                     const scope = table[handle * 2];
                     const val = table[handle * 2 + 1];
                     const own = val >= {own_flag};
                     const rep = own ? val - {own_flag} : val;
                     // A borrowed entry can store zero without being freed.
                     if (val === undefined || (scope & {table_flag}) !== 0) {{
+                        const owner = table._resourcePeers?.find(peer =>
+                            peer[handle * 2 + 1] !== undefined && (peer[handle * 2] & {table_flag}) === 0);
+                        if (owner) {{
+                            throw new {runtime_error}(`handle index ${{handle}} used with the wrong type, expected ${{table._resourceKind}} but found a different ${{owner._resourceKind}}`);
+                        }}
                         throw new {runtime_error}(`unknown handle index ${{handle >>> 0}}`);
+                    }}
+                    if (requireOwn && !own) {{
+                        throw new {runtime_error}('cannot lift a borrow handle as own');
                     }}
                     if (own && scope !== 0) {{
                         throw new {runtime_error}('cannot remove owned resource while borrowed');
@@ -444,7 +463,7 @@ impl ResourceIntrinsic {
                 output.push_str(&format!(
                     r#"
                     function resourceTransferOwn(handle, fromTid, toTid) {{
-                        const {{ rep }} = {rsc_table_remove}({handle_tables}[fromTid], handle);
+                        const {{ rep }} = {rsc_table_remove}({handle_tables}[fromTid], handle, true);
 
                         let toTable = {handle_tables}[toTid];
                         if (!toTable) {{
