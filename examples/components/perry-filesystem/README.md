@@ -184,7 +184,7 @@ The [real Perry E2E suite][perry-tests] uses the same guest and demo files.
 It creates input only after compilation and changes it between two ordinary Node
 runs to verify that the guest accesses the host filesystem at runtime.
 Additional mutation fixtures exercise writes and directory operations with the
-built workspace shim's `enableMutateDirectory` option, including a check that
+published shim's `enableMutateDirectory` option, including a check that
 the same component fails with the default shim settings.
 
 ## Potential Issues
@@ -202,7 +202,7 @@ the same component fails with the default shim settings.
   before `pnpm run demo`, or use `pnpm run all`.
 - **File writes:** the tested Perry runtime requests `mutate-directory` when
   opening regular files for writing, which `preview2-shim@0.30.0` rejects with
-  `unsupported`. Newer workspace builds support an explicit
+  `unsupported`. The example's shim supports an explicit
   `enableMutateDirectory` option; see the [backend guide][perry-guide]. This
   example uses the published shim and covers reads and metadata.
 - **Custom interfaces or Node.js APIs:** Perry supplies its own WASI command

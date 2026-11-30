@@ -163,7 +163,7 @@ suite("API", () => {
             [
                 "processed-by",
                 [
-                    ["wit-component", "0.262.0"],
+                    ["wit-component", "0.259.0"],
                     ["dummy-gen", "test"],
                 ],
             ],
@@ -205,8 +205,7 @@ suite("API", () => {
             [
                 "processed-by",
                 [
-                    // NOTE: this is the wit-component version pinned in the workspace Cargo.lock
-                    ["wit-component", "0.262.0"],
+                    ["wit-component", "0.259.0"],
                     ["dummy-gen", "test"],
                 ],
             ],

@@ -6,11 +6,11 @@ import { fileURLToPath } from "node:url";
 
 import { componentWit } from "@bytecodealliance/jco-transpile/wasm-tools";
 import { copyBuiltinWit, resolveBuiltinWit } from "../../src/cmd/new/builtin-wit.js";
-import { fileExists, getTmpDir } from "../helpers.js";
+import { getTmpDir } from "../helpers.js";
 import { cli } from "./helpers.js";
 
 const example = fileURLToPath(new URL("../../../../examples/components/perry-filesystem/", import.meta.url));
-const workspaceShim = fileURLToPath(new URL("../../../preview2-shim/", import.meta.url));
+const exampleShim = join(example, "node_modules", "@bytecodealliance", "preview2-shim");
 
 // The custom WASI compiler is optional locally. A present compiler that cannot
 // build WASI must fail rather than silently skip; CI supplies and checks its path.
@@ -24,7 +24,7 @@ type PerryProject = {
 
 /**
  * Give each real-compiler test its own example project, compiler selection and
- * built workspace shim. The published shim lacks the mutate-directory option.
+ * the same published filesystem shim used by the example.
  * Cleanup includes failed setup/builds; concurrent tests share no mutable files
  * or Node globals. Hosts run separately using the ordinary Node helper.
  */
@@ -33,10 +33,6 @@ export async function withPerryProject(
     run: (project: PerryProject) => Promise<void>,
 ): Promise<void> {
     assert.ok(compilerPath, "Set TEST_PERRY_BIN to a WASI-enabled Perry compiler");
-    assert.ok(
-        await fileExists(join(workspaceShim, "dist", "nodejs", "filesystem.js")),
-        "Build the workspace shim first: pnpm --filter @bytecodealliance/preview2-shim build",
-    );
     const directory = await realpath(await getTmpDir());
     const command = (...args: string[]) => cli(directory, ...args);
     try {
@@ -56,7 +52,7 @@ export async function withPerryProject(
             await symlink(compilerPath, join(pkg, "perry"), "file");
         }
         await mkdir(join(directory, "node_modules", "@bytecodealliance"), { recursive: true });
-        await symlink(workspaceShim, join(directory, "node_modules", "@bytecodealliance", "preview2-shim"), "junction");
+        await symlink(exampleShim, join(directory, "node_modules", "@bytecodealliance", "preview2-shim"), "junction");
         await copyBuiltinWit(resolveBuiltinWit("builtin:wasi-command@0.2.x"), join(directory, "wit"));
 
         await run({

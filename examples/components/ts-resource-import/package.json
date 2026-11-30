@@ -19,7 +19,7 @@
   "devDependencies": {
     "@bytecodealliance/componentize-js": "^0.23.0",
     "@bytecodealliance/jco": "1.31.0",
-    "@bytecodealliance/preview2-shim": "file:../../../packages/preview2-shim",
+    "@bytecodealliance/preview2-shim": "^0.32.0",
     "@rollup/plugin-node-resolve": "^16.0.1",
     "@rollup/plugin-typescript": "^12.1.4",
     "rollup": "^4.47.1",

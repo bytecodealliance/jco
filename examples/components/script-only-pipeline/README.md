@@ -21,8 +21,7 @@ pnpm run all
 pnpm run demo:open
 ```
 
-Use Node.js 24 or newer. This example uses the workspace version of Jco, which includes
-`componentize --script-only`. If Puppeteer has no browser installed, run
+Use Node.js 24 or newer. If Puppeteer has no browser installed, run
 `pnpm run test:setup:puppeteer` from the repository root before `pnpm run all`.
 
 `pnpm run all` follows the other examples: generate types, check TypeScript, build the components,
