@@ -374,8 +374,6 @@ program
         "Custom module to import before the run executes to support custom environment setup",
     )
     .option("--jco-map <mappings...>", "specifier=./output custom mappings for the component imports")
-    // TODO: the --perf-* flags need the preview2-shim dependency raised to the
-    // first release with filesystem performance options.
     .option(
         "--perf-main-thread-filesystem",
         "Operate on regular files on the main thread instead of in the WASI I/O worker (WASI 0.2 only)",
@@ -441,8 +439,6 @@ program
             .preset("js"),
     )
     .option("--jco-map <mappings...>", "specifier=./output custom mappings for the component imports")
-    // TODO: the --perf-* flags need the preview2-shim dependency raised to the
-    // first release with filesystem performance options.
     .option(
         "--perf-main-thread-filesystem",
         "Operate on regular files on the main thread instead of in the WASI I/O worker (WASI 0.2 only)",

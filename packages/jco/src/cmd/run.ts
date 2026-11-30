@@ -17,8 +17,6 @@ export interface GetSandboxSetupArgs {
     sandboxNetInherit?: boolean;
 }
 
-// TODO: these options need the preview2-shim dependency raised to the first
-// release with filesystem performance options.
 export interface GetPerformanceSetupArgs {
     /** Operate on regular files with synchronous `node:fs` calls on the main thread. */
     perfMainThreadFilesystem?: boolean;
@@ -490,14 +488,9 @@ export function getPerformanceSetup(opts: GetPerformanceSetupArgs): string {
     if (Object.keys(performance).length === 0) {
         return "";
     }
-    // TODO: remove the check for `_setPerformance` from the generated code once
-    // the preview2-shim dependency is raised to the first release that has it.
     return `
-      import * as JCO_P2_FILESYSTEM from '@bytecodealliance/preview2-shim/filesystem';
-      if (typeof JCO_P2_FILESYSTEM._setPerformance !== 'function') {
-        throw new Error('--perf-* options need a version of @bytecodealliance/preview2-shim that has filesystem performance options (filesystem._setPerformance); the one installed does not');
-      }
-      JCO_P2_FILESYSTEM._setPerformance(${JSON.stringify(performance)});
+      import { _setPerformance } from '@bytecodealliance/preview2-shim/filesystem';
+      _setPerformance(${JSON.stringify(performance)});
     `;
 }
 
