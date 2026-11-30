@@ -1,0 +1,9 @@
+package test:vfs;
+
+world component {
+  export memory-report: async func() -> string;
+  export filesystem-report: async func(root: string) -> string;
+  export sync-memory: func() -> string;
+  export sync-filesystem: func(root: string) -> string;
+  export denied: func() -> string;
+}

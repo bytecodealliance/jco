@@ -1,4 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
 import { cp, mkdir, readFile, writeFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,7 +87,9 @@ describe.skipIf(!hasJspi)("node:vfs components", () => {
                 beforeAll(async () => {
                     const output = await getTmpDir();
                     const wit = join(output, "wit");
-                    await cp(join(fixture, "wit"), wit, { recursive: true });
+                    // QuickJS needs async WIT exports to await the VFS callbacks and promises.
+                    const worldDir = backend === "quickjs" ? "wit-quickjs" : "wit";
+                    await cp(join(fixture, worldDir), wit, { recursive: true });
                     const requirements =
                         via === "direct" ? [VFS_WIT_REQUIREMENT] : VFS_WASI_FILESYSTEM_WIT_REQUIREMENTS;
                     const entry = join(output, "component.js");
@@ -186,12 +187,10 @@ describe.skipIf(!hasJspi)("node:vfs components", () => {
                     }
                 });
 
-                // TODO(unskip): Restore QuickJS when componentize-qjs drains guest Promise
-                // jobs after synchronous exports.
-                test.skipIf(backend === "quickjs")("memory exercises the API without a filesystem grant", async () => {
+                test("memory exercises the API without a filesystem grant", async () => {
                     const result = await instantiate(denied);
                     try {
-                        expect(await runReport(result.instance, "startMemory")).toEqual({
+                        expect(JSON.parse(await result.instance.memoryReport())).toEqual({
                             ...expected,
                             namespace: true,
                             provider: true,
@@ -206,48 +205,31 @@ describe.skipIf(!hasJspi)("node:vfs components", () => {
                     }
                 });
 
-                // TODO(unskip): Restore QuickJS when componentize-qjs drains guest Promise
-                // jobs after synchronous exports.
-                test.skipIf(backend === "quickjs")(
-                    "real storage exercises sync, callbacks, promises, descriptors and links",
-                    async () => {
-                        const root = await getTmpDir();
-                        await mkdir(join(root, "storage"));
-                        // Exercise host aliases such as macOS /var -> /private/var on every platform.
-                        await symlink("storage", join(root, "storage-alias"), "dir");
-                        const result = await instantiate(nodeHost, root);
-                        try {
-                            expect(
-                                await runReport(
-                                    result.instance,
-                                    "startFilesystem",
+                test("real storage exercises sync, callbacks, promises, descriptors and links", async () => {
+                    const root = await getTmpDir();
+                    await mkdir(join(root, "storage"));
+                    // Exercise host aliases such as macOS /var -> /private/var on every platform.
+                    await symlink("storage", join(root, "storage-alias"), "dir");
+                    const result = await instantiate(nodeHost, root);
+                    try {
+                        expect(
+                            JSON.parse(
+                                await result.instance.filesystemReport(
                                     via === "direct" ? join(root, "storage-alias") : guestRoot,
                                 ),
-                            ).toEqual(expected);
-                            expect(await readFile(join(root, "storage", "placement.txt"), "utf8")).toBe("vfs contents");
-                            expect(
-                                await readFile(join(root, "storage", "dir", "sub", "file"), "utf8").catch(
-                                    (error) => error.code,
-                                ),
-                            ).toBe("ENOENT");
-                        } finally {
-                            await result.cleanup();
-                        }
-                    },
-                );
+                            ),
+                        ).toEqual(expected);
+                        expect(await readFile(join(root, "storage", "placement.txt"), "utf8")).toBe("vfs contents");
+                        expect(
+                            await readFile(join(root, "storage", "dir", "sub", "file"), "utf8").catch(
+                                (error) => error.code,
+                            ),
+                        ).toBe("ENOENT");
+                    } finally {
+                        await result.cleanup();
+                    }
+                });
             });
         }
     }
 });
-
-async function runReport(instance, start, root) {
-    await instance[start](...(root === undefined ? [] : [root]));
-    for (let attempt = 0; attempt < 100; attempt++) {
-        const report = await instance.takeReport();
-        if (report) {
-            return JSON.parse(report);
-        }
-        await delay(10);
-    }
-    throw new Error("VFS report did not complete");
-}
