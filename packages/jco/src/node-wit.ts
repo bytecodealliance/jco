@@ -371,6 +371,7 @@ export const NET_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS = forNodeSpecifier(
 export interface WitInjectionResult {
     witPath: string;
     worldFile: string;
+    removedImports?: string[];
     dependencyFiles: string[];
     imports: string[];
     exports: string[];
@@ -378,6 +379,11 @@ export interface WitInjectionResult {
 
 export function witInjectionWarnings(result: WitInjectionResult): string[] {
     const messages: string[] = [];
+    if (result.removedImports?.length) {
+        messages.push(
+            `Jco removed unused generated WIT import ${result.removedImports.join(", ")} from ${result.worldFile}.`,
+        );
+    }
     if (result.imports.length > 0) {
         messages.push(
             `Jco added generated WIT import${result.imports.length === 1 ? "" : "s"} ${result.imports.join(", ")} to ${result.worldFile} because bundled source uses a host-backed Node API. Review and commit this change.`,
@@ -558,9 +564,9 @@ export async function injectNodeWitImports(
     witPath: string,
     worldName: string | undefined,
     requirements: NodeWitRequirement[],
-    options: { asyncGuestCallbacks?: boolean } = {},
+    options: { asyncGuestCallbacks?: boolean; removeGeneratedFsImport?: boolean } = {},
 ): Promise<WitInjectionResult | undefined> {
-    if (requirements.length === 0) {
+    if (requirements.length === 0 && !options.removeGeneratedFsImport) {
         return undefined;
     }
     const world = await findWorld(witPath, worldName);
@@ -577,7 +583,19 @@ export async function injectNodeWitImports(
             .filter((witExport) => !worldHasDeclaration(world, "export", witExport))
             .map((witExport) => ({ nodeSpecifier: requirement.nodeSpecifier, witExport })),
     );
-    if (missingImports.length === 0 && missingExports.length === 0) {
+    const body = world.source.slice(world.openBrace + 1, world.closeBrace);
+    let updatedBody = body;
+    if (options.removeGeneratedFsImport && !merged.has(FS_WIT_REQUIREMENT.witImport)) {
+        // Only replace imports Jco generated for a previous direct build. A hand-written
+        // declaration belongs to the user even if this particular bundle never calls it.
+        const generated =
+            /\r?\n[ \t]*\/\/ Added by Jco because bundled source imports node:(?:vfs|fs)\.[ \t]*\r?\n[ \t]*import\s+jco:node\/fs@0\.1\.0\s*;/g;
+        const visible = withoutComments(body);
+        updatedBody = body.replace(generated, (match, index) =>
+            visible.slice(index, index + match.length).trim() ? "" : match,
+        );
+    }
+    if (missingImports.length === 0 && missingExports.length === 0 && updatedBody === body) {
         return undefined;
     }
 
@@ -651,12 +669,14 @@ export async function injectNodeWitImports(
     const updated =
         world.source.slice(0, world.openBrace + 1) +
         insertionFor(missingImports, missingExports, newline) +
-        world.source.slice(world.openBrace + 1);
+        updatedBody +
+        world.source.slice(world.closeBrace);
     await writeFile(world.file, updated);
 
     return {
         witPath: root,
         worldFile: world.file,
+        ...(updatedBody !== body ? { removedImports: [FS_WIT_REQUIREMENT.witImport] } : {}),
         dependencyFiles,
         imports: missingImports.map(({ witImport }) => witImport),
         exports: missingExports.map(({ witExport }) => witExport),
