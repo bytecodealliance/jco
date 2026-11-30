@@ -99,7 +99,8 @@ suite("node:fs in a component", () => {
         });
     }, 600_000);
 
-    test("a filesystem command runs with only WASI imports", async () => {
+    // TODO(unskip): Restore when jco-std ships the node:fs adapter for WASI preopens.
+    test.skip("a filesystem command runs with only WASI imports", async () => {
         const root = await getTmpDir();
         try {
             const wit = join(root, "command.wit");

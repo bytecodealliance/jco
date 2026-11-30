@@ -146,9 +146,8 @@ not an experimental Node flag.
 File writes have a known compatibility limitation with `preview2-shim@0.30.0`:
 the tested Perry runtime requests the WASI `mutate-directory` descriptor flag
 when opening a regular file for writing, which the shim rejects as `unsupported`.
-The workspace shim supports an explicit compatibility option for this behavior
-(not available in `0.30.0`). With a build containing that support, configure the
-host before importing the transpiled component:
+The published shim supports an explicit compatibility option in `0.32.0`.
+Configure the host before importing the transpiled component:
 
 ```js
 filesystem._setPreopens({ "/data": resolve("data") }, { enableMutateDirectory: true });
