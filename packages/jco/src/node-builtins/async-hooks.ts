@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 
 const ASYNC_HOOKS_SPECIFIER = "node:async_hooks";
 
@@ -8,9 +8,9 @@ const ASYNC_HOOKS_SPECIFIER = "node:async_hooks";
  * Capability-free: synchronous context tracking with no host involvement, so it resolves for a
  * world with no imports at all.
  */
-function asyncHooksAdapter(asyncHooksModule: string): string {
+function asyncHooksAdapter(asyncHooksModule: string, contextModule: string): string {
     return `
-import { installAsyncPropagation } from ${JSON.stringify(stdModule(undefined, "async-hooks/context"))};
+import { installAsyncPropagation } from ${JSON.stringify(contextModule)};
 installAsyncPropagation();
 import asyncHooks from ${JSON.stringify(asyncHooksModule)};
 export default asyncHooks;
@@ -26,6 +26,11 @@ export {
 `;
 }
 
-export function createAsyncHooksBuiltin({ options }: BuiltinContext): BuiltinAdapter {
-    return builtin(ASYNC_HOOKS_SPECIFIER, () => asyncHooksAdapter(stdModule(options.asyncHooksModule, "async-hooks")));
+export function createAsyncHooksBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
+    return builtin(ASYNC_HOOKS_SPECIFIER, () =>
+        asyncHooksAdapter(
+            stdModule(options.asyncHooksModule, "async-hooks"),
+            stdModule(undefined, "async-hooks/context"),
+        ),
+    );
 }

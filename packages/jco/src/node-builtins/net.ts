@@ -1,5 +1,6 @@
-import { wasiSocketsProviderSource, requireWasiHttpVersion } from "./wasi-sockets.js";
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { requireWasiPackageVersion } from "./wasi-version.js";
+import { wasiSocketsProviderSource } from "./wasi-sockets.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { NET_WASI_SOCKETS_WIT_REQUIREMENTS, NET_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS } from "../node-wit.js";
 
 const NET_SPECIFIER = "node:net";
@@ -36,13 +37,19 @@ export const { ${NET_EXPORTS.join(", ")} } = net;
 `;
 }
 
-export function createNetBuiltin({ options, worldMetadata }: BuiltinContext): BuiltinAdapter {
+export function createNetBuiltin({ options, worldMetadata, stdModule }: BuiltinContext): BuiltinAdapter {
     const socketsVersion = options.wasiSocketsVersion ?? "0.2.12";
     return builtin(
         NET_SPECIFIER,
-        () => netAdapter(stdModule(options.netCoreModule, "net/core"), socketsVersion),
+        () => netAdapter(stdModule(options.netCoreModule, "net/core", "24.x.x", "0.2.x"), socketsVersion),
         () => {
-            requireWasiHttpVersion(worldMetadata, NET_SPECIFIER, "wasi-sockets", socketsVersion);
+            requireWasiPackageVersion(
+                worldMetadata,
+                options.wasiVersion,
+                "node:net via wasi-sockets",
+                "sockets",
+                socketsVersion,
+            );
             for (const requirement of socketsVersion === "0.2.12"
                 ? NET_WASI_SOCKETS_WIT_REQUIREMENTS
                 : NET_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS) {

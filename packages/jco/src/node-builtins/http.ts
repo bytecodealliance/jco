@@ -1,11 +1,4 @@
-import {
-    VIRTUAL_PREFIX,
-    type BuiltinContext,
-    type BuiltinAdapter,
-    composeBuiltins,
-    virtualBuiltin,
-    stdModule,
-} from "./shared.js";
+import { VIRTUAL_PREFIX, type BuiltinContext, type BuiltinAdapter, composeBuiltins, virtualBuiltin } from "./shared.js";
 import { createProtocolBuiltin } from "./http-common.js";
 
 export const HTTP_CALLBACKS_SPECIFIER = "jco:node-http-callbacks";
@@ -20,7 +13,7 @@ function httpCallbacksAdapter(httpModule: string): string {
 export function createHttpBuiltin(context: BuiltinContext): BuiltinAdapter {
     return composeBuiltins([
         virtualBuiltin(HTTP_CALLBACKS_SPECIFIER, HTTP_CALLBACKS_MODULE, () =>
-            httpCallbacksAdapter(stdModule(context.options.httpModule, "http")),
+            httpCallbacksAdapter(context.stdModule(context.options.httpModule, "http")),
         ),
         createProtocolBuiltin(context, "http"),
     ]);

@@ -97,6 +97,12 @@ program
     // Node compatibility flags from omitted options (Perry rejects these flags).
     .addOption(
         new Option(
+            "--with-nodejs-wasi-version <version>",
+            "default WASI version for bundled Node builtins (inferred from the WIT world)",
+        ).choices(["0.2.x", "0.3.x"]),
+    )
+    .addOption(
+        new Option(
             "--with-nodejs-http-via <implementation>",
             "implementation used by bundled node:http and node:https code (default: direct)",
         ).choices(["direct", "wasi-sockets", "wasi-http"]),

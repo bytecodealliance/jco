@@ -1,26 +1,23 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule, starReexportAdapter } from "./shared.js";
+import { requireWasiPackageVersion } from "./wasi-version.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin, starReexportAdapter } from "./shared.js";
 import { VFS_WIT_REQUIREMENT, VFS_WASI_FILESYSTEM_WIT_REQUIREMENTS } from "../node-wit.js";
 
 /** Register the standard filesystem world imports for a bundled Node filesystem API. */
 export function requireWasiFilesystem({ options, worldMetadata }: BuiltinContext, specifier: string): void {
-    for (const entry of worldMetadata.imports) {
-        if (entry.namespace !== "wasi" || entry.package !== "filesystem" || !entry.version) {
-            continue;
-        }
-        const { major, minor, patch } = entry.version;
-        if (major !== 0n || minor !== 2n || patch !== 12n) {
-            throw new Error(
-                `${specifier} via wasi-filesystem requires wasi:filesystem@0.2.12; remove conflicting imported versions`,
-            );
-        }
-    }
+    requireWasiPackageVersion(
+        worldMetadata,
+        options.wasiVersion,
+        `${specifier} via wasi-filesystem`,
+        "filesystem",
+        "0.2.12",
+    );
     for (const requirement of VFS_WASI_FILESYSTEM_WIT_REQUIREMENTS) {
         options.withRequiredWitImports?.({ ...requirement, nodeSpecifier: specifier });
     }
 }
 
 export function createVfsBuiltin(context: BuiltinContext): BuiltinAdapter {
-    const { options } = context;
+    const { options, stdModule } = context;
     const via = options.nodejsVfsVia ?? "direct";
     return builtin(
         "node:vfs",
@@ -32,6 +29,7 @@ export function createVfsBuiltin(context: BuiltinContext): BuiltinAdapter {
                 options.vfsWasiFilesystemImplementationModule,
                 "vfs/impl/wasi-filesystem",
                 "26.x.x",
+                "0.2.x",
             );
             const configImport = options.vfsWasiConfigModule
                 ? `import { resolveRoot } from ${JSON.stringify(options.vfsWasiConfigModule)};`

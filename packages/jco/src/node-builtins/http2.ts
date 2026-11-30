@@ -4,11 +4,11 @@ import {
     type BuiltinAdapter,
     composeBuiltins,
     virtualBuiltin,
-    stdModule,
     builtin,
 } from "./shared.js";
 import { type NodejsHttp2Via } from "./types.js";
-import { wasiSocketsProviderSource, requireWasiHttpVersion } from "./wasi-sockets.js";
+import { requireWasiPackageVersion } from "./wasi-version.js";
+import { wasiSocketsProviderSource } from "./wasi-sockets.js";
 import {
     HTTP2_WIT_REQUIREMENT,
     TLS_WIT_REQUIREMENT,
@@ -73,7 +73,7 @@ ${http2Exports(`createHttp2(${factory}(${provider?.value ?? ""}))`)}
 `;
 }
 
-export function createHttp2Builtin({ options, worldMetadata }: BuiltinContext): BuiltinAdapter {
+export function createHttp2Builtin({ options, worldMetadata, stdModule }: BuiltinContext): BuiltinAdapter {
     const via = options.nodejsHttp2Via ?? "direct";
     const socketsVersion = options.wasiSocketsVersion ?? "0.2.12";
     return composeBuiltins([
@@ -89,8 +89,18 @@ export function createHttp2Builtin({ options, worldMetadata }: BuiltinContext): 
                 return http2PortableAdapter(
                     stdModule(options.http2CoreModule, "http2/core"),
                     via === "wasi-sockets"
-                        ? stdModule(options.http2WasiSocketsImplementationModule, "http2/impl/wasi-sockets")
-                        : stdModule(options.http2WasiHttpImplementationModule, "http2/impl/wasi-http"),
+                        ? stdModule(
+                              options.http2WasiSocketsImplementationModule,
+                              "http2/impl/wasi-sockets",
+                              "24.x.x",
+                              "0.2.x",
+                          )
+                        : stdModule(
+                              options.http2WasiHttpImplementationModule,
+                              "http2/impl/wasi-http",
+                              "24.x.x",
+                              "0.2.x",
+                          ),
                     via,
                     socketsVersion,
                 );
@@ -104,7 +114,13 @@ export function createHttp2Builtin({ options, worldMetadata }: BuiltinContext): 
                         guestExports: [],
                     });
                 } else if (via === "wasi-sockets") {
-                    requireWasiHttpVersion(worldMetadata, HTTP2_SPECIFIER, via, socketsVersion);
+                    requireWasiPackageVersion(
+                        worldMetadata,
+                        options.wasiVersion,
+                        `${HTTP2_SPECIFIER} via ${via}`,
+                        "sockets",
+                        socketsVersion,
+                    );
                     for (const requirement of socketsVersion === "0.2.12"
                         ? HTTP_WASI_SOCKETS_WIT_REQUIREMENTS
                         : HTTP_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS) {

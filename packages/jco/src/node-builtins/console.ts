@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { CONSOLE_WIT_REQUIREMENT } from "../node-wit.js";
 
 const CONSOLE_SPECIFIER = "node:console";
@@ -36,7 +36,7 @@ export {
 `;
 }
 
-export function createConsoleBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createConsoleBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(
         CONSOLE_SPECIFIER,
         () => consoleAdapter(stdModule(options.consoleModule, "console")),

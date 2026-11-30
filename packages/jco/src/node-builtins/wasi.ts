@@ -1,4 +1,4 @@
-import { starReexportAdapter, type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { starReexportAdapter, type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { WASI_WIT_REQUIREMENT } from "../node-wit.js";
 
 const WASI_SPECIFIER = "node:wasi";
@@ -10,7 +10,7 @@ const WASI_SPECIFIER = "node:wasi";
  * only construction is honoured, since a component cannot instantiate the nested module the rest
  * of the API drives; the module itself explains that when `start()` or `initialize()` is called.
  */
-export function createWasiBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createWasiBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(
         WASI_SPECIFIER,
         () => starReexportAdapter(stdModule(options.wasiModule, "wasi"), "wasi"),

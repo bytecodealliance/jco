@@ -4,13 +4,12 @@ import {
     builtin,
     virtualBuiltin,
     composeBuiltins,
-    stdModule,
     starReexportAdapter,
     VIRTUAL_PREFIX,
 } from "./shared.js";
 import { TLS_WIT_REQUIREMENT } from "../node-wit.js";
 
-export function createTlsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createTlsBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     const module = () => stdModule(options.tlsModule, "tls");
     return composeBuiltins([
         builtin(

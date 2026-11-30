@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 
 const DIAGNOSTICS_CHANNEL_SPECIFIER = "node:diagnostics_channel";
 
@@ -23,7 +23,7 @@ export {
 `;
 }
 
-export function createDiagnosticsChannelBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createDiagnosticsChannelBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(DIAGNOSTICS_CHANNEL_SPECIFIER, () =>
         diagnosticsChannelAdapter(stdModule(options.diagnosticsChannelModule, "diagnostics-channel")),
     );

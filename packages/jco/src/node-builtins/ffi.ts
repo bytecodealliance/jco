@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { FFI_WIT_REQUIREMENT } from "../node-wit.js";
 
 const FFI_SPECIFIER = "node:ffi";
@@ -56,7 +56,7 @@ export {
 `;
 }
 
-export function createFfiBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createFfiBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(
         FFI_SPECIFIER,
         () => ffiAdapter(stdModule(options.ffiModule, "ffi", "26.x.x")),

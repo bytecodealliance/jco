@@ -1,5 +1,3 @@
-import { type WorldMetadata, type NodejsHttpVia } from "./types.js";
-
 interface WasiSocketsProviderSource {
     imports: string;
     value: string;
@@ -15,27 +13,4 @@ import * as ipNameLookup from "wasi:sockets/ip-name-lookup@${version}";
 import * as tcpCreateSocket from "wasi:sockets/tcp-create-socket@${version}";`,
         value: `{ instanceNetwork, ipNameLookup, tcpCreateSocket, u64: value => BigInt(value)${schedule} }`,
     };
-}
-
-export function requireWasiHttpVersion(
-    worldMetadata: WorldMetadata,
-    specifier: string,
-    via: Exclude<NodejsHttpVia, "direct">,
-    version = "0.2.12",
-): void {
-    const packageName = via === "wasi-http" ? "http" : "sockets";
-    const incompatible = (worldMetadata.imports ?? []).find(
-        (iface) =>
-            iface.namespace === "wasi" &&
-            iface.package === packageName &&
-            iface.version !== null &&
-            iface.version !== undefined &&
-            `${iface.version.major}.${iface.version.minor}.${iface.version.patch}` !== version,
-    );
-    if (incompatible) {
-        const { major, minor, patch } = incompatible.version!;
-        throw new Error(
-            `${specifier} via ${via} requires wasi:${packageName}@${version}, but the selected WIT world imports wasi:${packageName}@${major}.${minor}.${patch}`,
-        );
-    }
 }

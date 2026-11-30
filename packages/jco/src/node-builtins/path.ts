@@ -1,6 +1,6 @@
-import { PATH_WIT_REQUIREMENT } from "../node-wit.js";
-import { type WorldMetadata } from "./types.js";
-import { VIRTUAL_PREFIX, type BuiltinContext, type BuiltinAdapter, stdModule } from "./shared.js";
+import { PATH_WIT_REQUIREMENT, PATH_P3_WIT_REQUIREMENT } from "../node-wit.js";
+import { environmentProvider, providerVersions } from "./wasi-version.js";
+import { VIRTUAL_PREFIX, type BuiltinContext, type BuiltinAdapter } from "./shared.js";
 
 const PATH_SPECIFIERS = new Map([
     ["node:path", "default"],
@@ -8,45 +8,13 @@ const PATH_SPECIFIERS = new Map([
     ["node:path/win32", "win32"],
 ]);
 
-/**
- * Determine the `wasi:cli/environment` version a WIT world imports.
- *
- * `node:path` is backed by WASI, so the world has to import the interface it needs, at exactly
- * one version.
- */
-function environmentVersion(worldMetadata: WorldMetadata): string | undefined {
-    const matches = (worldMetadata?.imports ?? []).filter(
-        (iface) =>
-            iface.namespace === "wasi" &&
-            iface.package === "cli" &&
-            iface.interface === "environment" &&
-            iface.version?.major === 0n &&
-            (iface.version?.minor === 2n || iface.version?.minor === 3n),
-    );
-    if (matches.length === 0) {
-        return undefined;
-    }
-    if (matches.length > 1) {
-        throw new Error(
-            "node:path cannot select a WASI environment adapter because the selected WIT world imports multiple wasi:cli/environment versions (0.2.x or 0.3.x)",
-        );
-    }
-    const { major, minor, patch, pre } = matches[0].version!;
-    return `${major}.${minor}.${patch}${pre ? `-${pre}` : ""}`;
-}
-
 /** Source of the shared `node:path` core, which owns the single WASI-backed path instance */
 function pathCore(version: string, factoryPath: string) {
-    const preview3 = version.startsWith("0.3.");
-    const cwdProvider = preview3 ? "getInitialCwd as initialCwd" : "initialCwd";
-    // QuickJS lifts an absent option<string> as null; the shared factory expects undefined.
-    const providers = preview3
-        ? "initialCwd: () => initialCwd() ?? undefined, getEnvironment"
-        : "initialCwd, getEnvironment";
+    const provider = environmentProvider(version);
     return `
-import { ${cwdProvider}, getEnvironment } from "wasi:cli/environment@${version}";
+${provider.imports}
 import { createPath } from ${JSON.stringify(factoryPath)};
-export const portablePath = createPath({ ${providers} });
+export const portablePath = createPath({ ${provider.members} });
 `;
 }
 
@@ -77,16 +45,21 @@ export const win32 = path.win32;
 `;
 }
 
-export function createPathBuiltin({ options, worldMetadata }: BuiltinContext): BuiltinAdapter {
+export function createPathBuiltin({ options, worldMetadata, stdModule }: BuiltinContext): BuiltinAdapter {
     return {
         resolveId(id) {
             if (!PATH_SPECIFIERS.has(id)) {
                 return null;
             }
-            let version = environmentVersion(worldMetadata);
+            const versions = providerVersions(worldMetadata, "cli", "environment");
+            if (versions.length > 1) {
+                throw new Error("node:path cannot select among multiple wasi:cli/environment versions");
+            }
+            let version = versions[0];
             if (!version) {
-                options.withRequiredWitImports?.(PATH_WIT_REQUIREMENT);
-                version = "0.2.12";
+                const requirement = options.wasiVersion === "0.3.x" ? PATH_P3_WIT_REQUIREMENT : PATH_WIT_REQUIREMENT;
+                options.withRequiredWitImports?.(requirement);
+                version = requirement.witImport.split("@")[1];
             }
             return `${VIRTUAL_PREFIX}${id}@${version}`;
         },

@@ -1,4 +1,4 @@
-import { starReexportAdapter, type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { starReexportAdapter, type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 
 const REPL_SPECIFIER = "node:repl";
 
@@ -8,6 +8,6 @@ const REPL_SPECIFIER = "node:repl";
  * that bundles acorn; resolving it here, and nowhere else, keeps the parser out of every other
  * component.
  */
-export function createReplBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createReplBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(REPL_SPECIFIER, () => starReexportAdapter(stdModule(options.replModule, "repl"), "repl"));
 }

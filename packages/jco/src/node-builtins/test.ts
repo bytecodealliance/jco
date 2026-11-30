@@ -1,7 +1,7 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, starReexportAdapter, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin, starReexportAdapter } from "./shared.js";
 
 /** The component test runner and reporters require no additional WIT capabilities. */
-export function createTestBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createTestBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(["node:test", "node:test/reporters"], (specifier) =>
         specifier === "node:test"
             ? starReexportAdapter(stdModule(options.testModule, "test"), "test")

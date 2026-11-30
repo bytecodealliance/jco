@@ -1,0 +1,12 @@
+package jco-fixtures:node-http-command;
+
+interface driver {
+    listening: func(port: u16);
+}
+
+world command {
+    import driver;
+    import wasi:cli/environment@0.3.0;
+    export wasi:cli/run@0.3.0;
+    export stop: async func();
+}

@@ -1,7 +1,7 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { SQLITE_WIT_REQUIREMENT } from "../node-wit.js";
 
-export function createSqliteBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createSqliteBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(
         "node:sqlite",
         () => {

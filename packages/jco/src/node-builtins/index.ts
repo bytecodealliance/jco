@@ -45,12 +45,14 @@ import { createBufferBuiltin } from "./buffer.js";
 import { createQuerystringBuiltin } from "./querystring.js";
 import { createUrlBuiltin } from "./url.js";
 import { createPathBuiltin } from "./path.js";
-import { composeBuiltins, VIRTUAL_PREFIX } from "./shared.js";
+import { usesPreview3 } from "./wasi-version.js";
+import { composeBuiltins, stdModuleResolver, VIRTUAL_PREFIX } from "./shared.js";
 import { preserveAsyncIteratorProbes } from "../engine-compat.js";
 import { type NodeWitRequirement } from "../node-wit.js";
 
 export type {
     NodeBuiltinOptions,
+    NodeWasiVersion,
     NodejsHttpVia,
     NodejsVfsVia,
     NodejsHttp2Via,
@@ -75,10 +77,13 @@ export function nodeBuiltinPlugin(worldMetadata: WorldMetadata, options: NodeBui
     // really imports.
     const requested = new Map<string, NodeWitRequirement[]>();
     let resolving: NodeWitRequirement[] | undefined;
+    const wasiVersion = options.wasiVersion ?? (usesPreview3(worldMetadata) ? "0.3.x" : "0.2.x");
     const context = {
+        stdModule: stdModuleResolver(wasiVersion),
         worldMetadata,
         options: {
             ...options,
+            wasiVersion,
             withRequiredWitImports: (requirement: NodeWitRequirement) => void resolving?.push(requirement),
         },
     };

@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 
 const DOMAIN_SPECIFIER = "node:domain";
 
@@ -16,6 +16,6 @@ export { Domain, create, createDomain } from ${JSON.stringify(domainModule)};
 `;
 }
 
-export function createDomainBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createDomainBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(DOMAIN_SPECIFIER, () => domainAdapter(stdModule(options.domainModule, "domain")));
 }

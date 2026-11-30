@@ -29,6 +29,7 @@ const UNSUPPORTED_OPTIONS: Array<keyof ComponentizeOptions> = [
     "withNodejsVfsVia",
     "withNodejsVfsWasiConfig",
     "withNodejsCryptoVia",
+    "withNodejsWasiVersion",
 ];
 
 /** Resolve the user's package, never a global executable or Jco's own dependencies. */
