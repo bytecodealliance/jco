@@ -42,7 +42,7 @@ use oxc_ast::ast::{
     ObjectPropertyKind, Program, Statement,
 };
 use oxc_codegen::{Codegen, CodegenOptions, CommentOptions};
-use oxc_minifier::{CompressOptions, Minifier, MinifierOptions};
+use oxc_minifier::{CompressOptions, Compressor};
 use oxc_parser::Parser;
 use oxc_semantic::{Semantic, SemanticBuilder};
 use oxc_span::SourceType;
@@ -546,26 +546,22 @@ pub(crate) fn link(
     // Labeled statements go before what only they reach is looked for, so that
     // the arguments of a removed diagnostic are removed with it. Only dead code
     // is removed: labels a profile keeps stay in the output, so that a bundler
-    // can still drop them.
+    // can still drop them. The compressor is called directly because
+    // `Minifier::dce` replaces every option but the target and tree-shaking,
+    // including the labels to drop.
     let mut compress = CompressOptions::dce();
     compress.drop_labels = profile
         .dropped_labels()
         .iter()
         .map(|label| label.to_string())
         .collect();
-    let reduced = Minifier::new(MinifierOptions {
-        mangle: None,
-        mangle_properties: None,
-        compress: Some(compress),
-    })
-    .dce(&allocator, &mut program);
+    Compressor::new(&allocator).dead_code_elimination(&mut program, compress);
     let code = Codegen::new()
         .with_options(CodegenOptions {
             minify: false,
             comments: CommentOptions::disabled(),
             ..Default::default()
         })
-        .with_scoping(reduced.scoping)
         .build(&program)
         .code;
     Ok(Some(code))
