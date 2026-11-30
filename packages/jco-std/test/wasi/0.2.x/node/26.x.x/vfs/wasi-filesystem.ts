@@ -2,7 +2,11 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { createFilesystem } from "@bytecodealliance/preview2-shim/filesystem";
-import { createWasiVfs } from "../../../../../../src/wasi/0.2.x/node/26.x.x/vfs/wasi-filesystem.js";
+import { createFsCore } from "../../../../../../src/wasi/0.2.x/node/24.x.x/fs/core.js";
+import {
+  createWasiFsHost,
+  createWasiVfs,
+} from "../../../../../../src/wasi/0.2.x/node/26.x.x/vfs/wasi-filesystem.js";
 import type { Descriptor } from "../../../../../../src/wasi/0.2.x/node/26.x.x/vfs/wasi-types.js";
 import { withDirectory } from "../helpers/vfs.js";
 
@@ -47,3 +51,32 @@ for (const custom of [false, true]) {
     });
   });
 }
+
+test("node:fs routes paths across preopens and shares descriptor state", async () => {
+  await withDirectory(async (root) => {
+    const nested = join(root, "second");
+    await mkdir(nested);
+    const filesystem = createFilesystem({ preopens: { "/tmp": root, "/tmp/nested": nested } });
+    const preopens = {
+      getDirectories: () =>
+        filesystem.preopens.getDirectories() as unknown as [Descriptor, string][],
+    };
+    const fs = createFsCore(createWasiFsHost(preopens, () => "/tmp"));
+
+    const first = fs.openSync("first", "w+");
+    const second = fs.openSync(new URL("file:///tmp/nested/second%20file"), "w+");
+    try {
+      fs.writeFileSync(first, "one");
+      fs.writeFileSync(second, "two");
+      expect(fs.fstatSync(first)?.size).toBe(3);
+      expect(await readFile(join(root, "first"), "utf8")).toBe("one");
+      expect(await readFile(join(nested, "second file"), "utf8")).toBe("two");
+    } finally {
+      fs.closeSync(first);
+      fs.closeSync(second);
+    }
+    expect(() => fs.readFileSync("/tmp-other/first")).toThrow(
+      expect.objectContaining({ code: "EACCES" }),
+    );
+  });
+});

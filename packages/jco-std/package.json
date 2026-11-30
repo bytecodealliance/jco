@@ -144,6 +144,10 @@
       "browser": "./dist/wasi/0.2.x/node/24.x.x/fs-promises.js",
       "default": "./dist/wasi/0.2.x/node/24.x.x/fs-promises.js"
     },
+    "./wasi/0.2.x/node/24.x.x/fs/host-imports": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/fs/host-imports.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/fs/host-imports.js"
+    },
     "./wasi/0.2.x/node/24.x.x/fs/host": {
       "types": "./dist/wasi/0.2.x/node/24.x.x/fs-host.d.ts",
       "browser": "./dist/wasi/0.2.x/node/24.x.x/fs-host.js",

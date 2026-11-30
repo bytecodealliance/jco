@@ -1,3 +1,5 @@
+import type { FsPath } from "../../24.x.x/fs/types.js";
+
 /** Structural subset of wasi:filesystem/types@0.2.12 used by the VFS implementation. */
 export interface Datetime {
   seconds: bigint;
@@ -82,6 +84,15 @@ export interface StorageRoot {
   /** Directory relative to the preopen. Use "." for its root. Must already exist. */
   directory: string;
 }
+
+/** A guest path resolved against a preopen or a configured VFS storage directory. */
+export interface ResolvedPath extends StorageRoot {
+  guestRoot: string;
+  /** Path relative to the preopen descriptor, including the storage directory. */
+  local: string;
+}
+
+export type ResolvePath = (value: FsPath) => ResolvedPath;
 
 export interface WasiVfsOptions {
   preopens: { getDirectories(): Preopen[] };

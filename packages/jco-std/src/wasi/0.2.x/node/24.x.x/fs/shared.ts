@@ -1,4 +1,4 @@
-import * as host from "jco:node/fs@0.1.0";
+import host from "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/fs/host-imports";
 
 import { createFs } from "./callbacks.js";
 import { createFsCore } from "./core.js";
