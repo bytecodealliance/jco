@@ -12,7 +12,10 @@ import {
 } from "./wasi-paths.js";
 import { wasiStats } from "./wasi-stats.js";
 import { createWasiFiles } from "./wasi-files.js";
-import { createWasiReaddir } from "./wasi-directory.js";
+import { wasiCp } from "./wasi-copy.js";
+import { wasiGlob } from "./wasi-glob.js";
+import { wasiRm } from "./wasi-remove.js";
+import { createWasiReaddir, makeDirectories } from "./wasi-directory.js";
 import { unsupported, text, timestamp, wasiErrorCode, wrapWasiHost } from "./wasi-errors.js";
 import type { Preopen, ResolvePath, WasiVfsOptions } from "./wasi-types.js";
 
@@ -20,7 +23,10 @@ export type { Descriptor, Preopen, StorageRoot, WasiVfsOptions } from "./wasi-ty
 export { resolveStorageRoot } from "./wasi-paths.js";
 
 /** Share one descriptor table across every path reachable from this filesystem. */
-function createWasiHost(resolve: ResolvePath): HostImports<FsHost> {
+function createWasiHost(
+  resolve: ResolvePath,
+  initialCwd: () => string | undefined,
+): HostImports<FsHost> {
   const { file, open, close, withFile, read, write, readFile, writeFile } =
     createWasiFiles(resolve);
   const readdir = createWasiReaddir(resolve);
@@ -141,24 +147,7 @@ function createWasiHost(resolve: ResolvePath): HostImports<FsHost> {
         root.descriptor.createDirectoryAt(target);
         return undefined;
       }
-      let current = ".";
-
-      let first: string | undefined;
-      for (const part of target.split("/")) {
-        current = path.join(current, part);
-        try {
-          root.descriptor.createDirectoryAt(current);
-          first ??= path.join(root.guestRoot, path.relative(root.directory, current));
-        } catch (error) {
-          if (
-            wasiErrorCode(error) !== "exist" ||
-            root.descriptor.statAt({ symlinkFollow: true }, current).type !== "directory"
-          ) {
-            throw error;
-          }
-        }
-      }
-      return first;
+      return makeDirectories(root, target);
     },
     copyFile(source, destination, mode) {
       if (mode & ~1) {
@@ -206,10 +195,34 @@ function createWasiHost(resolve: ResolvePath): HostImports<FsHost> {
     fchown: unsupported,
     lchown: unsupported,
     statfs: unsupported,
-    cp: unsupported,
-    glob: unsupported,
-    mkdtemp: unsupported,
-    rm: unsupported,
+    cp: (source, destination, opts) => wasiCp(resolve, source, destination, opts),
+    glob: (patterns, opts) => wasiGlob(resolve, patterns, opts, initialCwd() ?? "/"),
+    mkdtemp(prefix) {
+      const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+      for (let attempt = 0; attempt < 256; attempt++) {
+        const random = new Uint8Array(6);
+        if (globalThis.crypto?.getRandomValues) {
+          globalThis.crypto.getRandomValues(random);
+        } else {
+          for (let i = 0; i < random.length; i++) {
+            random[i] = Math.floor(Math.random() * 256);
+          }
+        }
+        const name =
+          prefix + Array.from(random, (byte) => alphabet[byte % alphabet.length]).join("");
+        const { descriptor, local } = resolve({ tag: "text", val: name });
+        try {
+          descriptor.createDirectoryAt(local);
+          return name;
+        } catch (error) {
+          if (wasiErrorCode(error) !== "exist") {
+            throw error;
+          }
+        }
+      }
+      throw "exist";
+    },
+    rm: (value, opts) => wasiRm(resolve, value, opts),
   };
 
   return wrapWasiHost(host);
@@ -235,7 +248,7 @@ export function createWasiFsHost(
       directory: ".",
       local: path.relative(guestRoot, absolute) || ".",
     };
-  });
+  }, initialCwd);
 }
 
 export function createWasiVfs(options: WasiVfsOptions): VfsModule {
@@ -243,13 +256,16 @@ export function createWasiVfs(options: WasiVfsOptions): VfsModule {
     const root = validateStorageRoot(
       (options.resolveRoot ?? resolveStorageRoot)(guestRoot, options.preopens.getDirectories()),
     );
-    return createWasiHost((value) => {
-      const fullPath = path.normalize(text(value));
-      const relative = path.relative(guestRoot, fullPath);
-      if (relative === ".." || relative.startsWith("../")) {
-        throw createEACCES("open", fullPath);
-      }
-      return { ...root, guestRoot, local: path.join(root.directory, relative) };
-    });
+    return createWasiHost(
+      (value) => {
+        const fullPath = path.normalize(text(value));
+        const relative = path.relative(guestRoot, fullPath);
+        if (relative === ".." || relative.startsWith("../")) {
+          throw createEACCES("open", fullPath);
+        }
+        return { ...root, guestRoot, local: path.join(root.directory, relative) };
+      },
+      () => guestRoot,
+    );
   });
 }

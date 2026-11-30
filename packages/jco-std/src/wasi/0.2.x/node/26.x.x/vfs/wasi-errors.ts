@@ -7,6 +7,7 @@ import { createEINVAL } from "./errors.js";
 
 const ERROR_CODES: Readonly<Record<string, string>> = {
   access: "EACCES",
+  busy: "EBUSY",
   "not-permitted": "EPERM",
   "no-entry": "ENOENT",
   "not-directory": "ENOTDIR",
