@@ -3,14 +3,14 @@ import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import { componentizeFixture, transpileComponent } from "../helpers.js";
 
 test("node:vm resolves lazily with no WIT capabilities or bare aliases", () => {
-    const onWitRequirement = vi.fn();
-    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { vmModule: "/test/vm.js", onWitRequirement });
+    const withRequiredWitImports = vi.fn();
+    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { vmModule: "/test/vm.js", withRequiredWitImports });
 
     expect(plugin.resolveId("vm")).toBeNull();
     expect(plugin.resolveId("node:vm/unknown")).toBeNull();
     expect(plugin.resolveId("node:vm")).toBe("\0jco-node-builtin:node:vm");
     expect(plugin.load("\0jco-node-builtin:node:vm")).toContain('from "/test/vm.js"');
-    expect(onWitRequirement).not.toHaveBeenCalled();
+    expect(withRequiredWitImports).not.toHaveBeenCalled();
 });
 
 test.each(["starlingmonkey", "quickjs"])(

@@ -29,6 +29,6 @@ export function createClusterBuiltin({ options }: BuiltinContext): BuiltinAdapte
     return builtin(
         CLUSTER_SPECIFIER,
         () => clusterAdapter(stdModule(options.clusterModule, "cluster")),
-        () => options.onWitRequirement?.(CLUSTER_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(CLUSTER_WIT_REQUIREMENT),
     );
 }

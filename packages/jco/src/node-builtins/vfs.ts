@@ -45,7 +45,7 @@ export const { create, VirtualFileSystem, VirtualProvider, MemoryProvider, RealF
                 }
             }
             for (const requirement of via === "direct" ? [VFS_WIT_REQUIREMENT] : VFS_WASI_FILESYSTEM_WIT_REQUIREMENTS) {
-                options.onWitRequirement?.(requirement);
+                options.withRequiredWitImports?.(requirement);
             }
         },
     );

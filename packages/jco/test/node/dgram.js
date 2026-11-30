@@ -11,15 +11,20 @@ import { componentizeFixture, exec, getTmpDir, setupAsyncTest } from "../helpers
 import { hasJspi } from "../common.js";
 import { WASIShim } from "@bytecodealliance/preview2-shim/instantiation";
 import * as deniedHost from "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/dgram/host";
+import { generateBundleImporting } from "../common.js";
 
 const NODE_HOST = import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/dgram/host/node");
 
 test("node:dgram requests only its UDP capability and callback export", async () => {
-    const onWitRequirement = vi.fn();
-    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { dgramModule: "/test/dgram.js", onWitRequirement });
+    const withRequiredWitImports = vi.fn();
+    const plugin = nodeBuiltinPlugin(
+        { imports: [], exports: [] },
+        { dgramModule: "/test/dgram.js", withRequiredWitImports },
+    );
     expect(plugin.resolveId("dgram")).toBeNull();
     expect(plugin.resolveId("node:dgram")).toBe("\0jco-node-builtin:node:dgram");
-    expect(onWitRequirement).toHaveBeenCalledExactlyOnceWith(DGRAM_WIT_REQUIREMENT);
+    generateBundleImporting(plugin, DGRAM_WIT_REQUIREMENT);
+    expect(withRequiredWitImports).toHaveBeenCalledExactlyOnceWith(DGRAM_WIT_REQUIREMENT);
     expect(plugin.load(plugin.resolveId("node:dgram"))).toContain("/test/dgram.js");
     expect(plugin.load(plugin.resolveId("jco:node-dgram-callbacks"))).toContain("dgramCallbacks");
     const root = await getTmpDir();

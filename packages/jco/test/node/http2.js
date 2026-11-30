@@ -12,6 +12,7 @@ import { HTTP2_CALLBACKS_SPECIFIER, nodeBuiltinPlugin } from "../../src/node-bui
 import { HTTP2_WIT_REQUIREMENT, injectNodeWitImports } from "../../src/node-wit.js";
 import { componentizeFixture, exec, getTmpDir, jcoPath, setupAsyncTest } from "../helpers.js";
 import { hasJspi } from "../common.js";
+import { generateBundleImporting } from "../common.js";
 
 const modulePaths = {
     http2Module: "/jco/http2.js",
@@ -26,10 +27,10 @@ describe("node:http2 builtin adapter", () => {
         ["wasi-sockets", "/jco/http2/wasi-sockets.js", "wasi:sockets/instance-network@0.2.12"],
         ["wasi-http", "/jco/http2/wasi-http.js", undefined],
     ])("generates the %s implementation facade", (nodejsHttp2Via, implementationModule, capability) => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { ...modulePaths, nodejsHttp2Via, onWitRequirement },
+            { ...modulePaths, nodejsHttp2Via, withRequiredWitImports },
         );
         const id = plugin.resolveId("node:http2");
         expect(id).toBe("\0jco-node-builtin:node:http2");
@@ -38,11 +39,12 @@ describe("node:http2 builtin adapter", () => {
         expect(source).toContain("export default http2");
         expect(source).toContain("getPackedSettings");
         if (capability) {
-            expect(onWitRequirement).toHaveBeenCalledWith(expect.objectContaining({ witImport: capability }));
+            generateBundleImporting(plugin, capability);
+            expect(withRequiredWitImports).toHaveBeenCalledWith(expect.objectContaining({ witImport: capability }));
         }
         if (nodejsHttp2Via === "direct") {
-            expect(onWitRequirement).toHaveBeenCalledWith(HTTP2_WIT_REQUIREMENT);
-            expect(onWitRequirement).toHaveBeenCalledWith(
+            expect(withRequiredWitImports).toHaveBeenCalledWith(HTTP2_WIT_REQUIREMENT);
+            expect(withRequiredWitImports).toHaveBeenCalledWith(
                 expect.objectContaining({
                     guestExports: [
                         {
@@ -54,7 +56,7 @@ describe("node:http2 builtin adapter", () => {
                 }),
             );
         } else if (nodejsHttp2Via === "wasi-http") {
-            expect(onWitRequirement).not.toHaveBeenCalled();
+            expect(withRequiredWitImports).not.toHaveBeenCalled();
         }
         if (nodejsHttp2Via === "wasi-sockets") {
             expect(source).toContain("wasi:sockets/tcp-create-socket@0.2.12");
@@ -281,7 +283,7 @@ describe.skipIf(!hasJspi)("node:http2 in a fully formed component", () => {
                         { imports: [], exports: [] },
                         {
                             http2Module: join(std, "http2.js"),
-                            onWitRequirement: (requirement) => requirements.push(requirement),
+                            withRequiredWitImports: (requirement) => requirements.push(requirement),
                         },
                     ),
                 ],

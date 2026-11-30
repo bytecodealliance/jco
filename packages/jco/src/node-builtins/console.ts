@@ -40,6 +40,6 @@ export function createConsoleBuiltin({ options }: BuiltinContext): BuiltinAdapte
     return builtin(
         CONSOLE_SPECIFIER,
         () => consoleAdapter(stdModule(options.consoleModule, "console")),
-        () => options.onWitRequirement?.(CONSOLE_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(CONSOLE_WIT_REQUIREMENT),
     );
 }

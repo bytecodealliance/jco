@@ -19,6 +19,7 @@ import {
 } from "../../src/node-wit.js";
 import { componentizeFixture, exec, getTmpDir, setupAsyncTest } from "../helpers.js";
 import { hasJspi } from "../common.js";
+import { generateBundleImporting } from "../common.js";
 
 const modulePaths = {
     httpModule: "/jco/http.js",
@@ -35,10 +36,10 @@ describe("node:http builtin adapter", () => {
         ["wasi-sockets", "wasi:sockets/instance-network@0.2.12", "/jco/http/wasi-sockets.js"],
         ["wasi-http", "wasi:http/outgoing-handler@0.2.12", "/jco/http/wasi-http.js"],
     ])("generates the %s implementation facade", (nodejsHttpVia, capability, implementationModule) => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { ...modulePaths, nodejsHttpVia, onWitRequirement },
+            { ...modulePaths, nodejsHttpVia, withRequiredWitImports },
         );
         const id = plugin.resolveId("node:http");
         expect(id).toBe("\0jco-node-builtin:node:http");
@@ -46,9 +47,10 @@ describe("node:http builtin adapter", () => {
         expect(source).toContain(implementationModule);
         expect(source).toContain("export default http");
         expect(source).toContain("validateHeaderValue");
-        expect(onWitRequirement).toHaveBeenCalledWith(expect.objectContaining({ witImport: capability }));
+        generateBundleImporting(plugin, capability);
+        expect(withRequiredWitImports).toHaveBeenCalledWith(expect.objectContaining({ witImport: capability }));
         if (nodejsHttpVia === "direct") {
-            expect(onWitRequirement).toHaveBeenCalledWith(
+            expect(withRequiredWitImports).toHaveBeenCalledWith(
                 expect.objectContaining({
                     guestExports: [
                         expect.objectContaining({

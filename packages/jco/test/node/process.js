@@ -8,6 +8,7 @@ import { PROCESS_WIT_REQUIREMENT, injectNodeWitImports } from "../../src/node-wi
 import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import { componentizeFixture, getTmpDir, setupAsyncTest } from "../helpers.js";
 import { hasJspi } from "../common.js";
+import { generateBundleImporting } from "../common.js";
 
 function runNode(args) {
     return new Promise((resolve, reject) => {
@@ -42,10 +43,11 @@ test.concurrent("process builtin resolves lazily and preserves installed bare pa
     const requirements = [];
     const plugin = nodeBuiltinPlugin(
         { imports: [], exports: [] },
-        { processModule: "/process.js", onWitRequirement: (r) => requirements.push(r) },
+        { processModule: "/process.js", withRequiredWitImports: (r) => requirements.push(r) },
     );
     const id = plugin.resolveId("node:process");
     expect(id).toBe("\0jco-node-builtin:node:process");
+    generateBundleImporting(plugin, PROCESS_WIT_REQUIREMENT);
     expect(requirements).toEqual([PROCESS_WIT_REQUIREMENT]);
     expect(
         await plugin.resolveId.call({ resolve: async () => ({ id: "/installed/process.js" }) }, "process"),

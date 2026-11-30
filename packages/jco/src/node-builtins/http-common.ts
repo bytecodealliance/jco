@@ -162,7 +162,7 @@ export function createProtocolBuiltin(
                 );
             }
             for (const requirement of protocolWitRequirements(protocol, via, socketsVersion)) {
-                options.onWitRequirement?.(requirement);
+                options.withRequiredWitImports?.(requirement);
             }
         },
     );

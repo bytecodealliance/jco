@@ -12,6 +12,7 @@ import { hasJspi } from "../common.js";
 import * as denied from "../../../jco-std/src/wasi/0.2.x/node/24.x.x/fs-host.js";
 import * as deniedTty from "../../../jco-std/src/wasi/0.2.x/node/24.x.x/tty-host.js";
 import * as nodeHost from "../../../jco-std/src/wasi/0.2.x/node/24.x.x/fs-host-node.js";
+import { generateBundleImporting } from "../common.js";
 
 const fixture = fileURLToPath(new URL("../fixtures/componentize/node-vfs/", import.meta.url));
 const vfsModule = fileURLToPath(new URL("../../../jco-std/src/wasi/0.2.x/node/26.x.x/vfs.ts", import.meta.url));
@@ -38,16 +39,22 @@ const expected = { ...syncExpected, callback: "hello world", promise: "hello wor
 
 test("VFS selects the direct or WASI capability without intercepting bare specifiers", () => {
     for (const nodejsVfsVia of ["direct", "wasi-filesystem"]) {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { nodejsVfsVia, vfsModule, vfsWasiFilesystemImplementationModule: wasiImplementation, onWitRequirement },
+            {
+                nodejsVfsVia,
+                vfsModule,
+                vfsWasiFilesystemImplementationModule: wasiImplementation,
+                withRequiredWitImports,
+            },
         );
         expect(plugin.resolveId("vfs")).toBeNull();
         expect(plugin.resolveId("node:vfs/missing")).toBeNull();
         expect(plugin.resolveId("node:vfs")).toBe("\0jco-node-builtin:node:vfs");
         const requirements = nodejsVfsVia === "direct" ? [VFS_WIT_REQUIREMENT] : VFS_WASI_FILESYSTEM_WIT_REQUIREMENTS;
-        expect(onWitRequirement.mock.calls.map(([value]) => value)).toEqual(requirements);
+        generateBundleImporting(plugin, ...requirements);
+        expect(withRequiredWitImports.mock.calls.map(([value]) => value)).toEqual(requirements);
     }
     expect(withDefaultNodeCapabilities({}).map["jco:node/fs@0.1.0"]).toMatch(/fs\/host$/);
 });

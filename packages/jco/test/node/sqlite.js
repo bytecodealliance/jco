@@ -9,6 +9,7 @@ import { SQLITE_WIT_REQUIREMENT, injectNodeWitImports } from "../../src/node-wit
 import { bundleComponentSource } from "../../src/bundle.js";
 import { hasJspi } from "../common.js";
 import { getTmpDir, transpileComponent } from "../helpers.js";
+import { generateBundleImporting } from "../common.js";
 const sqliteModule = fileURLToPath(new URL("../../../jco-std/dist/wasi/0.2.x/node/24.x.x/sqlite.js", import.meta.url));
 const fixture = new URL("../fixtures/componentize/node-sqlite/", import.meta.url);
 
@@ -19,11 +20,12 @@ const host = (name) =>
     ).href;
 
 test.concurrent("node:sqlite requests only its typed capability and leaves bare imports alone", async () => {
-    const onWitRequirement = vi.fn();
-    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { sqliteModule, onWitRequirement });
+    const withRequiredWitImports = vi.fn();
+    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { sqliteModule, withRequiredWitImports });
     expect(plugin.resolveId("node:sqlite")).toBe("\0jco-node-builtin:node:sqlite");
     expect(plugin.resolveId("sqlite")).toBeNull();
-    expect(onWitRequirement).toHaveBeenCalledWith(SQLITE_WIT_REQUIREMENT);
+    generateBundleImporting(plugin, SQLITE_WIT_REQUIREMENT);
+    expect(withRequiredWitImports).toHaveBeenCalledWith(SQLITE_WIT_REQUIREMENT);
     const root = await getTmpDir();
     await writeFile(join(root, "world.wit"), "package test:sqlite; world test {}");
     expect((await injectNodeWitImports(root, undefined, [SQLITE_WIT_REQUIREMENT])).imports).toEqual([
@@ -49,7 +51,7 @@ test.skipIf(!hasJspi).concurrent.each(["starlingmonkey", "quickjs"])(
             plugins: [
                 nodeBuiltinPlugin(
                     { imports: [], exports: [] },
-                    { sqliteModule, onWitRequirement: (requirement) => requirements.push(requirement) },
+                    { sqliteModule, withRequiredWitImports: (requirement) => requirements.push(requirement) },
                 ),
             ],
         });

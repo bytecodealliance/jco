@@ -19,7 +19,7 @@ export function createDgramBuiltin({ options }: BuiltinContext): BuiltinAdapter 
                 const module = JSON.stringify(stdModule(options.dgramModule, "dgram"));
                 return `export { default, Socket, createSocket, _createSocketHandle } from ${module};`;
             },
-            () => options.onWitRequirement?.(DGRAM_WIT_REQUIREMENT),
+            () => options.withRequiredWitImports?.(DGRAM_WIT_REQUIREMENT),
         ),
         virtualBuiltin(
             DGRAM_CALLBACKS_SPECIFIER,

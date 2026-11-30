@@ -5,6 +5,6 @@ export function createV8Builtin({ options }: BuiltinContext): BuiltinAdapter {
     return builtin(
         "node:v8",
         () => starReexportAdapter(stdModule(options.v8Module, "v8"), "v8"),
-        () => options.onWitRequirement?.(V8_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(V8_WIT_REQUIREMENT),
     );
 }

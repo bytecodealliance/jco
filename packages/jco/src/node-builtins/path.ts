@@ -85,7 +85,7 @@ export function createPathBuiltin({ options, worldMetadata }: BuiltinContext): B
             }
             let version = environmentVersion(worldMetadata);
             if (!version) {
-                options.onWitRequirement?.(PATH_WIT_REQUIREMENT);
+                options.withRequiredWitImports?.(PATH_WIT_REQUIREMENT);
                 version = "0.2.12";
             }
             return `${VIRTUAL_PREFIX}${id}@${version}`;

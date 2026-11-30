@@ -7,27 +7,29 @@ import { withDefaultNodeCapabilities } from "../../src/cmd/transpile.js";
 import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import { TRACE_EVENTS_WIT_REQUIREMENT, injectNodeWitImports } from "../../src/node-wit.js";
 import { componentizeFixture, exec, getTmpDir, transpileComponent } from "../helpers.js";
+import { generateBundleImporting } from "../common.js";
 
 const NODE_HOST = import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/trace-events/host/node");
 
 const runner = fileURLToPath(new URL("../fixtures/componentize/node-trace-events/run.js", import.meta.url));
 
 test("resolves only node:trace_events and requests only its host capability", () => {
-    const onWitRequirement = vi.fn();
+    const withRequiredWitImports = vi.fn();
     const plugin = nodeBuiltinPlugin(
         { imports: [], exports: [] },
-        { traceEventsModule: "/test/trace-events.js", onWitRequirement },
+        { traceEventsModule: "/test/trace-events.js", withRequiredWitImports },
     );
 
     expect(plugin.resolveId("trace_events")).toBeNull();
     expect(plugin.resolveId("node:trace_events/unknown")).toBeNull();
-    expect(onWitRequirement).not.toHaveBeenCalled();
+    expect(withRequiredWitImports).not.toHaveBeenCalled();
 
     const id = plugin.resolveId("node:trace_events");
 
     expect(id).toBe("\0jco-node-builtin:node:trace_events");
     expect(plugin.load(id)).toContain('from "/test/trace-events.js"');
-    expect(onWitRequirement).toHaveBeenCalledExactlyOnceWith(TRACE_EVENTS_WIT_REQUIREMENT);
+    generateBundleImporting(plugin, TRACE_EVENTS_WIT_REQUIREMENT);
+    expect(withRequiredWitImports).toHaveBeenCalledExactlyOnceWith(TRACE_EVENTS_WIT_REQUIREMENT);
 });
 
 test("injects the tracing WIT dependency once and defaults to denial", async () => {

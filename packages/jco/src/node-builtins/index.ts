@@ -47,6 +47,7 @@ import { createUrlBuiltin } from "./url.js";
 import { createPathBuiltin } from "./path.js";
 import { composeBuiltins, VIRTUAL_PREFIX } from "./shared.js";
 import { preserveAsyncIteratorProbes } from "../engine-compat.js";
+import { type NodeWitRequirement } from "../node-wit.js";
 
 export type {
     NodeBuiltinOptions,
@@ -68,7 +69,19 @@ export { HTTP2_CALLBACKS_SPECIFIER } from "./http2.js";
 
 /** Create Jco's virtual adapters for supported Node builtins. */
 export function nodeBuiltinPlugin(worldMetadata: WorldMetadata, options: NodeBuiltinOptions = {}): Plugin {
-    const context = { worldMetadata, options };
+    const withRequiredWitImports = options.withRequiredWitImports ?? options.onWitRequirement;
+    // A builtin names its WIT requirements when its specifier resolves, before the module backing
+    // it is known. Hold them per resolved module until the bundle shows which host interfaces it
+    // really imports.
+    const requested = new Map<string, NodeWitRequirement[]>();
+    let resolving: NodeWitRequirement[] | undefined;
+    const context = {
+        worldMetadata,
+        options: {
+            ...options,
+            withRequiredWitImports: (requirement: NodeWitRequirement) => void resolving?.push(requirement),
+        },
+    };
     const adapters = [
         createGlobalsBuiltin,
         createAssertBuiltin,
@@ -117,6 +130,18 @@ export function nodeBuiltinPlugin(worldMetadata: WorldMetadata, options: NodeBui
         createPortableUnenvBuiltin,
     ];
     const composed = composeBuiltins(adapters.map((create) => create(context)));
+    const resolveBuiltin = (id: string, importer?: string): string | null => {
+        resolving = [];
+        try {
+            const resolved = composed.resolveId(id, importer);
+            if (resolved !== null && resolving.length > 0) {
+                requested.set(resolved, resolving);
+            }
+            return resolved;
+        } finally {
+            resolving = undefined;
+        }
+    };
     return {
         name: "jco-node-builtins",
         options(config) {
@@ -138,7 +163,7 @@ export function nodeBuiltinPlugin(worldMetadata: WorldMetadata, options: NodeBui
             if (id.startsWith(VIRTUAL_PREFIX)) {
                 return id;
             }
-            const resolved = composed.resolveId(id, importer);
+            const resolved = resolveBuiltin(id, importer);
             if (resolved !== null) {
                 return resolved;
             }
@@ -150,7 +175,7 @@ export function nodeBuiltinPlugin(worldMetadata: WorldMetadata, options: NodeBui
                           ? `${VIRTUAL_PREFIX}commonjs-stream`
                           : (id === "events" || id === "assert") && extraOptions?.kind === "require-call"
                             ? `${VIRTUAL_PREFIX}commonjs-${id}.cjs`
-                            : composed.resolveId(`node:${id}`, importer),
+                            : resolveBuiltin(`node:${id}`, importer),
                 );
             }
             return null;
@@ -164,6 +189,30 @@ export function nodeBuiltinPlugin(worldMetadata: WorldMetadata, options: NodeBui
                 return `module.exports = require(${JSON.stringify(`${VIRTUAL_PREFIX}node:assert`)}).default;`;
             }
             return id.startsWith(VIRTUAL_PREFIX) ? composed.load(id) : null;
+        },
+
+        generateBundle(_outputOptions, bundle) {
+            if (!withRequiredWitImports) {
+                return;
+            }
+            const imported = new Set(
+                Object.values(bundle).flatMap((output) => (output.type === "chunk" ? output.imports : [])),
+            );
+            // The requirements of one builtin stand or fall together: a world must also declare
+            // interfaces the bundle only reaches through another interface's types. A builtin
+            // that imports none of them was replaced by a module needing no host capability.
+            const reported = new Set<NodeWitRequirement>();
+            for (const requirements of requested.values()) {
+                if (!requirements.some(({ witImport }) => imported.has(witImport))) {
+                    continue;
+                }
+                for (const requirement of requirements) {
+                    if (!reported.has(requirement)) {
+                        reported.add(requirement);
+                        withRequiredWitImports(requirement);
+                    }
+                }
+            }
         },
     };
 }

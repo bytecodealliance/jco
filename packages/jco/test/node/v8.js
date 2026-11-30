@@ -7,22 +7,24 @@ import { V8_WIT_REQUIREMENT, injectNodeWitImports } from "../../src/node-wit.js"
 import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import { withDefaultNodeCapabilities } from "../../src/cmd/transpile.js";
 import { componentizeFixture, getTmpDir, setupAsyncTest } from "../helpers.js";
+import { generateBundleImporting } from "../common.js";
 
 const NODE_HOST = import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/v8/host/node");
 const DENY_HOST = import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/v8/host");
 
 test("resolves node:v8 with only its explicit capability", () => {
-    const onWitRequirement = vi.fn();
-    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { v8Module: "/v8.js", onWitRequirement });
+    const withRequiredWitImports = vi.fn();
+    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { v8Module: "/v8.js", withRequiredWitImports });
 
     expect(plugin.resolveId("v8")).toBeNull();
     expect(plugin.resolveId("node:v8/missing")).toBeNull();
-    expect(onWitRequirement).not.toHaveBeenCalled();
+    expect(withRequiredWitImports).not.toHaveBeenCalled();
 
     const id = plugin.resolveId("node:v8");
 
     expect(plugin.load(id)).toContain('from "/v8.js"');
-    expect(onWitRequirement).toHaveBeenCalledExactlyOnceWith(V8_WIT_REQUIREMENT);
+    generateBundleImporting(plugin, V8_WIT_REQUIREMENT);
+    expect(withRequiredWitImports).toHaveBeenCalledExactlyOnceWith(V8_WIT_REQUIREMENT);
     expect(withDefaultNodeCapabilities({}).map["jco:node/v8@0.1.0"]).toMatch(/v8\/host$/);
     expect(withDefaultNodeCapabilities({ map: { "jco:node/v8@0.1.0": NODE_HOST } }).map["jco:node/v8@0.1.0"]).toBe(
         NODE_HOST,

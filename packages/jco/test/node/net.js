@@ -13,6 +13,7 @@ import {
 } from "../../src/node-wit.js";
 import { exec, getTmpDir, jcoPath, setupAsyncTest } from "../helpers.js";
 import { hasJspi } from "../common.js";
+import { generateBundleImporting } from "../common.js";
 
 const NET_EXPORTS = [
     "BlockList",
@@ -37,10 +38,10 @@ const NET_EXPORTS = [
 
 describe("node:net builtin adapter", () => {
     test.each(["0.2.12", "0.2.10"])("generates the Preview 2 %s facade", (wasiSocketsVersion) => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { netCoreModule: "/jco/net/core.js", wasiSocketsVersion, onWitRequirement },
+            { netCoreModule: "/jco/net/core.js", wasiSocketsVersion, withRequiredWitImports },
         );
         const id = plugin.resolveId("node:net");
         expect(id).toBe("\0jco-node-builtin:node:net");
@@ -53,8 +54,9 @@ describe("node:net builtin adapter", () => {
         for (const name of NET_EXPORTS) {
             expect(source).toMatch(new RegExp(`\\b${name}\\b`));
         }
-        expect(onWitRequirement).toHaveBeenCalledTimes(7);
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, `wasi:sockets/instance-network@${wasiSocketsVersion}`);
+        expect(withRequiredWitImports).toHaveBeenCalledTimes(7);
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({
                 nodeSpecifier: "node:net",
                 witImport: `wasi:sockets/instance-network@${wasiSocketsVersion}`,
@@ -132,7 +134,7 @@ describe.skipIf(!hasJspi)("node:net in a component", () => {
                         new URL("../../../jco-std/dist/wasi/0.2.x/node/24.x.x/net/core.js", import.meta.url),
                     ),
                     wasiSocketsVersion: backend === "quickjs" ? "0.2.12" : "0.2.10",
-                    onWitRequirement: (requirement) => requirements.push(requirement),
+                    withRequiredWitImports: (requirement) => requirements.push(requirement),
                 },
             );
             const source = await bundleComponentSource(join(fixture, "component.js"), { plugins: [plugin] });

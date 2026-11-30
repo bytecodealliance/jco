@@ -43,7 +43,7 @@ setFallbackScheduler(createTaskTimerRuntime(timerHost));
             },
             () => {
                 if (options.hostTaskTimers) {
-                    options.onWitRequirement?.(TIMERS_WIT_REQUIREMENT);
+                    options.withRequiredWitImports?.(TIMERS_WIT_REQUIREMENT);
                 }
             },
         ),

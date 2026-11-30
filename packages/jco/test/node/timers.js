@@ -17,10 +17,10 @@ const timersPromisesModule = fileURLToPath(
 );
 
 test("resolves timers without unrelated capabilities and preserves installed bare packages", async () => {
-    const onWitRequirement = vi.fn();
+    const withRequiredWitImports = vi.fn();
     const plugin = nodeBuiltinPlugin(
         { imports: [], exports: [] },
-        { timersModule, timersPromisesModule, onWitRequirement },
+        { timersModule, timersPromisesModule, withRequiredWitImports },
     );
     expect(plugin.resolveId("node:timers")).toBe("\0jco-node-builtin:node:timers");
     expect(await plugin.resolveId.call({ resolve: async () => null }, "timers")).toBe("\0jco-node-builtin:node:timers");
@@ -30,7 +30,7 @@ test("resolves timers without unrelated capabilities and preserves installed bar
     expect(plugin.load(plugin.resolveId("node:timers"))).toContain(JSON.stringify(timersModule));
     expect(plugin.load(plugin.resolveId("node:timers/promises"))).toContain(JSON.stringify(timersPromisesModule));
     expect(plugin.resolveId("node:timers/unknown")).toBeNull();
-    expect(onWitRequirement).not.toHaveBeenCalled();
+    expect(withRequiredWitImports).not.toHaveBeenCalled();
 });
 
 test.each(["starlingmonkey", "quickjs"])(

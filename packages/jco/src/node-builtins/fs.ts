@@ -18,6 +18,6 @@ export function createFsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
         FS_SPECIFIERS,
         (specifier) =>
             fsAdapter(specifier, stdModule(options.fsModule, "fs"), stdModule(options.fsPromisesModule, "fs/promises")),
-        () => options.onWitRequirement?.(FS_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(FS_WIT_REQUIREMENT),
     );
 }

@@ -16,7 +16,7 @@ export function createTlsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
         builtin(
             "node:tls",
             () => starReexportAdapter(module(), "tls"),
-            () => options.onWitRequirement?.(TLS_WIT_REQUIREMENT),
+            () => options.withRequiredWitImports?.(TLS_WIT_REQUIREMENT),
         ),
         virtualBuiltin(
             "jco:node-tls-callbacks",

@@ -21,10 +21,10 @@ globalThis.crypto ??= createRandomCrypto(length => getRandomBytes(Number(length)
             starReexportAdapter(stdModule(options.cryptoModule, "crypto"), "implementation"),
         () => {
             if (options.hostTaskTimers) {
-                options.onWitRequirement?.(RANDOM_WIT_REQUIREMENT);
+                options.withRequiredWitImports?.(RANDOM_WIT_REQUIREMENT);
             }
             if (options.nodejsCryptoVia === "direct") {
-                options.onWitRequirement?.(CRYPTO_KDF_WIT_REQUIREMENT);
+                options.withRequiredWitImports?.(CRYPTO_KDF_WIT_REQUIREMENT);
             }
         },
     );

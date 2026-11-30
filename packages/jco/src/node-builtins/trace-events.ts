@@ -9,6 +9,6 @@ export function createTraceEventsBuiltin({ options }: BuiltinContext): BuiltinAd
 
             return `export { default, createTracing, getEnabledCategories } from ${module};`;
         },
-        () => options.onWitRequirement?.(TRACE_EVENTS_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(TRACE_EVENTS_WIT_REQUIREMENT),
     );
 }

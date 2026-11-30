@@ -40,6 +40,6 @@ export function createOsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
     return builtin(
         OS_SPECIFIER,
         () => osAdapter(stdModule(options.osModule, "os")),
-        () => options.onWitRequirement?.(OS_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(OS_WIT_REQUIREMENT),
     );
 }

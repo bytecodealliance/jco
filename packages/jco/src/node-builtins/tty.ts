@@ -12,6 +12,6 @@ export function createTtyBuiltin({ options }: BuiltinContext): BuiltinAdapter {
     return builtin(
         TTY_SPECIFIER,
         () => starReexportAdapter(stdModule(options.ttyModule, "tty"), "tty"),
-        () => options.onWitRequirement?.(TTY_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(TTY_WIT_REQUIREMENT),
     );
 }

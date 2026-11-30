@@ -46,7 +46,7 @@ export function createNetBuiltin({ options, worldMetadata }: BuiltinContext): Bu
             for (const requirement of socketsVersion === "0.2.12"
                 ? NET_WASI_SOCKETS_WIT_REQUIREMENTS
                 : NET_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS) {
-                options.onWitRequirement?.(requirement);
+                options.withRequiredWitImports?.(requirement);
             }
         },
     );

@@ -24,6 +24,6 @@ export function createChildProcessBuiltin({ options }: BuiltinContext): BuiltinA
     return builtin(
         CHILD_PROCESS_SPECIFIER,
         () => childProcessAdapter(stdModule(options.childProcessModule, "child-process")),
-        () => options.onWitRequirement?.(CHILD_PROCESS_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(CHILD_PROCESS_WIT_REQUIREMENT),
     );
 }

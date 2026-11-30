@@ -316,7 +316,7 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
                     nodejsHttp2Via: opts.nodejsHttp2Via ?? opts.withNodejsHttp2Via,
                     // Match the socket bindings supplied by the selected component engine.
                     wasiSocketsVersion: backend === "starlingmonkey" ? "0.2.10" : "0.2.12",
-                    onWitRequirement(requirement: NodeWitRequirement) {
+                    withRequiredWitImports(requirement: NodeWitRequirement) {
                         witRequirements.set(
                             requirement.witImport,
                             mergeNodeWitRequirement(witRequirements.get(requirement.witImport), requirement),

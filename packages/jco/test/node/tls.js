@@ -8,6 +8,7 @@ import { TLS_WIT_REQUIREMENT, HTTP_WIT_REQUIREMENT, injectNodeWitImports } from 
 import { exec, getTmpDir, jcoPath, setupAsyncTest } from "../helpers.js";
 import { hasJspi } from "../common.js";
 import { withDefaultNodeCapabilities } from "../../src/cmd/transpile.js";
+import { generateBundleImporting } from "../common.js";
 
 const fixture = fileURLToPath(new URL("../fixtures/componentize/node-tls/", import.meta.url));
 const std = fileURLToPath(new URL("../../../jco-std/", import.meta.url));
@@ -20,12 +21,13 @@ test.concurrent("node:tls declares its primary capability and opt-in callback bi
         { imports: [], exports: [] },
         {
             tlsModule: "/tls.js",
-            onWitRequirement: (requirement) => requirements.push(requirement),
+            withRequiredWitImports: (requirement) => requirements.push(requirement),
         },
     );
     const id = plugin.resolveId("node:tls");
     expect(plugin.load(id)).toContain('export * from "/tls.js"');
     expect(await plugin.resolveId.call({ resolve: async () => ({ id: "/installed/tls.js" }) }, "tls")).toBeNull();
+    generateBundleImporting(plugin, TLS_WIT_REQUIREMENT);
     expect(requirements).toEqual([TLS_WIT_REQUIREMENT]);
     expect(withDefaultNodeCapabilities({ map: { "jco:node/tls@0.1.0": "/my-tls.js" } })).toMatchObject({
         asyncMode: "jspi",

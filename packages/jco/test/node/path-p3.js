@@ -27,11 +27,11 @@ describe.skipIf(!hasJspi)("node:path in a QuickJS P3 component", () => {
         let cleanup;
         try {
             const witPath = join(fixture, "wit");
-            const onWitRequirement = vi.fn();
+            const withRequiredWitImports = vi.fn();
             const source = await bundleComponentSource(join(fixture, "component.js"), {
-                plugins: [nodeBuiltinPlugin(await worldMetadataFor(witPath), { pathFactory, onWitRequirement })],
+                plugins: [nodeBuiltinPlugin(await worldMetadataFor(witPath), { pathFactory, withRequiredWitImports })],
             });
-            expect(onWitRequirement).not.toHaveBeenCalled();
+            expect(withRequiredWitImports).not.toHaveBeenCalled();
             expect(source).toContain("wasi:cli/environment@0.3.0");
             expect(source).not.toMatch(/wasi:cli\/environment@0\.2\.|jco:node\//);
             const entry = join(directory, "component.js");

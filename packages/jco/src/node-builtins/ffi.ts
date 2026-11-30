@@ -60,6 +60,6 @@ export function createFfiBuiltin({ options }: BuiltinContext): BuiltinAdapter {
     return builtin(
         FFI_SPECIFIER,
         () => ffiAdapter(stdModule(options.ffiModule, "ffi", "26.x.x")),
-        () => options.onWitRequirement?.(FFI_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(FFI_WIT_REQUIREMENT),
     );
 }
