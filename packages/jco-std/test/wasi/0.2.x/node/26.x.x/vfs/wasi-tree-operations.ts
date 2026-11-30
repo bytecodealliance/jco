@@ -8,8 +8,8 @@ import { createWasiFsHost } from "../../../../../../src/wasi/0.2.x/node/26.x.x/v
 import type { Descriptor } from "../../../../../../src/wasi/0.2.x/node/26.x.x/vfs/wasi-types.js";
 import { withDirectory } from "../helpers/vfs.js";
 
-function wasiFs(root: string) {
-  const filesystem = createFilesystem({ preopens: { "/data": root } });
+function wasiFs(root: string, enableMutateDirectory = false) {
+  const filesystem = createFilesystem({ preopens: { "/data": root }, enableMutateDirectory });
   const preopens = {
     getDirectories: () => filesystem.preopens.getDirectories() as unknown as [Descriptor, string][],
   };
@@ -186,4 +186,13 @@ test("tree operations respect nested mount points", () =>
     );
     expect(native.readFileSync(join(parent, "tree/nested/hidden"), "utf8")).toBe("hidden");
     expect(native.readFileSync(join(mount, "mounted.txt"), "utf8")).toBe("mounted");
+  }));
+
+test("recursive rm obtains mutation rights on each child directory", () =>
+  withDirectory((root) => {
+    const fs = wasiFs(root, true);
+    fs.mkdirSync("tree/sub", { recursive: true });
+    fs.writeFileSync("tree/sub/file", "contents");
+    fs.rmSync("tree", { recursive: true });
+    expect(native.readdirSync(root)).toEqual([]);
   }));

@@ -4,7 +4,20 @@ import { path } from "./path.js";
 import { fileType } from "./wasi-stats.js";
 import { text, wasiErrorCode } from "./wasi-errors.js";
 
-/** Snapshot one directory and close both resources before callers mutate its entries. */
+/** Close the stream before callers mutate or descend into the directory. */
+export function readEntries(directory: Descriptor) {
+  const stream = directory.readDirectory();
+  try {
+    const entries: { name: string; type: DescriptorType }[] = [];
+    for (let entry = stream.readDirectoryEntry(); entry; entry = stream.readDirectoryEntry()) {
+      entries.push(entry);
+    }
+    return entries;
+  } finally {
+    stream[Symbol.dispose]();
+  }
+}
+
 export function directoryEntries(descriptor: Descriptor, local: string, symlinkFollow = true) {
   const directory = descriptor.openAt(
     { symlinkFollow },
@@ -13,16 +26,7 @@ export function directoryEntries(descriptor: Descriptor, local: string, symlinkF
     { read: true },
   );
   try {
-    const stream = directory.readDirectory();
-    try {
-      const entries: { name: string; type: DescriptorType }[] = [];
-      for (let entry = stream.readDirectoryEntry(); entry; entry = stream.readDirectoryEntry()) {
-        entries.push(entry);
-      }
-      return entries;
-    } finally {
-      stream[Symbol.dispose]();
-    }
+    return readEntries(directory);
   } finally {
     directory[Symbol.dispose]();
   }
