@@ -6,25 +6,27 @@ import { createRandomCrypto } from "@bytecodealliance/jco-std/wasi/0.3.x/node/24
 
 const resolve = createRequire(import.meta.url).resolve;
 
-test("P3 exposes the existing implementations at their supported Node majors", () => {
-  for (const path of ["24.x.x/http", "24.x.x/path", "26.x.x/ffi", "26.x.x/vfs"]) {
+test.concurrent.each(["24.x.x/http", "24.x.x/path", "26.x.x/ffi", "26.x.x/vfs"])(
+  "P3 shares the P2 implementation of %s",
+  (path) => {
     expect(resolve(`@bytecodealliance/jco-std/wasi/0.3.x/node/${path}`)).toBe(
       resolve(`@bytecodealliance/jco-std/wasi/0.2.x/node/${path}`),
     );
-  }
-  for (const path of [
-    "24.x.x/ffi",
-    "24.x.x/net",
-    "24.x.x/http/impl/wasi-sockets",
-    "26.x.x/vfs/impl/wasi-filesystem",
-  ]) {
-    expect(() => resolve(`@bytecodealliance/jco-std/wasi/0.3.x/node/${path}`)).toThrowError(
-      expect.objectContaining({ code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }),
-    );
-  }
+  },
+);
+
+test.concurrent.each([
+  "24.x.x/ffi",
+  "24.x.x/net",
+  "24.x.x/http/impl/wasi-sockets",
+  "26.x.x/vfs/impl/wasi-filesystem",
+])("P3 excludes unsupported entry point %s", (path) => {
+  expect(() => resolve(`@bytecodealliance/jco-std/wasi/0.3.x/node/${path}`)).toThrowError(
+    expect.objectContaining({ code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }),
+  );
 });
 
-test("both Node command adapters await main and propagate failures", async () => {
+test.concurrent("both Node command adapters await main and propagate failures", async () => {
   expect(node26Command).toBe(createCommand);
   const error = new Error("main failed");
   await expect(
@@ -40,7 +42,7 @@ test("both Node command adapters await main and propagate failures", async () =>
   ).rejects.toBe(error);
 });
 
-test("short WASI random reads fill typed array slices and UUIDs", () => {
+test.concurrent("short WASI random reads fill typed array slices and UUIDs", () => {
   const crypto = createRandomCrypto((remaining) => Uint8Array.of(Number(remaining)));
   const buffer = Uint8Array.of(9, 0, 0, 0, 9);
   const view = buffer.subarray(1, 4);

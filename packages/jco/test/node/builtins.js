@@ -51,7 +51,7 @@ const unenvAliases = {
     "unenv:buffer-core": "/unenv/buffer-core.js",
 };
 
-describe("Node builtin adapters", () => {
+describe.concurrent("Node builtin adapters", () => {
     test.concurrent("maps host-backed Node APIs to deny providers unless the application opts in", () => {
         expect(withDefaultNodeCapabilityMap()).toEqual({
             "jco:node/tls@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/tls/node-host",

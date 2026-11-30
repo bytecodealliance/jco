@@ -56,7 +56,7 @@ suite("Run output lifecycle", () => {
     });
 });
 
-suite("Run sandbox", () => {
+suite.concurrent("Run sandbox", () => {
     test("preserves legacy behavior unless sandboxing is requested", () => {
         const setup = getSandboxSetup({});
         assert.include(setup, "import { _setPreopens }");
@@ -158,7 +158,7 @@ suite("Run sandbox", () => {
     });
 });
 
-suite("Run performance options", () => {
+suite.concurrent("Run performance options", () => {
     test("emits no setup unless a --perf flag is given", () => {
         assert.strictEqual(getPerformanceSetup({}), "");
         assert.strictEqual(getPerformanceSetup({ perfMainThreadFilesystem: false }), "");
@@ -243,7 +243,7 @@ suite("Run performance options", () => {
     });
 });
 
-suite("Serve request isolation", () => {
+suite.concurrent("Serve request isolation", () => {
     test("creates a fresh component instance for every request", () => {
         let instantiations = 0;
         const handler = createRequestIsolatedHandler(
