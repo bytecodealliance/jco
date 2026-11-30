@@ -25,10 +25,11 @@ initial working directory, falling back to `/` when it is unspecified. See the
 [Wasmtime example](vfs.md#choosing-a-filesystem-implementation).
 
 The WASI provider supports file reads, writes, directory operations, links and metadata.
-The current provider reports unsupported operations for `chmod`, `chown`, `statfs`,
-`cp`, `glob`, `mkdtemp` and `rm`.
+Use `cp` and `rm` for recursive copy and removal, `glob` for pattern matching,
+and `mkdtemp` to create a temporary directory.
+The host sets permissions on newly created files and directories, including temporary directories.
 WASI 0.2.12 exposes no way to change file permissions or ownership or query filesystem-wide
-statistics, and the provider has yet to implement the remaining four operations using WASI primitives.
+statistics, so `chmod`, `chown` and `statfs` are unavailable.
 
 The direct Node provider uses the following call path.
 
