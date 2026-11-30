@@ -27,6 +27,8 @@ initial working directory, falling back to `/` when it is unspecified. See the
 The WASI provider supports file reads, writes, directory operations, links and metadata.
 The current provider reports unsupported operations for `chmod`, `chown`, `statfs`,
 `cp`, `glob`, `mkdtemp` and `rm`.
+WASI 0.2.12 exposes no way to change file permissions or ownership or query filesystem-wide
+statistics, and the provider has yet to implement the remaining four operations using WASI primitives.
 
 The direct Node provider uses the following call path.
 
