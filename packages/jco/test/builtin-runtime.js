@@ -18,8 +18,7 @@ const BUNDLED_RUNTIME_NAMESPACE = "$cm$";
 
 suite("built-in Component Model runtime", () => {
     for (const minify of [false, true]) {
-        // TODO(unskip): Restore the unminified bindings check when jco-transpile bundles the runtime.
-        test.skipIf(!minify)(`bindings bundle the runtime and can be bundled again (minify=${minify})`, async () => {
+        test(`bindings bundle the runtime and can be bundled again (minify=${minify})`, async () => {
             const dir = await getTmpDir();
             try {
                 const { files } = await transpileComponent(await readFile(adder), {
@@ -64,8 +63,7 @@ suite("built-in Component Model runtime", () => {
         });
     }
 
-    // TODO(unskip): Restore when jco-transpile bundles the Component Model runtime by default.
-    test.skip("jco transpile bundles the runtime unless one is selected", async () => {
+    test("jco transpile bundles the runtime unless one is selected", async () => {
         const dir = await getTmpDir();
         try {
             await exec(

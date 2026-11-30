@@ -174,17 +174,14 @@ suite.concurrent("Run performance options", () => {
     });
 
     const componentPath = fileURLToPath(new URL("./fixtures/components/hello_stdout.component.wasm", import.meta.url));
-    const MISSING_OPTION = "that has filesystem performance options";
 
     /**
      * Run the component with a module that reports where the shim opened a file.
      *
      * @param {string[]} flags - extra `jco run` flags
-     * @param {object} [options]
-     * @param {number} [options.expectedExitCode] - the exit code `jco run` is expected to end with
-     * @returns {Promise<{ mainThread?: boolean, stdout: string, stderr: string }>} what the run observed
+     * @returns {Promise<{ mainThread: boolean, stdout: string, stderr: string }>} what the run observed
      */
-    async function runProbe(flags, { expectedExitCode = 0 } = {}) {
+    async function runProbe(flags) {
         const directory = await getTmpDir();
         const importPath = join(directory, "probe.mjs");
         const resultPath = join(directory, "result.json");
@@ -210,32 +207,15 @@ suite.concurrent("Run performance options", () => {
 
         try {
             const args = ["run", "--jco-dir", directory, ...flags, "--jco-import", importPath];
-            const output = await exec(jcoPath, ...args, componentPath, { expectedExitCode });
-            const result = await readFile(resultPath, "utf8").catch((error) => {
-                if (error.code !== "ENOENT") {
-                    throw error;
-                }
-                return "{}";
-            });
+            const output = await exec(jcoPath, ...args, componentPath);
+            const result = await readFile(resultPath, "utf8");
             return { ...JSON.parse(result), ...output };
         } finally {
             await rm(directory, { recursive: true, force: true });
         }
     }
 
-    // TODO(unskip): remove this test once packages/jco depends on a preview2-shim
-    // release that has filesystem performance options, together with the
-    // compatibility error in getPerformanceSetup.
-    test("jco run reports a preview2-shim that predates the performance options", async () => {
-        const { mainThread, stderr } = await runProbe(["--perf-main-thread-filesystem"], { expectedExitCode: 1 });
-        assert.isUndefined(mainThread);
-        assert.include(stderr, MISSING_OPTION);
-    });
-
-    // TODO(unskip): change `test.skip` to `test` once packages/jco depends on the
-    // first preview2-shim release with filesystem performance options (after 0.31.1).
-    // Verified locally with packages/jco linked to the workspace preview2-shim.
-    test.skip("jco run --perf-main-thread-filesystem serves files on the main thread", async () => {
+    test("jco run --perf-main-thread-filesystem serves files on the main thread", async () => {
         assert.isFalse((await runProbe([])).mainThread);
         const { mainThread, stdout } = await runProbe(["--perf-main-thread-filesystem"]);
         assert.isTrue(mainThread);
