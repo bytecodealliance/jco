@@ -1,5 +1,19 @@
 /** Randomness bridge for engines without WebCrypto globals. */
 export function createRandomCrypto(getRandomBytes: (length: bigint) => Uint8Array) {
+  /** WASI 0.3 providers may satisfy a request in several short reads. */
+  function fill(bytes: Uint8Array): Uint8Array {
+    let offset = 0;
+    while (offset < bytes.length) {
+      const chunk = getRandomBytes(BigInt(bytes.length - offset));
+      if (!chunk.length || chunk.length > bytes.length - offset) {
+        throw new Error("Invalid byte count from wasi:random/random");
+      }
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return bytes;
+  }
+
   return {
     getRandomValues<T extends ArrayBufferView>(view: T): T {
       if (
@@ -15,13 +29,11 @@ export function createRandomCrypto(getRandomBytes: (length: bigint) => Uint8Arra
           name: "QuotaExceededError",
         });
       }
-      new Uint8Array(view.buffer, view.byteOffset, view.byteLength).set(
-        getRandomBytes(BigInt(view.byteLength)),
-      );
+      fill(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
       return view;
     },
     randomUUID(): string {
-      const bytes = getRandomBytes(16n);
+      const bytes = fill(new Uint8Array(16));
       bytes[6] = (bytes[6] & 15) | 64;
       bytes[8] = (bytes[8] & 63) | 128;
       const text = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");

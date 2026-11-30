@@ -97,6 +97,37 @@ build NodeJS programs as components.
 | `wasi/0.2.x/node/24.x.x/os/host/node`                  | Opt-in host over the runtime's real `node:os`                                      |
 | `node/path`                                            | Legacy unversioned alias for `wasi/0.2.x/node/24.x.x/path`                         |
 
+### Preview 3 commands
+
+Use `wasi/0.3.x/node/24.x.x` for the Node 24 adapters and `wasi/0.3.x/node/26.x.x`
+for Node 26’s `ffi` and `vfs` APIs. Portable modules and the direct `jco:node` host
+providers share their JavaScript implementation and TypeScript declarations across previews.
+The WASI sockets transport for `net`, the WASI HTTP and sockets transports for HTTP,
+the WASI TLS bridge, and the WASI filesystem provider for VFS require Preview 2 resources.
+
+Both Node targets export `createCommand`. It adapts a synchronous or asynchronous entry
+function to `wasi:cli/run@0.3.0`. For example, a command with a direct HTTP host can
+start a server in its entry function:
+
+```js
+import { createServer } from "node:http";
+import { createCommand } from "@bytecodealliance/jco-std/wasi/0.3.x/node/24.x.x/command";
+
+export const run = createCommand(() => {
+  createServer((_request, response) => response.end("ready")).listen(8080);
+});
+```
+
+Build with `jco componentize --backend qjs --bundle` and a world exporting
+`wasi:cli/run@0.3.0`. The HTTP and timer providers must be bound to the component's
+callback exports. After a successful run, referenced host handles keep the command alive
+until they close. The [command fixture and host](../jco/test/fixtures/componentize/node-http-server/)
+show the complete wiring.
+
+When adding a Node entry point, run `node scripts/sync-p3-node-exports.mjs` from
+`packages/jco-std` to regenerate the P3 package exports. The TypeScript build checks that
+the manifest matches the shared implementations and their export conditions.
+
 # Quickstart
 
 `@bytecodealliance/jco-std` can be used in varied ways via it's exports, this section
