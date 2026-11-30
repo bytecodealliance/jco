@@ -9,7 +9,8 @@ import { worldMetadataFor } from "../../src/cmd/componentize.js";
 import { generateBundleImporting } from "../common.js";
 import { componentizeFixture, exec, getTmpDir, jcoPath, linkWorkspaceNodeModules } from "../helpers.js";
 
-// TODO(unskip): Use test.concurrent.skipIf(!hasJspi) once jco-std ships its P3 command and host exports.
+// TODO(unskip): Restore on JSPI hosts once jco-transpile accounts for pending host callbacks
+// before declaring a Preview 3 HTTP command deadlocked. Version 0.25.0 traps before dispatch.
 test.concurrent.skip(
     "a P3 Node command serves HTTP after its run export returns",
     async () => {
