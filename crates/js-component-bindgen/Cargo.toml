@@ -66,14 +66,14 @@ wit-component-259 = { package = "wit-component", version = "0.259", default-feat
 wit-bindgen-core-062 = { package = "wit-bindgen-core", version = "0.62", default-features = false }
 wasmtime-environ-49 = { package = "wasmtime-environ", version = "49", default-features = false, features = ["component-model"] }
 
-oxc_allocator = { version = "=0.158.0", default-features = false, optional = true }
-oxc_ast = { version = "=0.158.0", default-features = false, optional = true }
-oxc_codegen = { version = "=0.158.0", default-features = false, optional = true }
-oxc_minifier = { version = "=0.158.0", default-features = false, optional = true }
-oxc_parser = { version = "=0.158.0", default-features = false, optional = true }
-oxc_semantic = { version = "=0.158.0", default-features = false, optional = true }
-oxc_span = { version = "=0.158.0", default-features = false, optional = true }
-oxc_str = { version = "=0.158.0", default-features = false, optional = true }
+oxc_allocator = { version = "=0.159.0", default-features = false, optional = true }
+oxc_ast = { version = "=0.159.0", default-features = false, optional = true }
+oxc_codegen = { version = "=0.159.0", default-features = false, optional = true }
+oxc_minifier = { version = "=0.159.0", default-features = false, optional = true }
+oxc_parser = { version = "=0.159.0", default-features = false, optional = true }
+oxc_semantic = { version = "=0.159.0", default-features = false, optional = true }
+oxc_span = { version = "=0.159.0", default-features = false, optional = true }
+oxc_str = { version = "=0.159.0", default-features = false, optional = true }
 
 [dev-dependencies]
 # Consumer parser versions are independent of the bindgen-core re-exports.
