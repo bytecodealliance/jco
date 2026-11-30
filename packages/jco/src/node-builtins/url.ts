@@ -19,7 +19,7 @@ export function createUrlBuiltin({ options, worldMetadata, stdModule }: BuiltinC
         } else {
             const message = environments.length
                 ? "node:url relative pathToFileURL cannot select among multiple wasi:cli/environment versions"
-                : "node:url relative pathToFileURL requires wasi:cli/environment";
+                : `node:url relative pathToFileURL requires wasi:cli/environment@${options.wasiVersion}`;
             provider = {
                 imports: `function initialCwd() { throw new Error(${JSON.stringify(message)}); }`,
                 members: "initialCwd, getEnvironment: initialCwd",
