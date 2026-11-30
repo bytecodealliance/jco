@@ -161,8 +161,7 @@ suite("CLI", () => {
         await cleanup();
     });
 
-    // TODO(unskip): Restore when jco-transpile emits the eager compilation hint.
-    test.concurrent.skip("Transpile with eager compilation and minification", async () => {
+    test.concurrent("Transpile with eager compilation and minification", async () => {
         const { outDir, cleanup } = await setupTestWithLocalShims();
         try {
             await exec(
@@ -584,7 +583,7 @@ suite("CLI", () => {
                 [
                     "processed-by",
                     [
-                        ["wit-component", "0.259.0"],
+                        ["wit-component", "0.262.0"],
                         ["dummy-gen", "test"],
                     ],
                 ],

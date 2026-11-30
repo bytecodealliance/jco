@@ -8,9 +8,7 @@ import { exec, getTmpDir, jcoPath } from "./helpers.js";
 
 const FIXTURES_DIR = fileURLToPath(new URL("./fixtures/call-tracking", import.meta.url));
 
-// TODO(unskip): Restore after @bytecodealliance/jco-transpile releases call tracking
-// and Jco's published dependency is updated to that release.
-test.skip("CLI forwards call tracking to transpilation and host type generation", async () => {
+test("CLI forwards call tracking to transpilation and host type generation", async () => {
     const dir = await getTmpDir();
     try {
         const componentPath = join(FIXTURES_DIR, "component.wat");

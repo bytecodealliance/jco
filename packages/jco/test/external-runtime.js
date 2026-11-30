@@ -11,9 +11,7 @@ const runtimeUrl = new URL("../../jco-cm-runtime/dist/", import.meta.url).href;
 const command = fileURLToPath(new URL("./fixtures/components/hello_stdout.component.wasm", import.meta.url));
 
 suite("workspace Component Model runtime", () => {
-    // TODO(unskip): Restore after @bytecodealliance/jco-transpile releases bindings that import
-    // every intrinsic from the runtime and Jco's published dependency is updated to that release.
-    test.skip("transpiled bindings import the runtime instead of defining its intrinsics", async () => {
+    test("transpiled bindings import the runtime instead of defining its intrinsics", async () => {
         const dir = await getTmpDir();
         try {
             await exec(
@@ -37,9 +35,7 @@ suite("workspace Component Model runtime", () => {
         }
     });
 
-    // TODO(unskip): Restore after @bytecodealliance/jco-transpile releases bindings that match
-    // the workspace runtime and Jco's published dependency is updated to that release.
-    test.skip("run executes a command against the runtime with the same output as inline", async () => {
+    test("run executes a command against the runtime with the same output as inline", async () => {
         const inlineDir = await getTmpDir();
         const runtimeDir = await getTmpDir();
         try {
