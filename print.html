@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-eaebffc6.js";
+            window.path_to_searchindex_js = "searchindex-ee614e89.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-384f90e7.js"></script>
@@ -663,9 +663,8 @@ not an experimental Node flag.</p>
 <p>File writes have a known compatibility limitation with <code>preview2-shim@0.30.0</code>:
 the tested Perry runtime requests the WASI <code>mutate-directory</code> descriptor flag
 when opening a regular file for writing, which the shim rejects as <code>unsupported</code>.
-The workspace shim supports an explicit compatibility option for this behavior
-(not available in <code>0.30.0</code>). With a build containing that support, configure the
-host before importing the transpiled component:</p>
+The published shim supports an explicit compatibility option in <code>0.32.0</code>.
+Configure the host before importing the transpiled component:</p>
 <pre><code class="language-js">filesystem._setPreopens({ "/data": resolve("data") }, { enableMutateDirectory: true });
 </code></pre>
 <p>This gives the preopened directory mutation capability and preserves capability
@@ -2542,7 +2541,7 @@ setSuffix('dylib'); // before instantiating the component
 </tbody>
 </table>
 </div>
-<p><code>node:fs</code> and <code>node:fs/promises</code> use one <code>jco:node/fs@0.1.0</code> host capability.
+<p>By default, <code>node:fs</code> and <code>node:fs/promises</code> use one <code>jco:node/fs@0.1.0</code> host capability.
 When either specifier occurs in bundled source, Jco adds a missing import to the
 selected world, installs <code>fs.wit</code> under <code>deps/jco-node-0.1.0</code>, and prints a CLI
 warning to alert to the fact that a WIT dependency has been added.</p>
@@ -2552,7 +2551,18 @@ To use the passthrough NodeJS host provider you can map it in:</p>
 <pre><code class="language-console">jco transpile component.wasm \
   --map 'jco:node/fs@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/fs/host/node'
 </code></pre>
-<p>The resulting call path for filesystem function is:</p>
+<p>To use a WASI Preview 2 host, build with <code>--bundle --with-nodejs-vfs-via wasi-filesystem</code>.
+Jco bundles the filesystem provider into the guest. Both modules share one descriptor table
+and resolve paths against the host’s preopened directories. Relative paths use the guest’s
+initial working directory, falling back to <code>/</code> when it is unspecified. See the
+<a href="#choosing-a-filesystem-implementation">Wasmtime example</a>.</p>
+<p>The WASI provider supports file reads, writes, directory operations, links and metadata.
+Use <code>cp</code> and <code>rm</code> for recursive copy and removal, <code>glob</code> for pattern matching,
+and <code>mkdtemp</code> to create a temporary directory.
+The host sets permissions on newly created files and directories, including temporary directories.
+WASI 0.2.12 exposes no way to change file permissions or ownership or query filesystem-wide
+statistics, so <code>chmod</code>, <code>chown</code> and <code>statfs</code> are unavailable.</p>
+<p>The direct Node provider uses the following call path.</p>
 <ol>
 <li>guest <code>node:fs</code></li>
 <li>WIT capability</li>
@@ -4296,8 +4306,8 @@ Only the <code>node:</code> specifier is intercepted.</p>
 <code>MemoryProvider</code> and <code>RealFSProvider</code> are upstream Node.js classes: application
 code calls <code>create()</code> for memory storage, or explicitly passes
 <code>new RealFSProvider(root)</code> for filesystem storage. Jco’s <code>--with-nodejs-vfs-via</code>
-option selects the backend used by <code>RealFSProvider</code>; it does not change the
-in-memory default of <code>create()</code>.</p>
+option selects the backend used by <code>RealFSProvider</code> and by bundled <code>node:fs</code> and
+<code>node:fs/promises</code> imports. <code>create()</code> still defaults to memory.</p>
 <pre><code class="language-js">import { create, RealFSProvider } from 'node:vfs';
 
 export function run(root) {
@@ -4335,10 +4345,19 @@ jco transpile app.wasm -o out \
 <p>The <code>vfs/host/node</code> export reuses the existing Node filesystem provider. It does
 not depend on the host having native <code>node:vfs</code> or enabling <code>--experimental-vfs</code>.
 The VFS façade, virtual descriptors, and memory tree run inside the component.</p>
-<p>For WASI filesystem access:</p>
-<pre><code class="language-sh">jco componentize app.js --wit wit --bundle \
+<p>To run the <code>run(root)</code> example above in Wasmtime, export
+<code>run: func(root: string) -&gt; string</code> in the component world and preopen a directory
+at runtime. This filesystem-only build disables StarlingMonkey’s optional HTTP
+and fetch-event features.</p>
+<pre><code class="language-sh">jco componentize app.js --wit wit --bundle --disable http fetch-event \
   --with-nodejs-vfs-via wasi-filesystem -o app.wasm
-jco transpile app.wasm -o out --instantiation async
+mkdir -p data
+wasmtime run --dir ./data::/tmp --invoke 'run("/tmp")' app.wasm
+</code></pre>
+<p>This writes <code>data/reports/result.txt</code> on the host. For a command exporting
+<code>wasi:cli/run</code>, omit <code>--invoke</code>. To call the example from JavaScript, transpile
+the same component.</p>
+<pre><code class="language-sh">jco transpile app.wasm -o out --instantiation async
 </code></pre>
 <p>Jco adds the selected interfaces and their WIT dependencies. Configure preopens
 when instantiating the result, for example with preview2-shim:</p>

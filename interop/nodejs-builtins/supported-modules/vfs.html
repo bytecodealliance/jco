@@ -35,7 +35,7 @@
             const path_to_root = "../../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../../searchindex-eaebffc6.js";
+            window.path_to_searchindex_js = "../../../searchindex-ee614e89.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../../toc-384f90e7.js"></script>
@@ -189,8 +189,8 @@ Only the <code>node:</code> specifier is intercepted.</p>
 <code>MemoryProvider</code> and <code>RealFSProvider</code> are upstream Node.js classes: application
 code calls <code>create()</code> for memory storage, or explicitly passes
 <code>new RealFSProvider(root)</code> for filesystem storage. Jco’s <code>--with-nodejs-vfs-via</code>
-option selects the backend used by <code>RealFSProvider</code>; it does not change the
-in-memory default of <code>create()</code>.</p>
+option selects the backend used by <code>RealFSProvider</code> and by bundled <code>node:fs</code> and
+<code>node:fs/promises</code> imports. <code>create()</code> still defaults to memory.</p>
 <pre><code class="language-js">import { create, RealFSProvider } from 'node:vfs';
 
 export function run(root) {
@@ -228,10 +228,19 @@ jco transpile app.wasm -o out \
 <p>The <code>vfs/host/node</code> export reuses the existing Node filesystem provider. It does
 not depend on the host having native <code>node:vfs</code> or enabling <code>--experimental-vfs</code>.
 The VFS façade, virtual descriptors, and memory tree run inside the component.</p>
-<p>For WASI filesystem access:</p>
-<pre><code class="language-sh">jco componentize app.js --wit wit --bundle \
+<p>To run the <code>run(root)</code> example above in Wasmtime, export
+<code>run: func(root: string) -&gt; string</code> in the component world and preopen a directory
+at runtime. This filesystem-only build disables StarlingMonkey’s optional HTTP
+and fetch-event features.</p>
+<pre><code class="language-sh">jco componentize app.js --wit wit --bundle --disable http fetch-event \
   --with-nodejs-vfs-via wasi-filesystem -o app.wasm
-jco transpile app.wasm -o out --instantiation async
+mkdir -p data
+wasmtime run --dir ./data::/tmp --invoke 'run("/tmp")' app.wasm
+</code></pre>
+<p>This writes <code>data/reports/result.txt</code> on the host. For a command exporting
+<code>wasi:cli/run</code>, omit <code>--invoke</code>. To call the example from JavaScript, transpile
+the same component.</p>
+<pre><code class="language-sh">jco transpile app.wasm -o out --instantiation async
 </code></pre>
 <p>Jco adds the selected interfaces and their WIT dependencies. Configure preopens
 when instantiating the result, for example with preview2-shim:</p>

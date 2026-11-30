@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-eaebffc6.js";
+            window.path_to_searchindex_js = "searchindex-ee614e89.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-384f90e7.js"></script>
@@ -293,9 +293,8 @@ not an experimental Node flag.</p>
 <p>File writes have a known compatibility limitation with <code>preview2-shim@0.30.0</code>:
 the tested Perry runtime requests the WASI <code>mutate-directory</code> descriptor flag
 when opening a regular file for writing, which the shim rejects as <code>unsupported</code>.
-The workspace shim supports an explicit compatibility option for this behavior
-(not available in <code>0.30.0</code>). With a build containing that support, configure the
-host before importing the transpiled component:</p>
+The published shim supports an explicit compatibility option in <code>0.32.0</code>.
+Configure the host before importing the transpiled component:</p>
 <pre><code class="language-js">filesystem._setPreopens({ "/data": resolve("data") }, { enableMutateDirectory: true });
 </code></pre>
 <p>This gives the preopened directory mutation capability and preserves capability

@@ -35,7 +35,7 @@
             const path_to_root = "../../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../../searchindex-eaebffc6.js";
+            window.path_to_searchindex_js = "../../../searchindex-ee614e89.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../../toc-384f90e7.js"></script>
@@ -191,7 +191,7 @@
 </tbody>
 </table>
 </div>
-<p><code>node:fs</code> and <code>node:fs/promises</code> use one <code>jco:node/fs@0.1.0</code> host capability.
+<p>By default, <code>node:fs</code> and <code>node:fs/promises</code> use one <code>jco:node/fs@0.1.0</code> host capability.
 When either specifier occurs in bundled source, Jco adds a missing import to the
 selected world, installs <code>fs.wit</code> under <code>deps/jco-node-0.1.0</code>, and prints a CLI
 warning to alert to the fact that a WIT dependency has been added.</p>
@@ -201,7 +201,18 @@ To use the passthrough NodeJS host provider you can map it in:</p>
 <pre><code class="language-console">jco transpile component.wasm \
   --map 'jco:node/fs@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/fs/host/node'
 </code></pre>
-<p>The resulting call path for filesystem function is:</p>
+<p>To use a WASI Preview 2 host, build with <code>--bundle --with-nodejs-vfs-via wasi-filesystem</code>.
+Jco bundles the filesystem provider into the guest. Both modules share one descriptor table
+and resolve paths against the host’s preopened directories. Relative paths use the guest’s
+initial working directory, falling back to <code>/</code> when it is unspecified. See the
+<a href="vfs.html#choosing-a-filesystem-implementation">Wasmtime example</a>.</p>
+<p>The WASI provider supports file reads, writes, directory operations, links and metadata.
+Use <code>cp</code> and <code>rm</code> for recursive copy and removal, <code>glob</code> for pattern matching,
+and <code>mkdtemp</code> to create a temporary directory.
+The host sets permissions on newly created files and directories, including temporary directories.
+WASI 0.2.12 exposes no way to change file permissions or ownership or query filesystem-wide
+statistics, so <code>chmod</code>, <code>chown</code> and <code>statfs</code> are unavailable.</p>
+<p>The direct Node provider uses the following call path.</p>
 <ol>
 <li>guest <code>node:fs</code></li>
 <li>WIT capability</li>
