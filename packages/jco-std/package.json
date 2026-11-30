@@ -255,11 +255,6 @@
       "browser": "./dist/wasi/0.2.x/node/24.x.x/path.js",
       "default": "./dist/wasi/0.2.x/node/24.x.x/path.js"
     },
-    "./wasi/0.3.x/node/24.x.x/path": {
-      "types": "./dist/wasi/0.2.x/node/24.x.x/path.d.ts",
-      "browser": "./dist/wasi/0.2.x/node/24.x.x/path.js",
-      "default": "./dist/wasi/0.2.x/node/24.x.x/path.js"
-    },
     "./wasi/0.2.x/node/24.x.x/os": {
       "types": "./dist/wasi/0.2.x/node/24.x.x/os.d.ts",
       "browser": "./dist/wasi/0.2.x/node/24.x.x/os.js",
@@ -721,6 +716,590 @@
     "./wasi/0.2.x/node/26.x.x/vfs/host/node": {
       "types": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.d.ts",
       "node": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/web-globals": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/web-globals.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/web-globals.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/crypto/kdf-host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/crypto/kdf-host.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/crypto/kdf-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/crypto/kdf/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/crypto-kdf-host.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/crypto-kdf-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/crypto/kdf/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/crypto-kdf-host-node.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/crypto-kdf-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/timers/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/timers-host.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/timers-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/crypto/random": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/crypto/random.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/crypto/random.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/async-hooks/context": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/async-hooks/context.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/async-hooks/context.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/timers/task-runtime": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/timers/task-runtime.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/timers/task-runtime.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/timers/runtime": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/timers/runtime.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/timers/runtime.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/timers/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/timers-host-node.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/timers-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/text-encoding": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/text-encoding.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/text-encoding.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/abort-globals": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/abort-globals.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/abort-globals.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/assert": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/assert/index.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/assert/index.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/assert/index.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/cluster/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/cluster-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/cluster-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/cluster-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/cluster/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/cluster-host-node.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/cluster-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/cluster": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/cluster.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/cluster.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/cluster.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/console": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/console.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/console.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/console.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/console/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/console-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/console-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/console-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/console/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/console-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/console-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/errors": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/errors.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/errors.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/errors.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/dns": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/dns.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/dns.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/dns.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/dns/promises": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/dns-promises.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/dns-promises.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/dns-promises.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/dns/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/dns-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/dns-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/dns-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/dns/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/dns-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/dns-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/fs": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/fs.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/fs.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/fs.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/fs/promises": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/fs-promises.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/fs-promises.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/fs-promises.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/fs/host-imports": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/fs/host-imports.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/fs/host-imports.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/fs/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/fs-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/fs-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/fs-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/fs/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/crypto": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/crypto.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/crypto.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/crypto.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/http.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/http.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http/core": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/http/core.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/http/core.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http/impl/direct": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http/impl/direct.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/http/impl/direct.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/http/impl/direct.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/http-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/http-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/http-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http2": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http2.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/http2.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/http2.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http2/core": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http2/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/http2/core.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/http2/core.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http2/impl/direct": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http2/impl/direct/index.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/http2/impl/direct/index.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/http2/impl/direct/index.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http2/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http2-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/http2-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/http2-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/http2/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/http2-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/http2-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/https": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/https.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/https.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/https.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/https/core": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/https/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/https/core.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/https/core.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/path": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/path.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/path.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/path.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/os": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/os.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/os.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/os.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/os/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/os-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/os-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/os-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/os/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/os-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/os-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/string-decoder": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/string-decoder.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/string-decoder.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/string-decoder.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/async-hooks": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/async-hooks.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/async-hooks.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/async-hooks.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/domain": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/domain.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/domain.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/domain.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/diagnostics-channel": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/diagnostics-channel.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/diagnostics-channel.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/diagnostics-channel.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/child-process": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/child-process.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/child-process.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/child-process.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/child-process/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/child-process-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/child-process-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/child-process-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/child-process/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/child-process-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/child-process-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/events": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/events.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/events.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/events.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/module": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/module.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/module.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/module.js"
+    },
+    "./wasi/0.3.x/node/26.x.x/ffi": {
+      "types": "./dist/wasi/0.2.x/node/26.x.x/ffi.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/26.x.x/ffi.js",
+      "default": "./dist/wasi/0.2.x/node/26.x.x/ffi.js"
+    },
+    "./wasi/0.3.x/node/26.x.x/ffi/host": {
+      "types": "./dist/wasi/0.2.x/node/26.x.x/ffi-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/26.x.x/ffi-host.js",
+      "default": "./dist/wasi/0.2.x/node/26.x.x/ffi-host.js"
+    },
+    "./wasi/0.3.x/node/26.x.x/ffi/host/node": {
+      "types": "./dist/wasi/0.2.x/node/26.x.x/ffi-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/26.x.x/ffi-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/inspector": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/inspector.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/inspector.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/inspector.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/inspector/promises": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/inspector-promises.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/inspector-promises.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/inspector-promises.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/inspector/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/inspector-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/inspector-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/inspector-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/inspector/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/inspector-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/inspector-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/stream": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/stream/index.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/stream/index.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/stream/index.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/stream/promises": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/stream/promises.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/stream/promises.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/stream/promises.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/stream/emitter": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/stream/emitter.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/stream/emitter.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/stream/emitter.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/stream/scheduler": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/stream/scheduler.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/stream/scheduler.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/stream/scheduler.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/stream/consumers": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/stream/consumers.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/stream/consumers.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/stream/consumers.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/stream/iter": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/stream/iter/index.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/stream/iter/index.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/stream/iter/index.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/perf-hooks": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/perf-hooks.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/perf-hooks.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/perf-hooks.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/process": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/process.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/process.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/process.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/process/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/process-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/process-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/process-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/process/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/process-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/process-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/sqlite": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/sqlite.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/sqlite.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/sqlite.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/sqlite/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/sqlite-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/sqlite-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/sqlite-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/sqlite/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/sqlite-host-node.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/sqlite-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/sqlite/core": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/sqlite/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/sqlite/core.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/sqlite/core.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/readline": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/readline.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/readline.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/readline.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/readline/promises": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/readline-promises.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/readline-promises.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/readline-promises.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/repl": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/repl.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/repl.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/repl.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/tty": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/tty.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/tty.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/tty.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/tty/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/tty-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/tty-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/tty-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/tty/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/tty-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/tty-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/timers": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/timers.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/timers.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/timers.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/timers/promises": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/timers-promises.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/timers-promises.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/timers-promises.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/test": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/test/index.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/test/index.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/test/index.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/test/reporters": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/test/reporters.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/test/reporters.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/test/reporters.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/url": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/url.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/url.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/url.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/url/encoding": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/url/encoding.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/url/encoding.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/url/encoding.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/url/idna": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/url/idna.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/url/idna.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/url/idna.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/tls": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/tls.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/tls.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/tls.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/tls/core": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/tls/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/tls/core.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/tls/core.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/tls/node-host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/tls/node-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/tls/node-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/tls/node-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/tls/node-host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/tls/host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/tls/host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/dgram": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/dgram.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/dgram.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/dgram.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/dgram/core": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/dgram/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/dgram/core.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/dgram/core.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/dgram/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/dgram-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/dgram-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/dgram-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/dgram/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/dgram-host-node.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/dgram-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/util": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/util/index.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/util/index.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/util/index.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/util/types": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/util-types.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/util-types.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/util-types.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/trace-events": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/trace-events.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/trace-events.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/trace-events.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/trace-events/core": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/trace-events/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/trace-events/core.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/trace-events/core.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/trace-events/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/trace-events-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/trace-events-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/trace-events-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/trace-events/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/trace-events-host-node.d.ts",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/trace-events-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/worker-threads": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/worker-threads.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/worker-threads.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/worker-threads.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/worker-threads/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/worker-threads-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/worker-threads-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/worker-threads-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/worker-threads/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/worker-threads/host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/worker-threads/host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/zlib": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/zlib.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/zlib.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/zlib.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/zlib/core": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/zlib/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/zlib/core.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/zlib/core.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/zlib/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/zlib-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/zlib-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/zlib-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/zlib/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/zlib-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/zlib-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/vm": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/vm.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/vm.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/vm.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/wasi": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/wasi.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/wasi.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/wasi.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/wasi/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/wasi-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/wasi-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/wasi-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/wasi/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/wasi-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/wasi-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/v8": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/v8.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/v8.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/v8.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/v8/core": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/v8/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/v8/core.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/v8/core.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/v8/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/v8-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/v8-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/v8-host.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/v8/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/v8-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/v8-host-node.js"
+    },
+    "./wasi/0.3.x/node/26.x.x/vfs": {
+      "types": "./dist/wasi/0.2.x/node/26.x.x/vfs.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/26.x.x/vfs.js",
+      "default": "./dist/wasi/0.2.x/node/26.x.x/vfs.js"
+    },
+    "./wasi/0.3.x/node/26.x.x/vfs/core": {
+      "types": "./dist/wasi/0.2.x/node/26.x.x/vfs/core.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/26.x.x/vfs/core.js",
+      "default": "./dist/wasi/0.2.x/node/26.x.x/vfs/core.js"
+    },
+    "./wasi/0.3.x/node/26.x.x/vfs/host": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/fs-host.d.ts",
+      "browser": "./dist/wasi/0.2.x/node/24.x.x/fs-host.js",
+      "default": "./dist/wasi/0.2.x/node/24.x.x/fs-host.js"
+    },
+    "./wasi/0.3.x/node/26.x.x/vfs/host/node": {
+      "types": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.d.ts",
+      "node": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.js"
+    },
+    "./wasi/0.3.x/node/24.x.x/command": {
+      "types": "./dist/wasi/0.3.x/node/command.d.ts",
+      "default": "./dist/wasi/0.3.x/node/command.js"
+    },
+    "./wasi/0.3.x/node/26.x.x/command": {
+      "types": "./dist/wasi/0.3.x/node/command.d.ts",
+      "default": "./dist/wasi/0.3.x/node/command.js"
     }
   },
   "scripts": {
@@ -733,7 +1312,7 @@
     "build:bindings:wasi:http:0.2.12": "WIT_PATH=wit/http-v0m2p12 OUTPUT_DIR_PATH=src/wasi/0.2.12/generated/types node scripts/generate-wasi-bindings.mjs",
     "build:bindings:wasi:http:0.2.3": "WIT_PATH=wit/http-v0m2p3 OUTPUT_DIR_PATH=src/wasi/0.2.3/generated/types node scripts/generate-wasi-bindings.mjs",
     "build:bindings": "pnpm run build:bindings:wasi:http:0.2.3 && pnpm run build:bindings:wasi:http:0.2.6 && pnpm run build:bindings:wasi:http:0.2.12 && pnpm run build:bindings:wasi:tls",
-    "build:ts": "tsc",
+    "build:ts": "node scripts/sync-p3-node-exports.mjs --check && tsc",
     "build": "pnpm run setup:jco-transpile:build && pnpm run build:bindings && pnpm run build:ts",
     "test": "vitest run -c test/vitest.ts",
     "prepack": "pnpm run build",
