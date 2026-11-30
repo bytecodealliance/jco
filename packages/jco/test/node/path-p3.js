@@ -1,5 +1,4 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { join, posix, win32 } from "node:path";
 
 import { componentWit } from "@bytecodealliance/jco-transpile/wasm-tools";
@@ -12,24 +11,23 @@ import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import { COMPONENT_JS_FIXTURES_DIR, hasJspi } from "../common.js";
 import { exec, getTmpDir, jcoPath, setupAsyncTest } from "../helpers.js";
 
-// Resolve the workspace's package export: the installed release predates the P3 alias.
-const stdRequire = createRequire(new URL("../../../jco-std/package.json", import.meta.url));
-const pathFactory = stdRequire.resolve("@bytecodealliance/jco-std/wasi/0.3.x/node/24.x.x/path");
 const fixture = join(COMPONENT_JS_FIXTURES_DIR, "node-path-p3");
 
-test("the P3 path export resolves to the existing Node 24 implementation", () => {
-    expect(pathFactory).toBe(stdRequire.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/path"));
+test.concurrent("the installed P3 path export resolves to the Node 24 implementation", () => {
+    expect(import.meta.resolve("@bytecodealliance/jco-std/wasi/0.3.x/node/24.x.x/path")).toBe(
+        import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/path"),
+    );
 });
 
 describe.skipIf(!hasJspi)("node:path in a QuickJS P3 component", () => {
-    test("uses P3 environment providers with the shared Node 24 path implementation", async () => {
+    test.concurrent("uses P3 environment providers with the shared Node 24 path implementation", async () => {
         const directory = await getTmpDir();
         let cleanup;
         try {
             const witPath = join(fixture, "wit");
             const withRequiredWitImports = vi.fn();
             const source = await bundleComponentSource(join(fixture, "component.js"), {
-                plugins: [nodeBuiltinPlugin(await worldMetadataFor(witPath), { pathFactory, withRequiredWitImports })],
+                plugins: [nodeBuiltinPlugin(await worldMetadataFor(witPath), { withRequiredWitImports })],
             });
             expect(withRequiredWitImports).not.toHaveBeenCalled();
             expect(source).toContain("wasi:cli/environment@0.3.0");

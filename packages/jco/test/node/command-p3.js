@@ -1,27 +1,21 @@
-import { copyFile, cp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { copyFile, cp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
 import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import { injectNodeWitImports } from "../../src/node-wit.js";
 import { worldMetadataFor } from "../../src/cmd/componentize.js";
-import { generateBundleImporting, hasJspi } from "../common.js";
-import { componentizeFixture, exec, getTmpDir, jcoPath } from "../helpers.js";
+import { generateBundleImporting } from "../common.js";
+import { componentizeFixture, exec, getTmpDir, jcoPath, linkWorkspaceNodeModules } from "../helpers.js";
 
-test.skipIf(!hasJspi)(
+// TODO(unskip): Use test.concurrent.skipIf(!hasJspi) once jco-std ships its P3 command and host exports.
+test.concurrent.skip(
     "a P3 Node command serves HTTP after its run export returns",
     async () => {
         const root = await getTmpDir();
         try {
-            const packages = join(root, "node_modules", "@bytecodealliance");
-            await mkdir(packages, { recursive: true });
-            await symlink(
-                fileURLToPath(new URL("../../../jco-std", import.meta.url)),
-                join(packages, "jco-std"),
-                "dir",
-            );
+            await linkWorkspaceNodeModules(root);
             const { componentPath, fixtureDir } = await componentizeFixture({
                 fixture: "node-http-server",
                 entry: "p3.js",
@@ -51,7 +45,7 @@ test.skipIf(!hasJspi)(
     120_000,
 );
 
-test.each(["world", "option"])("installs P3 path providers selected by %s", async (selection) => {
+test.concurrent.each(["world", "option"])("installs P3 path providers selected by %s", async (selection) => {
     const root = await getTmpDir();
     try {
         const source = new URL("../fixtures/componentize/node-http-server/wit-p3", import.meta.url);
