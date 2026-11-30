@@ -1,5 +1,119 @@
 # Changelog
 
+## [0.25.0] - 2026-11-30
+
+### 🚀 Features
+
+- _(transpile)_ expose synchronous provider and compilation options by @vados-cosmonic
+
+- _(transpile)_ log the sync fast path blocker with JCO_DEBUG by @vados-cosmonic
+
+- _(transpile)_ add perfSyncFastPath option by @vados-cosmonic
+
+- _(transpile)_ add the runtimeProfile option by @vados-cosmonic
+
+### 🧪 Testing
+
+- _(transpile)_ check malformed WAST at the decoding stage by @vados-cosmonic
+
+- _(transpile)_ cover export exceptions and JSPI request bodies by @vados-cosmonic in #2567
+
+- _(transpile)_ check the sync fast path blocker and its debug log by @vados-cosmonic
+
+- _(transpile)_ split the sync fast path tests by fixture by @vados-cosmonic in #2502
+
+- _(transpile)_ extend sync fast path comparisons by @vados-cosmonic
+
+- _(transpile)_ compare calls with and without sync fast path by @vados-cosmonic
+
+- _(transpile)_ grow memories while adapters copy lists by @vados-cosmonic
+
+- _(transpile)_ benchmark composed components and string lowering by @vados-cosmonic
+
+- _(transpile)_ cover a sync call blocking beside another instance's host wait by @vados-cosmonic
+
+- _(transpile)_ cover task.return memories by instance by @vados-cosmonic
+
+- _(transpile)_ run trap-if-sync-and-waitable-set.wast by @vados-cosmonic
+
+- _(transpile)_ rebuild p3 fixtures with wit-bindgen 0.59 and later by @vados-cosmonic
+
+- _(transpile)_ cover a trap while an async start lowers its arguments by @vados-cosmonic
+
+- _(transpile)_ cover a trap while a sync start lowers its arguments by @vados-cosmonic
+
+- _(transpile)_ cover the thread index of a call waiting to enter by @vados-cosmonic
+
+- _(transpile)_ cover a sync call beside another instance's host wait by @vados-cosmonic
+
+- _(transpile)_ cover a stackful entry behind a blocked first slice by @vados-cosmonic
+
+- _(transpile)_ run trap-if-block-and-sync by @vados-cosmonic
+
+- _(transpile)_ expect a callback-loop trap to poison the instance by @vados-cosmonic
+
+- _(transpile)_ check that a callback code trap poisons the instance by @vados-cosmonic
+
+- _(transpile)_ cover async built-in traps end to end by @vados-cosmonic
+
+- _(transpile)_ cover cancelling an entry queued behind a first slice by @vados-cosmonic
+
+- _(transpile)_ run exit-without-resolving and during-sync-call-exclusive-resume by @vados-cosmonic
+
+- _(transpile)_ expect the synchronous blocking trap for a sync caller of an exited callee by @vados-cosmonic
+
+- _(transpile)_ cover exports named after trampoline intrinsics by @vados-cosmonic
+
+- _(transpile)_ run the sync-call thread scheduling WASTs by @vados-cosmonic
+
+- _(transpile)_ cover a sync-lowered call to a stackful callee without task.return by @vados-cosmonic
+
+- _(transpile)_ vendor component-model WAST fixtures at 585526a by @vados-cosmonic
+
+- _(transpile)_ trap on host resource handles with bit 31 set by @vados-cosmonic in #2538
+
+- _(transpile)_ trap on handle indices with bit 31 set by @vados-cosmonic
+
+- _(transpile)_ cover future drops before event delivery by @vados-cosmonic in #2527
+
+- _(transpile)_ check constructed and lifted resource prototypes by @vados-cosmonic in #2515
+
+- _(transpile)_ verify core import prototypes and explicit bindings by @vados-cosmonic
+
+- _(transpile)_ exercise stale stream cancellation from a Rust guest by @vados-cosmonic in #2513
+
+- _(transpile)_ cover and benchmark host streams returned unread by @vados-cosmonic
+
+- _(transpile)_ cancel the blocked write of the stop fixture by @vados-cosmonic in #2505
+
+- _(transpile)_ cover stream copies with an undelivered event by @vados-cosmonic
+
+- _(transpile)_ trap on stream re-call while an event is pending by @seunghyun-24
+
+- _(transpile)_ consolidate generated binding benchmarks by @vados-cosmonic
+
+- _(transpile)_ benchmark calls through generated bindings by @vados-cosmonic
+
+- _(transpile)_ run the context isolation tests with any runtime by @vados-cosmonic
+
+- _(transpile)_ cover context isolation between tasks and instances by @vados-cosmonic
+
+- _(transpile)_ pass benchmark options before the test callback by @vados-cosmonic in #2494
+
+- _(transpile)_ clarify benchmark failures and retry noisy runs by @vados-cosmonic
+
+- _(transpile)_ write the realloc context fixtures in Rust by @vados-cosmonic in #2492
+
+- _(transpile)_ cover imports named after platform globals by @vados-cosmonic in #2493
+
+- _(transpile)_ cover per-instance debug configuration by @vados-cosmonic
+
+- _(transpile)_ exercise the updated synchronous call adapter by @vados-cosmonic in #2464
+
+### ⚙️ Miscellaneous Tasks
+
+- _(transpile)_ preview2-shim -> 0.32.0, preview3-shim -> 0.15.0 by @vados-cosmonic in #2569
+
 ## [0.24.0] - 2026-11-13
 
 ### 🐛 Bug Fixes
