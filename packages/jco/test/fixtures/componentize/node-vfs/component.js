@@ -64,7 +64,7 @@ async function exercise(fs) {
     return { ...report, callback, promise };
 }
 
-async function memoryReport() {
+export async function memoryReport() {
     const provider = new MemoryProvider();
     const fs = create(provider);
     const report = await exercise(fs);
@@ -85,7 +85,7 @@ async function memoryReport() {
     });
 }
 
-async function filesystemReport(root) {
+export async function filesystemReport(root) {
     const fs = create(new RealFSProvider(root));
     const report = await exercise(fs);
     fs.writeFileSync("/placement.txt", "vfs contents");
@@ -99,32 +99,6 @@ export function denied() {
         return error.code;
     }
     return "unexpected success";
-}
-
-let report = "";
-
-function start(operation) {
-    report = "";
-    operation().then(
-        (value) => {
-            report = value;
-        },
-        (error) => {
-            report = JSON.stringify({ error: String(error), stack: error.stack });
-        },
-    );
-}
-
-export function startMemory() {
-    start(memoryReport);
-}
-
-export function startFilesystem(root) {
-    start(() => filesystemReport(root));
-}
-
-export function takeReport() {
-    return report;
 }
 
 export function syncMemory() {
