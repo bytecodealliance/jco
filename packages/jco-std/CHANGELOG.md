@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.12.0] - 2026-11-30
+
+### 🚀 Features
+
+- _(std)_ share Node compatibility adapters with WASI Preview 3 by @vados-cosmonic
+
+- _(std)_ implement cp, glob, mkdtemp and rm on WASI preopens by @vados-cosmonic
+
+- _(std)_ resolve filesystem operations against WASI preopens by @vados-cosmonic
+
+### 🐛 Bug Fixes
+
+- _(std)_ require worker-backed streams for TLS handshakes by @vados-cosmonic in #2584
+
+- _(std)_ remove children through their open directory descriptor by @vados-cosmonic in #2581
+
+### ⚙️ Miscellaneous Tasks
+
+- _(std)_ support preview2-shim 0.32 by @vados-cosmonic
+
 ## [0.11.1] - 2026-11-28
 
 ### 🐛 Bug Fixes
