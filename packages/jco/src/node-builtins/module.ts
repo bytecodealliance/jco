@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 
 const MODULE_SPECIFIER = "node:module";
 
@@ -52,6 +52,6 @@ export {
 `;
 }
 
-export function createModuleBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createModuleBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(MODULE_SPECIFIER, () => moduleAdapter(stdModule(options.moduleModule, "module")));
 }

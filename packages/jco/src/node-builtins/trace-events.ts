@@ -1,7 +1,7 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { TRACE_EVENTS_WIT_REQUIREMENT } from "../node-wit.js";
 
-export function createTraceEventsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createTraceEventsBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(
         "node:trace_events",
         () => {

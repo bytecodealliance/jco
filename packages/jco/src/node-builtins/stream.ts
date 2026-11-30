@@ -4,7 +4,6 @@ import {
     type BuiltinContext,
     type BuiltinAdapter,
     builtin,
-    stdModule,
     composeBuiltins,
     VIRTUAL_PREFIX,
 } from "./shared.js";
@@ -24,7 +23,7 @@ function streamAdapter(module: string): string {
     return starReexportAdapter(module, "streamModule");
 }
 
-export function createStreamBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createStreamBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     const modules: Record<string, () => string> = {
         [STREAM_SPECIFIER]: () => stdModule(options.streamModule, "stream"),
         [STREAM_PROMISES_SPECIFIER]: () => stdModule(options.streamPromisesModule, "stream/promises"),

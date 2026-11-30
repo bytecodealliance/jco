@@ -1,4 +1,4 @@
-import { type WorldMetadata, type NodeBuiltinOptions } from "./types.js";
+import { type WorldMetadata, type NodeBuiltinOptions, type NodeWasiVersion } from "./types.js";
 import { fileURLToPath } from "node:url";
 
 export const VIRTUAL_PREFIX = "\0jco-node-builtin:";
@@ -21,21 +21,16 @@ export interface BuiltinAdapter {
 }
 
 export interface BuiltinContext {
+    stdModule: ReturnType<typeof stdModuleResolver>;
     worldMetadata: WorldMetadata;
     options: NodeBuiltinOptions;
 }
 
 /** Keep both the WASI and Node major pinned; resolve only when an adapter is loaded. */
-export function stdModule(
-    override: string | undefined,
-    subpath: string,
-    major = "24.x.x",
-    wasiVersion: "0.2.x" | "0.3.x" = "0.2.x",
-): string {
-    return (
+export function stdModuleResolver(defaultVersion: NodeWasiVersion) {
+    return (override: string | undefined, subpath: string, major = "24.x.x", wasiVersion = defaultVersion): string =>
         override ??
-        fileURLToPath(import.meta.resolve(`@bytecodealliance/jco-std/wasi/${wasiVersion}/node/${major}/${subpath}`))
-    );
+        fileURLToPath(import.meta.resolve(`@bytecodealliance/jco-std/wasi/${wasiVersion}/node/${major}/${subpath}`));
 }
 
 /** Register ordinary node: specifiers without eagerly resolving their implementations. */

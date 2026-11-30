@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { unenvModule } from "./unenv.js";
 
 const EVENTS_SPECIFIER = "node:events";
@@ -47,7 +47,7 @@ export default events;
 `;
 }
 
-export function createEventsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createEventsBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(EVENTS_SPECIFIER, () =>
         eventsAdapter(unenvModule(EVENTS_SPECIFIER, options), stdModule(options.eventsModule, "events")),
     );

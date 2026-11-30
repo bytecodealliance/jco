@@ -14,7 +14,11 @@ export interface WorldMetadata {
     exports: WorldInterface[];
 }
 
+export type NodeWasiVersion = "0.2.x" | "0.3.x";
+
 export interface NodeBuiltinOptions {
+    /** Default for adapters whose WASI interface is absent from the world. */
+    wasiVersion?: NodeWasiVersion;
     nodejsCryptoVia?: "portable" | "direct";
     /** Supply typed task timers when the selected engine does not provide them. */
     hostTaskTimers?: boolean;

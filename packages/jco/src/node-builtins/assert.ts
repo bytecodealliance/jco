@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 
 const ASSERT_SPECIFIERS = new Set(["node:assert", "node:assert/strict"]);
 
@@ -62,7 +62,7 @@ export const throws = strict.throws;
 `;
 }
 
-export function createAssertBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createAssertBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(ASSERT_SPECIFIERS, (specifier) =>
         assertAdapter(specifier, stdModule(options.assertModule, "assert")),
     );

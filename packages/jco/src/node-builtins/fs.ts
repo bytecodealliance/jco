@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, composeBuiltins, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin, composeBuiltins } from "./shared.js";
 import { requireWasiFilesystem } from "./vfs.js";
 import { FS_WIT_REQUIREMENT, PATH_WIT_REQUIREMENT } from "../node-wit.js";
 
@@ -15,7 +15,7 @@ export default fs;
 }
 
 export function createFsBuiltin(context: BuiltinContext): BuiltinAdapter {
-    const { options } = context;
+    const { options, stdModule } = context;
     const wasi = options.nodejsVfsVia === "wasi-filesystem";
     const facade = builtin(
         FS_SPECIFIERS,
@@ -40,6 +40,7 @@ export function createFsBuiltin(context: BuiltinContext): BuiltinAdapter {
                 options.vfsWasiFilesystemImplementationModule,
                 "vfs/impl/wasi-filesystem",
                 "26.x.x",
+                "0.2.x",
             );
             return `
 import * as preopens from "wasi:filesystem/preopens@0.2.12";

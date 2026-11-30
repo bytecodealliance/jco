@@ -4,7 +4,6 @@ import {
     type BuiltinAdapter,
     composeBuiltins,
     virtualBuiltin,
-    stdModule,
     builtin,
 } from "./shared.js";
 import { INSPECTOR_PROMISES_WIT_REQUIREMENT, INSPECTOR_WIT_REQUIREMENT } from "../node-wit.js";
@@ -74,7 +73,7 @@ function inspectorCallbacksAdapter(inspectorModule: string): string {
     return `export { inspectorCallbacks } from ${JSON.stringify(inspectorModule)};`;
 }
 
-export function createInspectorBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createInspectorBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return composeBuiltins([
         virtualBuiltin(INSPECTOR_CALLBACKS_SPECIFIER, INSPECTOR_CALLBACKS_MODULE, () =>
             inspectorCallbacksAdapter(stdModule(options.inspectorModule, "inspector")),

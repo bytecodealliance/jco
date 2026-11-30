@@ -3,13 +3,12 @@ import {
     type BuiltinAdapter,
     builtin,
     composeBuiltins,
-    stdModule,
     virtualBuiltin,
     VIRTUAL_PREFIX,
 } from "./shared.js";
 import { WORKER_THREADS_WIT_REQUIREMENT } from "../node-wit.js";
 
-export function createWorkerThreadsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createWorkerThreadsBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     const module = () => JSON.stringify(stdModule(options.workerThreadsModule, "worker-threads"));
     return composeBuiltins([
         builtin(

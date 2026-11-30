@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { OS_WIT_REQUIREMENT } from "../node-wit.js";
 
 const OS_SPECIFIER = "node:os";
@@ -36,7 +36,7 @@ export {
 `;
 }
 
-export function createOsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createOsBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(
         OS_SPECIFIER,
         () => osAdapter(stdModule(options.osModule, "os")),

@@ -2,7 +2,6 @@ import {
     type BuiltinContext,
     type BuiltinAdapter,
     builtin,
-    stdModule,
     starReexportAdapter,
     composeBuiltins,
     virtualBuiltin,
@@ -11,7 +10,7 @@ import {
 import { TIMERS_WIT_REQUIREMENT } from "../node-wit.js";
 
 /** Both timer specifiers share an engine-backed core and request no additional WIT. */
-export function createTimersBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createTimersBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return composeBuiltins([
         virtualBuiltin(
             "jco:node-timer-callbacks",

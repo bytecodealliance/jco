@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { bundleComponentChunk } from "../../src/bundle.js";
 import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
-import { composeBuiltins } from "../../src/node-builtins/shared.js";
+import { composeBuiltins, stdModuleResolver } from "../../src/node-builtins/shared.js";
 import { createPathBuiltin } from "../../src/node-builtins/path.js";
 import { createProcessBuiltin } from "../../src/node-builtins/process.js";
 import { withDefaultNodeCapabilities, withDefaultNodeCapabilityMap } from "../../src/cmd/transpile.js";
@@ -971,6 +971,7 @@ describe("Node builtin adapters", () => {
         ]) {
             const withRequiredWitImports = vi.fn();
             const context = {
+                stdModule: stdModuleResolver("0.2.x"),
                 worldMetadata: { imports: [], exports: [] },
                 options: { processModule: "/custom/process.js", withRequiredWitImports },
             };

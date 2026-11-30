@@ -1,4 +1,5 @@
-import { wasiSocketsProviderSource, requireWasiHttpVersion } from "./wasi-sockets.js";
+import { requireWasiPackageVersion } from "./wasi-version.js";
+import { wasiSocketsProviderSource } from "./wasi-sockets.js";
 import { type NodejsHttpVia } from "./types.js";
 import {
     type NodeWitRequirement,
@@ -12,7 +13,7 @@ import {
     HTTPS_WASI_HTTP_WIT_REQUIREMENTS,
     HTTP_WASI_HTTP_WIT_REQUIREMENTS,
 } from "../node-wit.js";
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 
 const HTTP_EXPORTS = [
     "Agent",
@@ -119,7 +120,7 @@ function protocolWitRequirements(
 }
 
 export function createProtocolBuiltin(
-    { options, worldMetadata }: BuiltinContext,
+    { options, worldMetadata, stdModule }: BuiltinContext,
     protocol: HttpProtocol,
 ): BuiltinAdapter {
     const via = options.nodejsHttpVia ?? "direct";
@@ -143,21 +144,27 @@ export function createProtocolBuiltin(
                 ? protocolWasiSocketsAdapter(
                       protocol,
                       core,
-                      stdModule(options.httpWasiSocketsImplementationModule, "http/impl/wasi-sockets"),
+                      stdModule(
+                          options.httpWasiSocketsImplementationModule,
+                          "http/impl/wasi-sockets",
+                          "24.x.x",
+                          "0.2.x",
+                      ),
                       socketsVersion,
                   )
                 : protocolWasiHttpAdapter(
                       protocol,
                       core,
-                      stdModule(options.httpWasiHttpImplementationModule, "http/impl/wasi-http"),
+                      stdModule(options.httpWasiHttpImplementationModule, "http/impl/wasi-http", "24.x.x", "0.2.x"),
                   );
         },
         (specifier) => {
             if (via !== "direct") {
-                requireWasiHttpVersion(
+                requireWasiPackageVersion(
                     worldMetadata,
-                    specifier,
-                    via,
+                    options.wasiVersion,
+                    `${specifier} via ${via}`,
+                    via === "wasi-sockets" ? "sockets" : "http",
                     via === "wasi-sockets" ? socketsVersion : "0.2.12",
                 );
             }

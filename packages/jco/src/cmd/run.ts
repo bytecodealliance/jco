@@ -96,13 +96,21 @@ export async function run(componentPath: string, args: string[], opts: RunOption
       console.error(e);
       EXIT_CODE = 1;
     }
-    if (P3_CLI?._shutdown) {
-      await P3_CLI._shutdown();
-    } else {
-      await Promise.all([process.stdout, process.stderr].map(output =>
-        new Promise((resolve, reject) => output.write('', error => error ? reject(error) : resolve()))));
+    async function shutdownOutput() {
+      if (P3_CLI?._shutdown) {
+        await P3_CLI._shutdown();
+      } else {
+        await Promise.all([process.stdout, process.stderr].map(output =>
+          new Promise((resolve, reject) => output.write('', error => error ? reject(error) : resolve()))));
+      }
     }
-    process.exit(EXIT_CODE);
+    if (EXIT_CODE === 0 && Object.keys(mod).some(name => name.startsWith('wasi:cli/run@0.3.') && mod[name] === mod.run)) {
+      // Native listeners and timers can call back into the component after run returns.
+      process.once('beforeExit', shutdownOutput);
+    } else {
+      await shutdownOutput();
+      process.exit(EXIT_CODE);
+    }
   `,
     );
 }
@@ -304,6 +312,17 @@ export async function serve(componentPath: string, args: string[], opts: ServeOp
     );
 }
 
+/** Make a runtime dependency available to the generated module, preserving existing mappings. */
+async function linkRuntimePackage(directory: string, name: string, source: string): Promise<void> {
+    try {
+        await symlink(source, resolve(directory, name), "dir");
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+            throw error;
+        }
+    }
+}
+
 async function runComponent(
     componentPath: string,
     args: string[],
@@ -319,8 +338,9 @@ async function runComponent(
     }
 
     try {
+        let imports: string[];
         try {
-            await transpileCmd(componentPath, {
+            imports = await transpileCmd(componentPath, {
                 name,
                 quiet: true,
                 noTypescript: true,
@@ -358,80 +378,21 @@ async function runComponent(
         const modulesDir = resolve(outDir, "node_modules", "@bytecodealliance");
         await mkdir(modulesDir, { recursive: true });
 
-        try {
-            await symlink(preview2ShimPath, resolve(modulesDir, "preview2-shim"), "dir");
-        } catch (e) {
-            if ((e as NodeJS.ErrnoException).code !== "EEXIST") {
-                throw e;
-            }
-        }
-        // Expose jco-std's default-deny process, cluster, and filesystem host shims to the component.
-        try {
-            const jcoStdPath = resolve(
-                fileURLToPath(
-                    import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/child-process/host"),
-                ),
-                "../../../../../../",
-            );
-            try {
-                await symlink(jcoStdPath, resolve(modulesDir, "jco-std"), "dir");
-            } catch (e) {
-                if ((e as NodeJS.ErrnoException).code !== "EEXIST") {
-                    throw e;
-                }
-            }
-        } catch (e) {
-            // Older jco-std releases do not contain this optional capability.
-            // A component that imports it will surface the missing provider at runtime.
-            if ((e as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") {
-                throw e;
-            }
-        }
+        await linkRuntimePackage(modulesDir, "preview2-shim", preview2ShimPath);
+        const stdHost = import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/child-process/host");
+        await linkRuntimePackage(modulesDir, "jco-std", resolve(fileURLToPath(stdHost), "../../../../../../"));
 
-        // Make the deny-by-default node:console host available to generated code.
-        // Selecting an output-capable provider still requires an explicit --map.
-        try {
-            const jcoStdPath = resolve(
-                fileURLToPath(import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/console/host")),
-                "../../../../../../",
-            );
-            try {
-                await symlink(jcoStdPath, resolve(modulesDir, "jco-std"), "dir");
-            } catch (e) {
-                if ((e as NodeJS.ErrnoException).code !== "EEXIST") {
-                    throw e;
-                }
-            }
-        } catch (e) {
-            // Older jco-std releases do not contain this optional capability.
-            if ((e as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") {
-                throw e;
-            }
-        }
-
-        // Make the deny-by-default node:dns host available to generated code.
-        // Network access still requires an explicit provider mapping.
-        try {
-            const jcoStdPath = resolve(
-                fileURLToPath(import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/dns/host")),
-                "../../../../../../",
-            );
-            try {
-                await symlink(jcoStdPath, resolve(modulesDir, "jco-std"), "dir");
-            } catch (e) {
-                if ((e as NodeJS.ErrnoException).code !== "EEXIST") {
-                    throw e;
-                }
-            }
-        } catch (e) {
-            // Older jco-std releases do not contain this optional capability.
-            if ((e as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") {
-                throw e;
-            }
+        const p3Prefix = "@bytecodealliance/preview3-shim/";
+        const p3Providers = imports
+            .filter((specifier) => specifier.startsWith(p3Prefix))
+            .map((s) => s.slice(p3Prefix.length));
+        const sandboxSetup = getSandboxSetup(opts, p3Providers);
+        if (p3Providers.length) {
+            const entry = fileURLToPath(import.meta.resolve("@bytecodealliance/preview3-shim"));
+            await linkRuntimePackage(modulesDir, "preview3-shim", resolve(entry, "../../.."));
         }
 
         const runPath = resolve(outDir, "_run.js");
-        const sandboxSetup = getSandboxSetup(opts);
         const performanceSetup = getPerformanceSetup(opts);
         const jcoImportSetup = jcoImport ? `await import(${JSON.stringify(pathToFileURL(jcoImport).href)});` : "";
         // Let custom environments replace the legacy preopen, then apply sandbox restrictions if requested.
@@ -540,7 +501,7 @@ export function getPerformanceSetup(opts: GetPerformanceSetupArgs): string {
     `;
 }
 
-export function getSandboxSetup(opts: GetSandboxSetupArgs): string {
+export function getSandboxSetup(opts: GetSandboxSetupArgs, p3Providers: readonly string[] = []): string {
     if (!opts.sandbox) {
         if (
             opts.sandboxEnvSet?.length ||
@@ -555,6 +516,12 @@ export function getSandboxSetup(opts: GetSandboxSetupArgs): string {
       import { _setPreopens } from '@bytecodealliance/preview2-shim/filesystem';
       _setPreopens({ "/": ${JSON.stringify(hostRoot)} });
     `;
+    }
+
+    if (!opts.sandboxNetInherit && p3Providers.some((provider) => provider === "sockets" || provider === "http")) {
+        throw new Error(
+            "The default Preview 3 network providers require --sandbox-net-inherit or a restricted provider supplied via --jco-map",
+        );
     }
 
     const env: Record<string, string> = opts.sandboxEnvInherit
@@ -589,15 +556,25 @@ export function getSandboxSetup(opts: GetSandboxSetupArgs): string {
         "_setPreopens({});",
         ...preopens.map(([guest, host]) => `_addPreopen(${JSON.stringify(guest)}, ${JSON.stringify(host)});`),
     ].join("\n      ");
+    const configureEnvironment = `_setEnv(${JSON.stringify(env)}); _setCwd(undefined);`;
+    // A P3 shim may use a separate instance of the P2 CLI dependency and has its own preopen table.
+    const configureP3 = [
+        p3Providers.includes("cli") &&
+            `{ const { _setEnv, _setCwd } = await import('@bytecodealliance/preview3-shim/cli'); ${configureEnvironment} }`,
+        p3Providers.includes("filesystem") &&
+            `{ const { _setPreopens, _addPreopen } = await import('@bytecodealliance/preview3-shim/filesystem'); ${configurePreopens} }`,
+    ]
+        .filter(Boolean)
+        .join("\n      ");
 
     return `
       import { _setEnv, _setCwd } from '@bytecodealliance/preview2-shim/cli';
       import { _setPreopens, _addPreopen } from '@bytecodealliance/preview2-shim/filesystem';
       import { _denyHttp } from '@bytecodealliance/preview2-shim/http';
       import { _denyDnsLookup, _denyTcp, _denyUdp } from '@bytecodealliance/preview2-shim/sockets';
-      _setEnv(${JSON.stringify(env)});
-      _setCwd(undefined);
+      ${configureEnvironment}
       ${configurePreopens}
+      ${configureP3}
       ${opts.sandboxNetInherit ? "" : "_denyDnsLookup(); _denyTcp(); _denyUdp(); _denyHttp();"}
     `;
 }

@@ -481,14 +481,17 @@ importers:
         specifier: npm:@bytecodealliance/componentize-js@^0.19.3
         version: '@bytecodealliance/componentize-js@0.19.3'
       '@bytecodealliance/jco-std':
-        specifier: ^0.11.1
-        version: 0.11.1(@bytecodealliance/preview2-shim@0.31.1)
+        specifier: workspace:^
+        version: link:../jco-std
       '@bytecodealliance/jco-transpile':
         specifier: ^0.24.0
         version: 0.24.0
       '@bytecodealliance/preview2-shim':
         specifier: ^0.31.1
         version: 0.31.1
+      '@bytecodealliance/preview3-shim':
+        specifier: ^0.15.0
+        version: 0.15.0
       binaryen:
         specifier: ^132.0.0
         version: 132.0.0

@@ -196,9 +196,10 @@ export { types, guestTypes, typesComponent } from "./types.js";
  * @param {TranspileOpts} opts
  * @param {object} comander `Program` object
  */
-export async function transpileCmd(componentPath: string, opts: TranspileOpts, program?: any): Promise<void> {
-    const { files } = await transpile(componentPath, prepOpts(opts, program));
+export async function transpileCmd(componentPath: string, opts: TranspileOpts, program?: any): Promise<string[]> {
+    const { files, imports } = await transpile(componentPath, prepOpts(opts, program));
     await writeFiles(files, opts.quiet ? false : "Transpiled JS Component Files");
+    return imports;
 }
 
 /**

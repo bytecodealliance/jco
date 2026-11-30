@@ -6,7 +6,6 @@ import {
     type BuiltinAdapter,
     composeBuiltins,
     virtualBuiltin,
-    stdModule,
     starReexportAdapter,
 } from "./shared.js";
 import { type NodeErrorGlobalsOptions, type NodeGlobalsOptions } from "./types.js";
@@ -89,7 +88,7 @@ export function nodeGlobals(options: NodeGlobalsOptions = {}): Record<string, [m
     };
 }
 
-export function createGlobalsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createGlobalsBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return composeBuiltins([
         virtualBuiltin(
             "jco:web-globals",

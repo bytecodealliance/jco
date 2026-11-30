@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { CHILD_PROCESS_WIT_REQUIREMENT } from "../node-wit.js";
 
 const CHILD_PROCESS_SPECIFIER = "node:child_process";
@@ -20,7 +20,7 @@ export {
 `;
 }
 
-export function createChildProcessBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createChildProcessBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(
         CHILD_PROCESS_SPECIFIER,
         () => childProcessAdapter(stdModule(options.childProcessModule, "child-process")),

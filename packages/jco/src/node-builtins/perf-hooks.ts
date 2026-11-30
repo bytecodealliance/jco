@@ -1,4 +1,4 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 
 /** Source of the capability-free `node:perf_hooks` ESM facade. */
 function perfHooksAdapter(perfHooksModule: string): string {
@@ -8,6 +8,6 @@ export * from ${JSON.stringify(perfHooksModule)};
 `;
 }
 
-export function createPerfHooksBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createPerfHooksBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin("node:perf_hooks", () => perfHooksAdapter(stdModule(options.perfHooksModule, "perf-hooks")));
 }

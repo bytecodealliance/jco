@@ -76,6 +76,19 @@ suite("Run sandbox", () => {
         assert.include(setup, "_denyDnsLookup(); _denyTcp(); _denyUdp(); _denyHttp();");
     });
 
+    test("applies sandbox grants to the Preview 3 providers used by the component", () => {
+        const opts = { sandbox: true, sandboxEnvSet: ["EXAMPLE=guest"] };
+        const setup = getSandboxSetup(opts, ["cli", "filesystem"]);
+        assert.include(setup, "import('@bytecodealliance/preview3-shim/cli')");
+        assert.include(setup, "import('@bytecodealliance/preview3-shim/filesystem')");
+        assert.lengthOf(setup.match(/_setEnv\(\{"EXAMPLE":"guest"\}\)/g), 2);
+        assert.lengthOf(setup.match(/_setPreopens\(\{\}\)/g), 2);
+        for (const provider of ["sockets", "http"]) {
+            assert.throws(() => getSandboxSetup(opts, [provider]), /--sandbox-net-inherit/);
+            assert.doesNotThrow(() => getSandboxSetup({ ...opts, sandboxNetInherit: true }, [provider]));
+        }
+    });
+
     test("configures explicit environment, filesystem, and network grants", () => {
         const previous = env.JCO_RUN_SANDBOX_TEST;
         env.JCO_RUN_SANDBOX_TEST = "inherited";

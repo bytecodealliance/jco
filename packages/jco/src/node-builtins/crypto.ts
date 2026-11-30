@@ -1,7 +1,15 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule, starReexportAdapter } from "./shared.js";
-import { RANDOM_WIT_REQUIREMENT, CRYPTO_KDF_WIT_REQUIREMENT } from "../node-wit.js";
+import { providerVersions } from "./wasi-version.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin, starReexportAdapter } from "./shared.js";
+import { RANDOM_WIT_REQUIREMENT, RANDOM_P3_WIT_REQUIREMENT, CRYPTO_KDF_WIT_REQUIREMENT } from "../node-wit.js";
 
-export function createCryptoBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createCryptoBuiltin({ options, worldMetadata, stdModule }: BuiltinContext): BuiltinAdapter {
+    const versions = providerVersions(worldMetadata, "random", "random");
+    const requirement = options.wasiVersion === "0.3.x" ? RANDOM_P3_WIT_REQUIREMENT : RANDOM_WIT_REQUIREMENT;
+    const randomImport = versions.length ? `wasi:random/random@${versions[0]}` : requirement.witImport;
+    // QuickJS uses its legacy number binding for P2 randomness and a WIT u64 for P3.
+    const provider = randomImport.startsWith("wasi:random/random@0.3.")
+        ? "getRandomBytes"
+        : "length => getRandomBytes(Number(length))";
     return builtin(
         "node:crypto",
         () =>
@@ -13,15 +21,20 @@ setDerivationHost(kdfHost);
                 : "") +
             (options.hostTaskTimers
                 ? `
-import { getRandomBytes } from "wasi:random/random@0.2.12";
+import { getRandomBytes } from ${JSON.stringify(randomImport)};
 import { createRandomCrypto } from ${JSON.stringify(stdModule(undefined, "crypto/random"))};
-globalThis.crypto ??= createRandomCrypto(length => getRandomBytes(Number(length)));
+globalThis.crypto ??= createRandomCrypto(${provider});
 `
                 : "") +
             starReexportAdapter(stdModule(options.cryptoModule, "crypto"), "implementation"),
         () => {
             if (options.hostTaskTimers) {
-                options.withRequiredWitImports?.(RANDOM_WIT_REQUIREMENT);
+                if (versions.length > 1) {
+                    throw new Error("node:crypto cannot select among multiple wasi:random/random versions");
+                }
+                if (!versions.length) {
+                    options.withRequiredWitImports?.(requirement);
+                }
             }
             if (options.nodejsCryptoVia === "direct") {
                 options.withRequiredWitImports?.(CRYPTO_KDF_WIT_REQUIREMENT);

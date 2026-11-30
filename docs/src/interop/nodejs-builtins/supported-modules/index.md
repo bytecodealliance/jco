@@ -6,19 +6,16 @@ targets the release where it was introduced. The unenv-backed modules are
 audited against `unenv@2.0.0-rc.24`; upgrading unenv requires rerunning the
 compatibility suites.
 
-These entry points are namespaced by two independent versions: the WASI version they adapt
-Node to, and the Node major they implement. The modules below live under
-`wasi/0.2.x/node/<major>.x.x`, where `0.2.x` means the latest WASI p2 release and `<major>.x.x`
-means any release of that Node major -- most modules under `24.x.x`, and `node:ffi`, which does not
-exist before Node 26, under `26.x.x`. Both axes move on their own -- Node's builtin semantics change across majors, and the
-same module adapted to WASI p3 is a different implementation -- so a new Node major or a p3
-adaptation is added alongside rather than replacing what is there.
+Node compatibility entry points pin both the WASI preview and the Node major.
+Use `wasi/0.2.x/node/24.x.x` or `wasi/0.3.x/node/24.x.x` for the Node 24 modules.
+The `ffi` and `vfs` adapters use `node/26.x.x` under both previews. Portable and direct
+host-backed modules share their implementation across previews. The WASI socket, HTTP,
+TLS and filesystem transports listed below use Preview 2 resources.
 
-Downstream projects should use explicit versions matching what they target, and Jco pins both
-when it bundles, so what is being built for is always explicit.
-
-Automatically selecting the right WASI and NodeJS versions at build time, or detecting them,
-is planned.
+When bundling, Jco selects the P3 adapters if the WIT world imports or exports a
+WASI 0.3 interface. For a world without WASI interfaces, the default is P2.
+Use `--with-nodejs-wasi-version 0.3.x` to select P3 explicitly. An existing
+environment or random import determines the exact interface version the adapter uses.
 
 > [!NOTE]
 > To support `node/path` remains as an alias for `wasi/0.2.x/node/24.x.x/path`, so imports written before the

@@ -245,12 +245,18 @@ export const HTTP2_WIT_REQUIREMENT: NodeWitRequirement = {
     ],
 };
 
-const WASI_0_2_12_ROOT = new URL("../lib/wit/builtin/0.2.12/", import.meta.url);
-const WASI_0_2_10_ROOT = new URL("../lib/wit/builtin/0.2.10/", import.meta.url);
-export const RANDOM_WIT_REQUIREMENT = wasiRequirement("wasi:random/random@0.2.12", [wasiDependency("wasi-random")]);
+export const RANDOM_WIT_REQUIREMENT = randomRequirement("0.2.12");
+export const RANDOM_P3_WIT_REQUIREMENT = randomRequirement("0.3.0");
+
+function randomRequirement(version: string): NodeWitRequirement {
+    return {
+        ...wasiRequirement(`wasi:random/random@${version}`, [wasiDependency("wasi-random", version)]),
+        nodeSpecifier: "node:crypto",
+    };
+}
 
 function wasiDependency(name: string, version = "0.2.12"): WitDependencyPackage {
-    const root = version === "0.2.10" ? WASI_0_2_10_ROOT : WASI_0_2_12_ROOT;
+    const root = new URL(`../lib/wit/builtin/${version}/`, import.meta.url);
     return {
         dependencyDirectory: `${name}-${version}`,
         dependencySources: [fileURLToPath(new URL(`${name}/package.wit`, root))],
@@ -322,19 +328,26 @@ export const HTTP_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS = [
  * way: an application that reaches `node:path` -- usually through a dependency rather than
  * directly -- should not have to hand-write the import and vendor its WIT to build.
  */
-export const PATH_WIT_REQUIREMENT: NodeWitRequirement = {
-    nodeSpecifier: "node:path",
-    witImport: "wasi:cli/environment@0.2.12",
-    dependencyDirectory: WASI_IO_DEPENDENCY.dependencyDirectory,
-    dependencySources: WASI_IO_DEPENDENCY.dependencySources,
-    dependencyPackages: [
-        WASI_CLOCKS_DEPENDENCY,
-        wasiDependency("wasi-random"),
-        wasiDependency("wasi-filesystem"),
-        wasiDependency("wasi-sockets"),
-        wasiDependency("wasi-cli"),
-    ],
-};
+export const PATH_WIT_REQUIREMENT = pathRequirement("0.2.12");
+export const PATH_P3_WIT_REQUIREMENT = pathRequirement("0.3.0");
+
+function pathRequirement(version: string): NodeWitRequirement {
+    const dependencies = [
+        ...(version === "0.2.12" ? ["wasi-io"] : []),
+        "wasi-clocks",
+        "wasi-random",
+        "wasi-filesystem",
+        "wasi-sockets",
+        "wasi-cli",
+    ];
+    return {
+        ...wasiRequirement(
+            `wasi:cli/environment@${version}`,
+            dependencies.map((name) => wasiDependency(name, version)),
+        ),
+        nodeSpecifier: "node:path",
+    };
+}
 
 export const HTTP_WASI_HTTP_WIT_REQUIREMENTS = [
     wasiRequirement("wasi:http/outgoing-handler@0.2.12", WASI_HTTP_DEPENDENCIES),
@@ -498,6 +511,32 @@ async function rootWitFiles(witPath: string): Promise<string[]> {
         .map((entry) => join(path, entry.name));
 }
 
+/** Locate vendored WASI snapshots by their declared package, including a snapshot used as the root. */
+async function installedWasiPackages(root: string, witPath: string): Promise<Set<string>> {
+    const packages = new Set<string>();
+    const files = await rootWitFiles(witPath);
+    const deps = join(root, "deps");
+    for (const entry of await readdir(deps, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") {
+            return [];
+        }
+        throw error;
+    })) {
+        const path = join(deps, entry.name);
+        if (entry.isDirectory() || entry.name.endsWith(".wit")) {
+            files.push(...(await rootWitFiles(path)));
+        }
+    }
+    for (const path of files) {
+        const source = withoutComments(await readFile(path, "utf8"));
+        const match = /^\s*package\s+wasi:([\w-]+)@([\w.-]+)\s*;/m.exec(source);
+        if (match) {
+            packages.add(`wasi-${match[1]}-${match[2]}`);
+        }
+    }
+    return packages;
+}
+
 async function findWorld(witPath: string, worldName: string | undefined): Promise<WorldDeclaration> {
     const declarations = (
         await Promise.all(
@@ -628,7 +667,17 @@ export async function injectNodeWitImports(
             });
         }
     }
+    const installed = [...dependencies.keys()].some((name) => name.startsWith("wasi-"))
+        ? await installedWasiPackages(root, witPath)
+        : new Set<string>();
     for (const dependency of dependencies.values()) {
+        if (
+            dependency.dependencySources.length === 1 &&
+            basename(dependency.dependencySources[0]) === "package.wit" &&
+            installed.has(dependency.dependencyDirectory)
+        ) {
+            continue;
+        }
         const dependencyDir = join(root, "deps", dependency.dependencyDirectory);
         await mkdir(dependencyDir, { recursive: true });
         for (const source of dependency.dependencySources) {

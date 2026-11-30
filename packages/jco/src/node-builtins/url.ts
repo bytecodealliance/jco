@@ -1,47 +1,35 @@
+import { environmentProvider, providerVersions } from "./wasi-version.js";
 import { urlPatternSource } from "./url-pattern.js";
 import { unenvModule } from "./unenv.js";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import {
-    builtin,
-    composeBuiltins,
-    stdModule,
-    VIRTUAL_PREFIX,
-    type BuiltinAdapter,
-    type BuiltinContext,
-} from "./shared.js";
+import { builtin, composeBuiltins, VIRTUAL_PREFIX, type BuiltinAdapter, type BuiltinContext } from "./shared.js";
 
 /** URL operations are pure except relative path resolution, which reads WASI cwd. */
-export function createUrlBuiltin({ options, worldMetadata }: BuiltinContext): BuiltinAdapter {
+export function createUrlBuiltin({ options, worldMetadata, stdModule }: BuiltinContext): BuiltinAdapter {
     let patternModule: string | undefined;
     let idnaModule: string | undefined;
     const idnaId = `${VIRTUAL_PREFIX}url-idna`;
     const patternId = `${VIRTUAL_PREFIX}url-pattern.cjs`;
     const publicAdapter = builtin("node:url", () => {
-        const environments = (worldMetadata?.imports ?? []).filter(
-            (iface) =>
-                iface.namespace === "wasi" &&
-                iface.package === "cli" &&
-                iface.interface === "environment" &&
-                iface.version?.major === 0n &&
-                iface.version?.minor === 2n,
-        );
-        let providerSource: string;
+        const environments = providerVersions(worldMetadata, "cli", "environment");
+        let provider;
         if (environments.length === 1) {
-            const { major, minor, patch, pre } = environments[0].version!;
-            providerSource = `import { initialCwd, getEnvironment } from "wasi:cli/environment@${major}.${minor}.${patch}${pre ? `-${pre}` : ""}";`;
+            provider = environmentProvider(environments[0]);
         } else {
-            const message =
-                environments.length === 0
-                    ? "node:url relative pathToFileURL requires wasi:cli/environment@0.2.x"
-                    : "node:url relative pathToFileURL cannot select among multiple wasi:cli/environment@0.2.x versions";
-            providerSource = `function initialCwd() { throw new Error(${JSON.stringify(message)}); }\nconst getEnvironment = initialCwd;`;
+            const message = environments.length
+                ? "node:url relative pathToFileURL cannot select among multiple wasi:cli/environment versions"
+                : "node:url relative pathToFileURL requires wasi:cli/environment";
+            provider = {
+                imports: `function initialCwd() { throw new Error(${JSON.stringify(message)}); }`,
+                members: "initialCwd, getEnvironment: initialCwd",
+            };
         }
         return `
 import { createUrl } from ${JSON.stringify(stdModule(options.urlFactory, "url"))};
 import { Url as LegacyUrl } from ${JSON.stringify(unenvModule("node:url", options))};
-${providerSource}
-const url = createUrl({ initialCwd, getEnvironment }, { Url: LegacyUrl });
+${provider.imports}
+const url = createUrl({ ${provider.members} }, { Url: LegacyUrl });
 // The Node module and global web APIs must share classes and search-param state.
 globalThis.URL = url.URL;
 globalThis.URLSearchParams = url.URLSearchParams;

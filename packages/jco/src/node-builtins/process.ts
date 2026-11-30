@@ -1,7 +1,7 @@
-import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule } from "./shared.js";
+import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
 import { PROCESS_WIT_REQUIREMENT } from "../node-wit.js";
 
-export function createProcessBuiltin({ options }: BuiltinContext): BuiltinAdapter {
+export function createProcessBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
     return builtin(
         "node:process",
         () => {

@@ -16,6 +16,7 @@ import {
     type NodejsHttp2Via,
     type NodejsHttpVia,
     type NodejsVfsVia,
+    type NodeWasiVersion,
     type WorldMetadata,
 } from "../node-builtins/index.js";
 import {
@@ -59,6 +60,7 @@ export interface ComponentizeOptions {
     worldName?: string;
     bundle?: boolean;
     bundleConfig?: string;
+    withNodejsWasiVersion?: NodeWasiVersion;
     nodejsHttpVia?: NodejsHttpVia;
     nodejsVfsVia?: NodejsVfsVia;
     withNodejsVfsVia?: NodejsVfsVia;
@@ -318,6 +320,7 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
                     // QuickJS needs host timers, whose callback resources require the async ABI.
                     // Omit them when the caller explicitly disables async support.
                     hostTaskTimers: backend === "quickjs" && !opts.backendQjsDisableAsync,
+                    wasiVersion: opts.withNodejsWasiVersion,
                     nodejsCryptoVia: opts.withNodejsCryptoVia,
                     nodejsHttpVia: opts.nodejsHttpVia ?? opts.withNodejsHttpVia,
                     nodejsVfsVia,
