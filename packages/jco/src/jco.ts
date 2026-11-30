@@ -30,7 +30,7 @@ program
     )
     .usage("<command> [options]")
     .enablePositionalOptions()
-    .version("1.42.0");
+    .version("1.43.0");
 
 function myParseInt(value: string): number {
     return parseInt(value, 10);

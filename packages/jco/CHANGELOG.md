@@ -1,5 +1,55 @@
 # Changelog
 
+## [1.43.0] - 2026-11-30
+
+### 🚀 Features
+
+- _(jco)_ bundle and run Node commands on WASI Preview 3 by @vados-cosmonic
+
+- _(jco)_ add --perf-sync-fast-path to transpile by @vados-cosmonic
+
+- _(jco)_ add --perf-main-thread-filesystem to run and serve by @vados-cosmonic
+
+- _(jco)_ select the runtime profile of generated bindings by @vados-cosmonic
+
+### 🐛 Bug Fixes
+
+- _(jco)_ name the required WASI preview in URL diagnostics by @vados-cosmonic in #2582
+
+- _(jco)_ use the published standard library for Node adapters by @vados-cosmonic
+
+- _(jco)_ bundle Node filesystem access through WASI preopens by @vados-cosmonic
+
+- _(jco)_ defer builtin WIT requirement reporting to bundle generation by @vados-cosmonic in #2580
+
+- _(jco)_ normalize omitted file encodings for Node types by @vados-cosmonic
+
+### 🚜 Refactor
+
+- _(jco)_ load commands through a table of their modules by @vados-cosmonic
+
+### ⚡ Performance
+
+- _(jco)_ load each command when it runs by @vados-cosmonic
+
+### 🧪 Testing
+
+- _(jco)_ restore WASI filesystem command coverage by @vados-cosmonic in #2586
+
+- _(jco)_ restore coverage for the released transpiler and shim by @vados-cosmonic
+
+- _(jco)_ run independent adapter and CLI cases concurrently by @vados-cosmonic
+
+- _(jco)_ observe which modules the cli loads at start-up by @vados-cosmonic
+
+- _(jco)_ skip the issue 2510 test until a shim release by @miniex in #2511
+
+- _(jco)_ drop an accepted TCP socket from a C component by @miniex
+
+### ⚙️ Miscellaneous Tasks
+
+- _(jco)_ update jco-transpile and preview2-shim by @vados-cosmonic
+
 ## [1.42.0] - 2026-11-13
 
 ### 🐛 Bug Fixes
