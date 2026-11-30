@@ -60,7 +60,7 @@ fn wit_parser_262_reexports_a_matching_wit_component() {
 
     let mut resolve = wit_parser::Resolve::default();
     let pkg = resolve.push_str("api.wit", WIT).unwrap();
-    let wasm = wit_component::encode(&resolve, pkg).unwrap();
+    let wasm = wit_component::encode(&resolve, pkg, false).unwrap();
     let wit_component::DecodedWasm::WitPackage(resolve, pkg) =
         wit_component::decode(&wasm).unwrap()
     else {
