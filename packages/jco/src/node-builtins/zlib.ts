@@ -5,6 +5,6 @@ export function createZlibBuiltin({ options }: BuiltinContext): BuiltinAdapter {
     return builtin(
         "node:zlib",
         () => starReexportAdapter(stdModule(options.zlibModule, "zlib"), "zlib"),
-        () => options.onWitRequirement?.(ZLIB_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(ZLIB_WIT_REQUIREMENT),
     );
 }

@@ -24,15 +24,15 @@ const overrides = {
 };
 
 test("test adapters resolve lazily without WIT capabilities and leave bare imports alone", () => {
-    const onWitRequirement = vi.fn();
-    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { ...overrides, onWitRequirement });
+    const withRequiredWitImports = vi.fn();
+    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { ...overrides, withRequiredWitImports });
     for (const name of ["node:test", "node:test/reporters"]) {
         expect(plugin.resolveId(name)).toBe(`\0jco-node-builtin:${name}`);
     }
     for (const name of ["test", "test/reporters", "node:test/unknown"]) {
         expect(plugin.resolveId(name)).toBeNull();
     }
-    expect(onWitRequirement).not.toHaveBeenCalled();
+    expect(withRequiredWitImports).not.toHaveBeenCalled();
 });
 
 test.each(["starlingmonkey", "quickjs"])(

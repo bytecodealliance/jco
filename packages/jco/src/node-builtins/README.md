@@ -11,5 +11,8 @@ such as guest callbacks. A factory can combine these with `composeBuiltins`.
 
 Resolve implementation paths inside the load callback, using `stdModule`, so an
 unused API never requires its package entry point. Report WIT requirements in the
-resolve callback. Shared HTTP/HTTPS source lives in `http-common.ts`; socket
+resolve callback, through `options.withRequiredWitImports`. The plugin holds them until
+the bundle is generated, and passes on only those of a builtin whose bundled code imports
+at least one of its host interfaces, so an override module that needs no host capability
+adds no WIT import. Shared HTTP/HTTPS source lives in `http-common.ts`; socket
 provider construction and version validation live in `wasi-sockets.ts`.

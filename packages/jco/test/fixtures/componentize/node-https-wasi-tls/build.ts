@@ -29,7 +29,7 @@ const source = await bundleComponentSource(join(fixture, "component.js"), {
                 httpsCoreModule: join(std, "https/core.js"),
                 httpCoreModule: join(std, "http/core.js"),
                 httpWasiSocketsImplementationModule: join(std, "http/impl/wasi-sockets/index.js"),
-                onWitRequirement: (requirement: NodeWitRequirement): void => {
+                withRequiredWitImports: (requirement: NodeWitRequirement): void => {
                     requirements.push(requirement);
                 },
             },

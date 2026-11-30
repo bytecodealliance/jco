@@ -14,6 +14,6 @@ export function createWasiBuiltin({ options }: BuiltinContext): BuiltinAdapter {
     return builtin(
         WASI_SPECIFIER,
         () => starReexportAdapter(stdModule(options.wasiModule, "wasi"), "wasi"),
-        () => options.onWitRequirement?.(WASI_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(WASI_WIT_REQUIREMENT),
     );
 }

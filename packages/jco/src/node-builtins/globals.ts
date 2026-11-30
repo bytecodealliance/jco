@@ -123,7 +123,7 @@ export const clearInterval = globalThis.clearInterval?.bind(globalThis) ?? timer
                 if (id !== "jco:console-host-globals") {
                     return null;
                 }
-                options.onWitRequirement?.(CONSOLE_WIT_REQUIREMENT);
+                options.withRequiredWitImports?.(CONSOLE_WIT_REQUIREMENT);
                 return `${VIRTUAL_PREFIX}console-host-globals`;
             },
             load(id) {

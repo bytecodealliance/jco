@@ -97,8 +97,8 @@ export function createHttp2Builtin({ options, worldMetadata }: BuiltinContext): 
             },
             () => {
                 if (via === "direct") {
-                    options.onWitRequirement?.(HTTP2_WIT_REQUIREMENT);
-                    options.onWitRequirement?.({
+                    options.withRequiredWitImports?.(HTTP2_WIT_REQUIREMENT);
+                    options.withRequiredWitImports?.({
                         ...TLS_WIT_REQUIREMENT,
                         nodeSpecifier: "node:http2",
                         guestExports: [],
@@ -108,7 +108,7 @@ export function createHttp2Builtin({ options, worldMetadata }: BuiltinContext): 
                     for (const requirement of socketsVersion === "0.2.12"
                         ? HTTP_WASI_SOCKETS_WIT_REQUIREMENTS
                         : HTTP_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS) {
-                        options.onWitRequirement?.(requirement);
+                        options.withRequiredWitImports?.(requirement);
                     }
                 }
             },

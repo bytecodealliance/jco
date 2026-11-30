@@ -6,6 +6,7 @@ import { ZLIB_WIT_REQUIREMENT, injectNodeWitImports } from "../../src/node-wit.j
 import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import { withDefaultNodeCapabilityMap } from "../../src/cmd/transpile.js";
 import { componentizeFixture, getTmpDir, setupAsyncTest } from "../helpers.js";
+import { generateBundleImporting } from "../common.js";
 
 const NODE_HOST = import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/zlib/host/node");
 const DENY_HOST = import.meta.resolve("@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/zlib/host");
@@ -14,7 +15,7 @@ test("zlib builtin reports only its compression capability and preserves explici
     const requirements = [];
     const plugin = nodeBuiltinPlugin(
         { imports: [], exports: [] },
-        { zlibModule: "/zlib.js", onWitRequirement: (value) => requirements.push(value) },
+        { zlibModule: "/zlib.js", withRequiredWitImports: (value) => requirements.push(value) },
     );
     // Bare imports prefer an installed package before falling back to the builtin.
     const installedPackage = { id: "/app/node_modules/zlib/index.js" };
@@ -24,6 +25,7 @@ test("zlib builtin reports only its compression capability and preserves explici
     expect(plugin.resolveId("node:zlib/iter")).toBeNull();
     const id = plugin.resolveId("node:zlib");
     expect(id).toBe("\0jco-node-builtin:node:zlib");
+    generateBundleImporting(plugin, ZLIB_WIT_REQUIREMENT);
     expect(requirements).toEqual([ZLIB_WIT_REQUIREMENT]);
     expect(plugin.load(id)).toContain('from "/zlib.js"');
 

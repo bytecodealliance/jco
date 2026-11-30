@@ -126,3 +126,24 @@ export async function checkFutureValues(args) {
         await eq(res, expectedValues[idx] ?? v, `${typeName} future read is incorrect`);
     }
 }
+
+/**
+ * Generate a bundle through a Node builtin plugin as though its chunk kept `imports`.
+ *
+ * The plugin reports a builtin's WIT requirements once a generated bundle shows which host
+ * interfaces it imports, so tests that drive `resolveId` directly finish the build with this.
+ *
+ * @param {import("rolldown").Plugin} plugin
+ * @param {...(string | { witImport: string })} imports - specifiers, or WIT requirements naming one
+ */
+export function generateBundleImporting(plugin, ...imports) {
+    plugin.generateBundle(
+        {},
+        {
+            "component.js": {
+                type: "chunk",
+                imports: imports.map((value) => (typeof value === "string" ? value : value.witImport)),
+            },
+        },
+    );
+}

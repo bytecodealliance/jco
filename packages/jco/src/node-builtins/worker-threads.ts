@@ -21,7 +21,7 @@ export { default, isInternalThread, isMainThread, MessagePort, MessageChannel,
     postMessageToThread, threadId, threadName, SHARE_ENV, Worker, parentPort,
     workerData, BroadcastChannel, setEnvironmentData, getEnvironmentData, locks } from ${module()};
 `,
-            () => options.onWitRequirement?.(WORKER_THREADS_WIT_REQUIREMENT),
+            () => options.withRequiredWitImports?.(WORKER_THREADS_WIT_REQUIREMENT),
         ),
         virtualBuiltin(
             "jco:node-worker-threads-callbacks",

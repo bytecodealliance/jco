@@ -16,8 +16,8 @@ const std = (path) => fileURLToPath(new URL(`../../../jco-std/dist/wasi/0.2.x/no
 const overrides = { utilModule: std("util/index.js"), utilTypesModule: std("util-types.js") };
 
 test("util adapters resolve lazily without WIT capabilities", async () => {
-    const onWitRequirement = vi.fn();
-    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { ...overrides, onWitRequirement });
+    const withRequiredWitImports = vi.fn();
+    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { ...overrides, withRequiredWitImports });
     for (const name of ["node:util", "node:util/types"]) {
         expect(plugin.resolveId(name)).toBe(`\0jco-node-builtin:${name}`);
     }
@@ -30,7 +30,7 @@ test("util adapters resolve lazily without WIT capabilities", async () => {
         ).toBeNull();
     }
     expect(plugin.resolveId("node:util/unknown")).toBeNull();
-    expect(onWitRequirement).not.toHaveBeenCalled();
+    expect(withRequiredWitImports).not.toHaveBeenCalled();
 });
 
 test.skipIf(!hasJspi).each(["quickjs", "starlingmonkey"])(

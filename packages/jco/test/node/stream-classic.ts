@@ -23,8 +23,8 @@ const options: NodeBuiltinOptions = {
 
 describe("node:stream component support", () => {
     test.concurrent("keeps portable-core aliases while allowing normal bare builtin resolution", async () => {
-        const onWitRequirement = vi.fn();
-        const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { ...options, onWitRequirement });
+        const withRequiredWitImports = vi.fn();
+        const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { ...options, withRequiredWitImports });
         // The plugin returns concrete hooks; this test exercises those hooks directly.
         const resolve = (plugin.resolveId as (id: string, importer?: string) => unknown).bind({
             resolve: async () => ({ id: "/installed/package.js" }),
@@ -37,19 +37,19 @@ describe("node:stream component support", () => {
         for (const id of ["stream", "events", "buffer", "process/", "string_decoder"]) {
             expect(await resolve(id, "/app.ts")).toBeNull();
         }
-        expect(onWitRequirement).not.toHaveBeenCalled();
+        expect(withRequiredWitImports).not.toHaveBeenCalled();
     });
 
     test.concurrent.each(["quickjs", "starlingmonkey"])(
         "matches Node in a %s guest without host capabilities",
         async (backend: string) => {
             const directory = await getTmpDir();
-            const onWitRequirement = vi.fn();
+            const withRequiredWitImports = vi.fn();
             const source = await bundleComponentSource(join(fixture, "component.ts"), {
                 inject: nodeGlobals(),
-                plugins: [nodeBuiltinPlugin({ imports: [], exports: [] }, { ...options, onWitRequirement })],
+                plugins: [nodeBuiltinPlugin({ imports: [], exports: [] }, { ...options, withRequiredWitImports })],
             });
-            expect(onWitRequirement).not.toHaveBeenCalled();
+            expect(withRequiredWitImports).not.toHaveBeenCalled();
             expect(source).not.toContain("__require(");
             expect(source).not.toMatch(/(?:from|import)\s*["'](?:node:|wasi:|process\/)/);
             await writeFile(join(directory, "component.js"), source);

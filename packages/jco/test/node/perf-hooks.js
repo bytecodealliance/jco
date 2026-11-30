@@ -15,12 +15,12 @@ const perfHooksModule = fileURLToPath(
 );
 
 test("resolves perf_hooks without unrelated capabilities and leaves bare imports alone", () => {
-    const onWitRequirement = vi.fn();
-    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { perfHooksModule, onWitRequirement });
+    const withRequiredWitImports = vi.fn();
+    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { perfHooksModule, withRequiredWitImports });
     expect(plugin.resolveId("node:perf_hooks")).toBe("\0jco-node-builtin:node:perf_hooks");
     expect(plugin.resolveId("perf_hooks")).toBeNull();
     expect(plugin.resolveId("node:perf_hooks/unknown")).toBeNull();
-    expect(onWitRequirement).not.toHaveBeenCalled();
+    expect(withRequiredWitImports).not.toHaveBeenCalled();
 });
 
 test.each(["starlingmonkey", "quickjs"])(

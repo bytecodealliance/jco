@@ -86,7 +86,7 @@ export function createInspectorBuiltin({ options }: BuiltinContext): BuiltinAdap
                     ? inspectorPromisesAdapter(stdModule(options.inspectorPromisesModule, "inspector/promises"))
                     : inspectorAdapter(stdModule(options.inspectorModule, "inspector")),
             (specifier) =>
-                options.onWitRequirement?.(
+                options.withRequiredWitImports?.(
                     specifier === INSPECTOR_PROMISES_SPECIFIER
                         ? INSPECTOR_PROMISES_WIT_REQUIREMENT
                         : INSPECTOR_WIT_REQUIREMENT,

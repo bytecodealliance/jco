@@ -12,6 +12,7 @@ import { exec, getTmpDir, jcoPath, setupAsyncTest } from "../helpers.js";
 import { hasJspi } from "../common.js";
 import * as denied from "../../../jco-std/src/wasi/0.2.x/node/24.x.x/worker-threads-host.js";
 import { loadNodeProvider } from "../../../jco-std/test/wasi/0.2.x/node/24.x.x/helpers/worker-threads.js";
+import { generateBundleImporting } from "../common.js";
 
 const fixture = fileURLToPath(new URL("../fixtures/componentize/node-worker-threads/", import.meta.url));
 const workerThreadsModule = fileURLToPath(
@@ -19,8 +20,8 @@ const workerThreadsModule = fileURLToPath(
 );
 
 test("worker_threads requests its own capability and callback and keeps bare imports unresolved", async () => {
-    const onWitRequirement = vi.fn();
-    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { workerThreadsModule, onWitRequirement });
+    const withRequiredWitImports = vi.fn();
+    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { workerThreadsModule, withRequiredWitImports });
     expect(
         await plugin.resolveId.call(
             { resolve: async () => ({ id: "/installed/worker_threads.js" }) },
@@ -29,7 +30,8 @@ test("worker_threads requests its own capability and callback and keeps bare imp
     ).toBeNull();
     expect(plugin.resolveId("node:worker_threads/missing")).toBeNull();
     expect(plugin.resolveId("node:worker_threads")).toBe("\0jco-node-builtin:node:worker_threads");
-    expect(onWitRequirement).toHaveBeenCalledExactlyOnceWith(WORKER_THREADS_WIT_REQUIREMENT);
+    generateBundleImporting(plugin, WORKER_THREADS_WIT_REQUIREMENT);
+    expect(withRequiredWitImports).toHaveBeenCalledExactlyOnceWith(WORKER_THREADS_WIT_REQUIREMENT);
     expect(plugin.load(plugin.resolveId("jco:node-worker-threads-callbacks"))).toContain("workerThreadsCallbacks");
     const root = await getTmpDir();
     await writeFile(join(root, "component.wit"), "package test:workers; world component {}\n");

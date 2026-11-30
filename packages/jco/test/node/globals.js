@@ -165,7 +165,7 @@ suite("Node globals", () => {
             plugins: [
                 nodeBuiltinPlugin(
                     { imports: [], exports: [] },
-                    { onWitRequirement: (requirement) => requirements.push(requirement) },
+                    { withRequiredWitImports: (requirement) => requirements.push(requirement) },
                 ),
             ],
         });

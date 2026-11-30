@@ -8,6 +8,6 @@ export function createSqliteBuiltin({ options }: BuiltinContext): BuiltinAdapter
             const module = JSON.stringify(stdModule(options.sqliteModule, "sqlite"));
             return `export { default } from ${module}; export * from ${module};`;
         },
-        () => options.onWitRequirement?.(SQLITE_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(SQLITE_WIT_REQUIREMENT),
     );
 }

@@ -8,6 +8,6 @@ export function createProcessBuiltin({ options }: BuiltinContext): BuiltinAdapte
             const module = JSON.stringify(stdModule(options.processModule, "process"));
             return `export { default } from ${module}; export * from ${module};`;
         },
-        () => options.onWitRequirement?.(PROCESS_WIT_REQUIREMENT),
+        () => options.withRequiredWitImports?.(PROCESS_WIT_REQUIREMENT),
     );
 }

@@ -137,7 +137,15 @@ export interface NodeBuiltinOptions {
     http2WasiSocketsImplementationModule?: string;
     http2WasiHttpImplementationModule?: string;
 
-    /** Reports WIT imports required by builtins found while bundling. */
+    /**
+     * Receives each WIT import the finished bundle requires for the Node builtins it uses.
+     *
+     * Called while the bundle is generated, once per requirement. A builtin whose bundled
+     * implementation imports none of its host interfaces is not reported, so an override module
+     * that fully replaces a builtin adds no WIT import.
+     */
+    withRequiredWitImports?: (requirement: NodeWitRequirement) => void;
+    /** @deprecated Use `withRequiredWitImports`; remove in the next breaking release. */
     onWitRequirement?: (requirement: NodeWitRequirement) => void;
 
     /** Paths to the portable URL factory and UTF-8 adapter (overridable for tests). */

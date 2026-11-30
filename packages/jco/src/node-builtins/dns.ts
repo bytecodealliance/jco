@@ -17,7 +17,7 @@ export function createDnsBuiltin({ options }: BuiltinContext): BuiltinAdapter {
                     : stdModule(options.dnsModule, "dns"),
             ),
         (specifier) =>
-            options.onWitRequirement?.(
+            options.withRequiredWitImports?.(
                 specifier === "node:dns/promises" ? DNS_PROMISES_WIT_REQUIREMENT : DNS_WIT_REQUIREMENT,
             ),
     );

@@ -1,10 +1,16 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, test, vi } from "vitest";
+import { bundleComponentChunk } from "../../src/bundle.js";
 import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import { composeBuiltins } from "../../src/node-builtins/shared.js";
 import { createPathBuiltin } from "../../src/node-builtins/path.js";
 import { createProcessBuiltin } from "../../src/node-builtins/process.js";
 import { withDefaultNodeCapabilities, withDefaultNodeCapabilityMap } from "../../src/cmd/transpile.js";
 import * as nodeWit from "../../src/node-wit.js";
+import { generateBundleImporting } from "../common.js";
 
 /** Stands for a package installed under a builtin's bare name. */
 const INSTALLED = { id: "/app/node_modules/impostor/index.js" };
@@ -200,18 +206,19 @@ describe("Node builtin adapters", () => {
     });
 
     test.each(["node:fs", "node:fs/promises"])("reports the WIT capability required by %s", (specifier) => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
             {
                 fsModule: "/jco/node/fs.js",
                 fsPromisesModule: "/jco/node/fs-promises.js",
-                onWitRequirement,
+                withRequiredWitImports,
             },
         );
         plugin.resolveId(specifier);
-        expect(onWitRequirement).toHaveBeenCalledOnce();
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.FS_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledOnce();
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({
                 nodeSpecifier: "node:fs",
                 witImport: "jco:node/fs@0.1.0",
@@ -236,10 +243,10 @@ describe("Node builtin adapters", () => {
     test.each(["node:path", "node:path/posix", "node:path/win32"])(
         "generates a P3 environment adapter for %s without injecting P2 imports",
         (specifier) => {
-            const onWitRequirement = vi.fn();
+            const withRequiredWitImports = vi.fn();
             const plugin = nodeBuiltinPlugin(environment(0n, 3n), {
                 pathFactory: "/jco/p3/path.js",
-                onWitRequirement,
+                withRequiredWitImports,
             });
             const id = plugin.resolveId(specifier);
             expect(id).toBe(`\0jco-node-builtin:${specifier}@0.3.0`);
@@ -250,7 +257,7 @@ describe("Node builtin adapters", () => {
             );
             expect(core).toContain('from "/jco/p3/path.js"');
             expect(core).toContain("createPath({ initialCwd: () => initialCwd() ?? undefined, getEnvironment })");
-            expect(onWitRequirement).not.toHaveBeenCalled();
+            expect(withRequiredWitImports).not.toHaveBeenCalled();
         },
     );
 
@@ -265,17 +272,17 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("generates a capability-free adapter for node:string_decoder", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { stringDecoderModule: "/jco/node/string-decoder.js", onWitRequirement },
+            { stringDecoderModule: "/jco/node/string-decoder.js", withRequiredWitImports },
         );
         const id = plugin.resolveId("node:string_decoder");
         expect(id).toBe("\0jco-node-builtin:node:string_decoder");
         expect(plugin.load(id)).toContain('from "/jco/node/string-decoder.js"');
         expect(plugin.load(id)).toContain("export { StringDecoder }");
         expect(plugin.load(id)).toContain("export default stringDecoder");
-        expect(onWitRequirement).not.toHaveBeenCalled();
+        expect(withRequiredWitImports).not.toHaveBeenCalled();
     });
 
     test.concurrent("readline adapters are capability-free and support narrow overrides", () => {
@@ -286,7 +293,7 @@ describe("Node builtin adapters", () => {
                 readlineModule: "test:readline",
                 readlinePromisesModule: "test:readline-promises",
 
-                onWitRequirement: (requirement) => requirements.push(requirement),
+                withRequiredWitImports: (requirement) => requirements.push(requirement),
             },
         );
         for (const [specifier, module] of [
@@ -306,10 +313,11 @@ describe("Node builtin adapters", () => {
         const requirements = [];
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { ttyModule: "test:tty", onWitRequirement: (requirement) => requirements.push(requirement) },
+            { ttyModule: "test:tty", withRequiredWitImports: (requirement) => requirements.push(requirement) },
         );
         const id = plugin.resolveId("node:tty");
         expect(id).toBe("\0jco-node-builtin:node:tty");
+        generateBundleImporting(plugin, nodeWit.TTY_WIT_REQUIREMENT);
         expect(requirements).toEqual([nodeWit.TTY_WIT_REQUIREMENT]);
         expect(nodeWit.TTY_WIT_REQUIREMENT.dependencySources.map((source) => source.split(/[\\/]/).at(-1))).toEqual([
             "types.wit",
@@ -327,10 +335,11 @@ describe("Node builtin adapters", () => {
         const requirements = [];
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { wasiModule: "test:wasi", onWitRequirement: (requirement) => requirements.push(requirement) },
+            { wasiModule: "test:wasi", withRequiredWitImports: (requirement) => requirements.push(requirement) },
         );
         const id = plugin.resolveId("node:wasi");
         expect(id).toBe("\0jco-node-builtin:node:wasi");
+        generateBundleImporting(plugin, nodeWit.WASI_WIT_REQUIREMENT);
         expect(requirements).toEqual([nodeWit.WASI_WIT_REQUIREMENT]);
         expect(nodeWit.WASI_WIT_REQUIREMENT.witImport).toBe("jco:node/wasi@0.1.0");
         expect(nodeWit.WASI_WIT_REQUIREMENT.dependencySources.map((source) => source.split(/[\\/]/).at(-1))).toEqual([
@@ -348,7 +357,7 @@ describe("Node builtin adapters", () => {
         const requirements = [];
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { replModule: "test:repl", onWitRequirement: (requirement) => requirements.push(requirement) },
+            { replModule: "test:repl", withRequiredWitImports: (requirement) => requirements.push(requirement) },
         );
         const id = plugin.resolveId("node:repl");
         expect(id).toBe("\0jco-node-builtin:node:repl");
@@ -395,13 +404,13 @@ describe("Node builtin adapters", () => {
     test.concurrent("node:module requires no WIT capability", () => {
         // Nothing reaches a host: what works is computation, and what does not is unimplementable
         // rather than unprovisioned.
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { moduleModule: "/jco/node/module.js", onWitRequirement },
+            { moduleModule: "/jco/node/module.js", withRequiredWitImports },
         );
         plugin.resolveId("node:module");
-        expect(onWitRequirement).not.toHaveBeenCalled();
+        expect(withRequiredWitImports).not.toHaveBeenCalled();
     });
 
     test.concurrent("resolves bare module when no installed package shadows it", async () => {
@@ -421,13 +430,14 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("reports the WIT capability required by node:ffi", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { ffiModule: "/jco/node/ffi.js", onWitRequirement },
+            { ffiModule: "/jco/node/ffi.js", withRequiredWitImports },
         );
         plugin.resolveId("node:ffi");
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.FFI_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({ nodeSpecifier: "node:ffi", witImport: "jco:node/ffi@0.1.0" }),
         );
     });
@@ -469,13 +479,14 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("reports the WIT import and export required by node:inspector", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { inspectorModule: "/jco/node/inspector.js", onWitRequirement },
+            { inspectorModule: "/jco/node/inspector.js", withRequiredWitImports },
         );
         plugin.resolveId("node:inspector");
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.INSPECTOR_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({
                 nodeSpecifier: "node:inspector",
                 witImport: "jco:node/inspector@0.1.0",
@@ -485,13 +496,14 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("node:inspector/promises reports the same capability under its own specifier", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { inspectorPromisesModule: "/jco/node/inspector-promises.js", onWitRequirement },
+            { inspectorPromisesModule: "/jco/node/inspector-promises.js", withRequiredWitImports },
         );
         plugin.resolveId("node:inspector/promises");
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.INSPECTOR_PROMISES_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({
                 nodeSpecifier: "node:inspector/promises",
                 witImport: "jco:node/inspector@0.1.0",
@@ -515,13 +527,13 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("node:domain requires no WIT capability", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { domainModule: "/jco/node/domain.js", onWitRequirement },
+            { domainModule: "/jco/node/domain.js", withRequiredWitImports },
         );
         plugin.resolveId("node:domain");
-        expect(onWitRequirement).not.toHaveBeenCalled();
+        expect(withRequiredWitImports).not.toHaveBeenCalled();
     });
 
     test.concurrent("resolves the bare domain specifier only when nothing is installed under that name", async () => {
@@ -543,13 +555,13 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("node:diagnostics_channel requires no WIT capability", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { diagnosticsChannelModule: "/jco/node/diagnostics-channel.js", onWitRequirement },
+            { diagnosticsChannelModule: "/jco/node/diagnostics-channel.js", withRequiredWitImports },
         );
         plugin.resolveId("node:diagnostics_channel");
-        expect(onWitRequirement).not.toHaveBeenCalled();
+        expect(withRequiredWitImports).not.toHaveBeenCalled();
     });
 
     test.concurrent("resolves the bare diagnostics_channel specifier only when nothing is installed under that name", async () => {
@@ -574,13 +586,13 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("node:async_hooks requires no WIT capability", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { asyncHooksModule: "/jco/node/async-hooks.js", onWitRequirement },
+            { asyncHooksModule: "/jco/node/async-hooks.js", withRequiredWitImports },
         );
         plugin.resolveId("node:async_hooks");
-        expect(onWitRequirement).not.toHaveBeenCalled();
+        expect(withRequiredWitImports).not.toHaveBeenCalled();
     });
 
     test.concurrent("resolves the bare async_hooks specifier only when nothing is installed under that name", async () => {
@@ -603,14 +615,15 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("reports the WIT capability required by node:cluster", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { clusterModule: "/jco/node/cluster.js", onWitRequirement },
+            { clusterModule: "/jco/node/cluster.js", withRequiredWitImports },
         );
         expect(plugin.resolveId("node:cluster")).toBe("\0jco-node-builtin:node:cluster");
-        expect(onWitRequirement).toHaveBeenCalledOnce();
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.CLUSTER_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledOnce();
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({
                 nodeSpecifier: "node:cluster",
                 witImport: "jco:node/cluster@0.1.0",
@@ -625,17 +638,18 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("reports the WIT capability required by node:child_process", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
             {
                 childProcessModule: "/jco/node/child-process.js",
-                onWitRequirement,
+                withRequiredWitImports,
             },
         );
         expect(plugin.resolveId("node:child_process")).toBe("\0jco-node-builtin:node:child_process");
-        expect(onWitRequirement).toHaveBeenCalledOnce();
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.CHILD_PROCESS_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledOnce();
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({
                 nodeSpecifier: "node:child_process",
                 witImport: "jco:node/child-process@0.1.0",
@@ -664,16 +678,115 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("reports the WIT capability required by node:os", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { osModule: "/jco/node/os.js", onWitRequirement },
+            { osModule: "/jco/node/os.js", withRequiredWitImports },
         );
         expect(plugin.resolveId("node:os")).toBe("\0jco-node-builtin:node:os");
-        expect(onWitRequirement).toHaveBeenCalledOnce();
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.OS_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledOnce();
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({ nodeSpecifier: "node:os", witImport: "jco:node/os@0.1.0" }),
         );
+    });
+
+    // https://github.com/bytecodealliance/jco/issues/2577
+    describe("WIT imports required by an overridden node:os", () => {
+        const OS_EXPORTS = [
+            "EOL",
+            "arch",
+            "availableParallelism",
+            "constants",
+            "cpus",
+            "devNull",
+            "endianness",
+            "freemem",
+            "getPriority",
+            "homedir",
+            "hostname",
+            "loadavg",
+            "machine",
+            "networkInterfaces",
+            "platform",
+            "release",
+            "setPriority",
+            "tmpdir",
+            "totalmem",
+            "type",
+            "uptime",
+            "userInfo",
+            "version",
+        ];
+
+        /** Bundle an application importing node:os from two modules, backed by `osModuleSource`. */
+        async function bundleWithOsModule(osModuleSource, options = {}) {
+            const root = await mkdtemp(join(tmpdir(), "jco-os-override-"));
+            try {
+                const osModule = join(root, "os-override.js");
+                await writeFile(osModule, osModuleSource);
+                await writeFile(
+                    join(root, "helper.js"),
+                    'import { EOL } from "node:os";\nexport const lineEnding = () => EOL;\n',
+                );
+                await writeFile(
+                    join(root, "entry.js"),
+                    [
+                        'import os from "node:os";',
+                        'import { arch } from "node:os";',
+                        'import { lineEnding } from "./helper.js";',
+                        "export const run = () => os.platform() + arch() + lineEnding();",
+                        "",
+                    ].join("\n"),
+                );
+                return await bundleComponentChunk(join(root, "entry.js"), {
+                    plugins: [nodeBuiltinPlugin({ imports: [], exports: [] }, { osModule, ...options })],
+                });
+            } finally {
+                await rm(root, { recursive: true, force: true });
+            }
+        }
+
+        /** An os module that answers every call itself. */
+        const selfContained = [
+            "const value = () => 'static';",
+            ...OS_EXPORTS.map((name) => `export const ${name} = value;`),
+            `export default { ${OS_EXPORTS.join(", ")} };`,
+            "",
+        ].join("\n");
+
+        /** An os module that still reaches the host interface. */
+        const hostBacked = [
+            'import { platform as hostPlatform } from "jco:node/os@0.1.0";',
+            "const value = () => hostPlatform();",
+            ...OS_EXPORTS.map((name) => `export const ${name} = value;`),
+            `export default { ${OS_EXPORTS.join(", ")} };`,
+            "",
+        ].join("\n");
+
+        test("reports nothing when the override needs no host capability", async () => {
+            const withRequiredWitImports = vi.fn();
+            const chunk = await bundleWithOsModule(selfContained, { withRequiredWitImports });
+            expect(chunk.imports).toEqual([]);
+            expect(withRequiredWitImports).not.toHaveBeenCalled();
+        });
+
+        test("reports the import once when the override still uses the host interface", async () => {
+            const withRequiredWitImports = vi.fn();
+            const chunk = await bundleWithOsModule(hostBacked, { withRequiredWitImports });
+            expect(chunk.imports).toEqual(["jco:node/os@0.1.0"]);
+            expect(withRequiredWitImports).toHaveBeenCalledExactlyOnceWith(nodeWit.OS_WIT_REQUIREMENT);
+        });
+
+        test("keeps reporting through the deprecated onWitRequirement option", async () => {
+            const onWitRequirement = vi.fn();
+            await bundleWithOsModule(hostBacked, { onWitRequirement });
+            expect(onWitRequirement).toHaveBeenCalledExactlyOnceWith(nodeWit.OS_WIT_REQUIREMENT);
+
+            const unused = vi.fn();
+            await bundleWithOsModule(selfContained, { onWitRequirement: unused });
+            expect(unused).not.toHaveBeenCalled();
+        });
     });
 
     test.concurrent("resolves bare os when no package shadows it", async () => {
@@ -696,13 +809,14 @@ describe("Node builtin adapters", () => {
     });
 
     test.each(["node:dns", "node:dns/promises"])("reports the WIT capability required by %s", (specifier) => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { dnsModule: "/jco/node/dns.js", dnsPromisesModule: "/jco/node/dns-promises.js", onWitRequirement },
+            { dnsModule: "/jco/node/dns.js", dnsPromisesModule: "/jco/node/dns-promises.js", withRequiredWitImports },
         );
         expect(plugin.resolveId(specifier)).toBe(`\0jco-node-builtin:${specifier}`);
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.DNS_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({ nodeSpecifier: specifier, witImport: "jco:node/dns@0.1.0" }),
         );
     });
@@ -748,13 +862,13 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("node:events requires no WIT capability", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { unenvAliases, eventsModule: "/jco/node/events.js", onWitRequirement },
+            { unenvAliases, eventsModule: "/jco/node/events.js", withRequiredWitImports },
         );
         expect(plugin.resolveId("node:events")).toBe("\0jco-node-builtin:node:events");
-        expect(onWitRequirement).not.toHaveBeenCalled();
+        expect(withRequiredWitImports).not.toHaveBeenCalled();
     });
 
     test.concurrent("resolves the bare events specifier only when nothing is installed under that name", async () => {
@@ -769,15 +883,15 @@ describe("Node builtin adapters", () => {
         ["node:stream/consumers", "/jco/node/stream-consumers.js", "streamConsumersModule"],
         ["node:stream/iter", "/jco/node/stream-iter.js", "streamIterModule"],
     ])("generates a capability-free adapter for %s", (specifier, module, option) => {
-        const onWitRequirement = vi.fn();
-        const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { [option]: module, onWitRequirement });
+        const withRequiredWitImports = vi.fn();
+        const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { [option]: module, withRequiredWitImports });
         const id = plugin.resolveId(specifier);
         expect(id).toBe(`\0jco-node-builtin:${specifier}`);
         const source = plugin.load(id);
         expect(source).toContain(`from \"${module}\"`);
         expect(source).toContain("export default streamModule");
         expect(source).toContain("export * from");
-        expect(onWitRequirement).not.toHaveBeenCalled();
+        expect(withRequiredWitImports).not.toHaveBeenCalled();
     });
 
     test.concurrent.each(["stream/consumers", "stream/iter"])(
@@ -835,16 +949,17 @@ describe("Node builtin adapters", () => {
     });
 
     test.concurrent("adds the environment capability node:path needs when the world lacks it", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { pathFactory: "/jco/node/path.js", onWitRequirement },
+            { pathFactory: "/jco/node/path.js", withRequiredWitImports },
         );
         expect(plugin.resolveId("./local.js")).toBeNull();
         // `node:path` is usually reached through a dependency, so the import is added the way
         // every other builtin's is rather than asking the author to write it themselves.
         expect(plugin.resolveId("node:path")).toBe("\0jco-node-builtin:node:path@0.2.12");
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.PATH_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({ witImport: "wasi:cli/environment@0.2.12" }),
         );
     });
@@ -854,15 +969,15 @@ describe("Node builtin adapters", () => {
             [createPathBuiltin, createProcessBuiltin],
             [createProcessBuiltin, createPathBuiltin],
         ]) {
-            const onWitRequirement = vi.fn();
+            const withRequiredWitImports = vi.fn();
             const context = {
                 worldMetadata: { imports: [], exports: [] },
-                options: { processModule: "/custom/process.js", onWitRequirement },
+                options: { processModule: "/custom/process.js", withRequiredWitImports },
             };
             const adapter = composeBuiltins(factories.map((create) => create(context)));
             const id = adapter.resolveId("node:process");
             expect(adapter.load(id)).toContain('from "/custom/process.js"');
-            expect(onWitRequirement).toHaveBeenCalledExactlyOnceWith(nodeWit.PROCESS_WIT_REQUIREMENT);
+            expect(withRequiredWitImports).toHaveBeenCalledExactlyOnceWith(nodeWit.PROCESS_WIT_REQUIREMENT);
             expect(adapter.load("\0jco-node-builtin:unknown")).toBeNull();
             expect(adapter.resolveId("./unrelated.js")).toBeNull();
             expect(adapter.resolveId("node:path")).toBe("\0jco-node-builtin:node:path@0.2.12");
@@ -880,24 +995,25 @@ describe("Node builtin adapters", () => {
         [environment(), environment(0n, 3n)],
         [environment(0n, 3n), environment(1n, 3n)],
     ])("rejects ambiguous P3 environment versions", (first, second) => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [...first.imports, ...second.imports], exports: [] },
-            { pathFactory: "/jco/p3/path.js", onWitRequirement },
+            { pathFactory: "/jco/p3/path.js", withRequiredWitImports },
         );
         expect(() => plugin.resolveId("node:path")).toThrow(/multiple wasi:cli\/environment/);
-        expect(onWitRequirement).not.toHaveBeenCalled();
+        expect(withRequiredWitImports).not.toHaveBeenCalled();
     });
 
     test.concurrent("reports the WIT capability required by node:console", () => {
-        const onWitRequirement = vi.fn();
+        const withRequiredWitImports = vi.fn();
         const plugin = nodeBuiltinPlugin(
             { imports: [], exports: [] },
-            { consoleModule: "/jco/node/console.js", onWitRequirement },
+            { consoleModule: "/jco/node/console.js", withRequiredWitImports },
         );
         expect(plugin.resolveId("node:console")).toBe("\0jco-node-builtin:node:console");
-        expect(onWitRequirement).toHaveBeenCalledOnce();
-        expect(onWitRequirement).toHaveBeenCalledWith(
+        generateBundleImporting(plugin, nodeWit.CONSOLE_WIT_REQUIREMENT);
+        expect(withRequiredWitImports).toHaveBeenCalledOnce();
+        expect(withRequiredWitImports).toHaveBeenCalledWith(
             expect.objectContaining({
                 nodeSpecifier: "node:console",
                 witImport: "jco:node/console@0.1.0",
