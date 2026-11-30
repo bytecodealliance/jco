@@ -170,10 +170,15 @@ export function createTlsProvider(options: TlsHostOptions = {}): TlsProvider {
         throw new Error("wasi:tls handshake already consumed or belongs to another provider");
       }
       const transport = value.#transport;
+      const input = inputStreamId(transport.input);
+      const output = outputStreamId(transport.output);
+      if (input === undefined || output === undefined) {
+        throw new TypeError("wasi:tls requires transport streams backed by the IO worker");
+      }
       const result: { connection: number; future: number } = tlsCall("start", {
         serverName: value.#serverName,
-        input: inputStreamId(transport.input),
-        output: outputStreamId(transport.output),
+        input,
+        output,
         ca,
         handshakeTimeoutMs,
       });
