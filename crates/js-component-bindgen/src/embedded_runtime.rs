@@ -544,7 +544,9 @@ pub(crate) fn link(
         inline_module_initializers(&allocator, &mut program, &module_initializers);
     }
     // Labeled statements go before what only they reach is looked for, so that
-    // the arguments of a removed diagnostic are removed with it.
+    // the arguments of a removed diagnostic are removed with it. Only dead code
+    // is removed: labels a profile keeps stay in the output, so that a bundler
+    // can still drop them.
     let mut compress = CompressOptions::dce();
     compress.drop_labels = profile
         .dropped_labels()
@@ -556,7 +558,7 @@ pub(crate) fn link(
         mangle_properties: None,
         compress: Some(compress),
     })
-    .minify(&allocator, &mut program);
+    .dce(&allocator, &mut program);
     let code = Codegen::new()
         .with_options(CodegenOptions {
             minify: false,
