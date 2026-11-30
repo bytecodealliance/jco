@@ -9,7 +9,9 @@ use ::wasmtime_environ;
 use anyhow::{Result, bail};
 pub use wit_bindgen_core::wit_parser;
 pub(crate) use wit_bindgen_core_063 as wit_bindgen_core;
-pub(crate) use wit_component_262 as wit_component;
+/// The `wit-component` release whose `Resolve` matches [`wit_parser`], so
+/// consumers can decode components into types this module accepts.
+pub use wit_component_262 as wit_component;
 use wit_parser::Resolve;
 
 #[path = "wit_api.rs"]
