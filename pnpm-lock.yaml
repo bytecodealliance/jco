@@ -481,8 +481,8 @@ importers:
         specifier: npm:@bytecodealliance/componentize-js@^0.19.3
         version: '@bytecodealliance/componentize-js@0.19.3'
       '@bytecodealliance/jco-std':
-        specifier: ^0.11.0
-        version: 0.11.0(@bytecodealliance/preview2-shim@0.31.1)
+        specifier: workspace:^
+        version: link:../jco-std
       '@bytecodealliance/jco-transpile':
         specifier: workspace:^
         version: link:../jco-transpile
@@ -1152,14 +1152,6 @@ packages:
     resolution: {integrity: sha512-t0zGjGPmwvqQ6fsBG1Zy+lgChfRRhKXVAMjIKPIn8MPFYNxqSRALOSDOTurOyHemMz5jdH2b8d2FqF0mwOhxLA==}
     peerDependencies:
       '@bytecodealliance/preview2-shim': ^0.31.0
-    peerDependenciesMeta:
-      '@bytecodealliance/preview2-shim':
-        optional: true
-
-  '@bytecodealliance/jco-std@0.11.0':
-    resolution: {integrity: sha512-f1mWZ9Ixg47Fdy5whK+73xIFSzzQRm7xIHLOoNyumWU0cQKqc5t+SiE9sZiWiyYvKQMwmtFlN1JVQ5yNK20BjA==}
-    peerDependencies:
-      '@bytecodealliance/preview2-shim': ^0.31.1
     peerDependenciesMeta:
       '@bytecodealliance/preview2-shim':
         optional: true
@@ -5966,20 +5958,6 @@ snapshots:
       '@bytecodealliance/jco-node-fs-win32-x64-msvc': 0.3.3
 
   '@bytecodealliance/jco-std@0.10.0(@bytecodealliance/preview2-shim@0.31.1)':
-    dependencies:
-      '@noble/hashes': 1.8.0
-      acorn: 8.17.0
-      acorn-walk: 8.3.5
-      minimatch: 10.2.6
-      punycode: 2.3.1
-      readable-stream: 4.7.0
-      urlpattern-polyfill: 10.1.0
-      web-streams-polyfill: 4.2.0
-      whatwg-url: 14.2.0
-    optionalDependencies:
-      '@bytecodealliance/preview2-shim': 0.31.1
-
-  '@bytecodealliance/jco-std@0.11.0(@bytecodealliance/preview2-shim@0.31.1)':
     dependencies:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0

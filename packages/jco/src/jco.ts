@@ -116,7 +116,7 @@ program
     .addOption(
         new Option(
             "--with-nodejs-vfs-via <implementation>",
-            "implementation used by bundled node:vfs code (default: direct)",
+            "filesystem implementation used by bundled node:vfs, node:fs and node:fs/promises code (default: direct)",
         ).choices(["direct", "wasi-filesystem"]),
     )
     .option(

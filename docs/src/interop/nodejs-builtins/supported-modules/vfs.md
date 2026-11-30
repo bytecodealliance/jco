@@ -9,8 +9,8 @@ This provider selection mirrors [Node.js's `node:vfs` API](https://nodejs.org/ap
 `MemoryProvider` and `RealFSProvider` are upstream Node.js classes: application
 code calls `create()` for memory storage, or explicitly passes
 `new RealFSProvider(root)` for filesystem storage. Jco's `--with-nodejs-vfs-via`
-option selects the backend used by `RealFSProvider`; it does not change the
-in-memory default of `create()`.
+option selects the backend used by `RealFSProvider` and by bundled `node:fs` and
+`node:fs/promises` imports. `create()` still defaults to memory.
 
 ```js
 import { create, RealFSProvider } from 'node:vfs';
@@ -52,11 +52,23 @@ The `vfs/host/node` export reuses the existing Node filesystem provider. It does
 not depend on the host having native `node:vfs` or enabling `--experimental-vfs`.
 The VFS façade, virtual descriptors, and memory tree run inside the component.
 
-For WASI filesystem access:
+To run the `run(root)` example above in Wasmtime, export
+`run: func(root: string) -> string` in the component world and preopen a directory
+at runtime. This filesystem-only build disables StarlingMonkey’s optional HTTP
+and fetch-event features.
 
 ```sh
-jco componentize app.js --wit wit --bundle \
+jco componentize app.js --wit wit --bundle --disable http fetch-event \
   --with-nodejs-vfs-via wasi-filesystem -o app.wasm
+mkdir -p data
+wasmtime run --dir ./data::/tmp --invoke 'run("/tmp")' app.wasm
+```
+
+This writes `data/reports/result.txt` on the host. For a command exporting
+`wasi:cli/run`, omit `--invoke`. To call the example from JavaScript, transpile
+the same component.
+
+```sh
 jco transpile app.wasm -o out --instantiation async
 ```
 

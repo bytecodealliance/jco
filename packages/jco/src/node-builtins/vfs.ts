@@ -1,7 +1,26 @@
 import { type BuiltinContext, type BuiltinAdapter, builtin, stdModule, starReexportAdapter } from "./shared.js";
 import { VFS_WIT_REQUIREMENT, VFS_WASI_FILESYSTEM_WIT_REQUIREMENTS } from "../node-wit.js";
 
-export function createVfsBuiltin({ options, worldMetadata }: BuiltinContext): BuiltinAdapter {
+/** Register the standard filesystem world imports for a bundled Node filesystem API. */
+export function requireWasiFilesystem({ options, worldMetadata }: BuiltinContext, specifier: string): void {
+    for (const entry of worldMetadata.imports) {
+        if (entry.namespace !== "wasi" || entry.package !== "filesystem" || !entry.version) {
+            continue;
+        }
+        const { major, minor, patch } = entry.version;
+        if (major !== 0n || minor !== 2n || patch !== 12n) {
+            throw new Error(
+                `${specifier} via wasi-filesystem requires wasi:filesystem@0.2.12; remove conflicting imported versions`,
+            );
+        }
+    }
+    for (const requirement of VFS_WASI_FILESYSTEM_WIT_REQUIREMENTS) {
+        options.withRequiredWitImports?.({ ...requirement, nodeSpecifier: specifier });
+    }
+}
+
+export function createVfsBuiltin(context: BuiltinContext): BuiltinAdapter {
+    const { options } = context;
     const via = options.nodejsVfsVia ?? "direct";
     return builtin(
         "node:vfs",
@@ -32,20 +51,9 @@ export const { create, VirtualFileSystem, VirtualProvider, MemoryProvider, RealF
                 throw new Error("VFS storage configuration requires --with-nodejs-vfs-via wasi-filesystem");
             }
             if (via === "wasi-filesystem") {
-                for (const entry of worldMetadata.imports) {
-                    if (entry.namespace !== "wasi" || entry.package !== "filesystem" || !entry.version) {
-                        continue;
-                    }
-                    const { major, minor, patch } = entry.version;
-                    if (major !== 0n || minor !== 2n || patch !== 12n) {
-                        throw new Error(
-                            "node:vfs via wasi-filesystem requires wasi:filesystem@0.2.12; remove conflicting imported versions",
-                        );
-                    }
-                }
-            }
-            for (const requirement of via === "direct" ? [VFS_WIT_REQUIREMENT] : VFS_WASI_FILESYSTEM_WIT_REQUIREMENTS) {
-                options.withRequiredWitImports?.(requirement);
+                requireWasiFilesystem(context, "node:vfs");
+            } else {
+                options.withRequiredWitImports?.(VFS_WIT_REQUIREMENT);
             }
         },
     );

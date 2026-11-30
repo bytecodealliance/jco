@@ -4,7 +4,7 @@
 | --- | --- |
 | `node:fs`, `node:fs/promises` | `@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/fs` |
 
-`node:fs` and `node:fs/promises` use one `jco:node/fs@0.1.0` host capability.
+By default, `node:fs` and `node:fs/promises` use one `jco:node/fs@0.1.0` host capability.
 When either specifier occurs in bundled source, Jco adds a missing import to the
 selected world, installs `fs.wit` under `deps/jco-node-0.1.0`, and prints a CLI
 warning to alert to the fact that a WIT dependency has been added.
@@ -18,7 +18,17 @@ jco transpile component.wasm \
   --map 'jco:node/fs@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/fs/host/node'
 ```
 
-The resulting call path for filesystem function is:
+To use a WASI Preview 2 host, build with `--bundle --with-nodejs-vfs-via wasi-filesystem`.
+Jco bundles the filesystem provider into the guest. Both modules share one descriptor table
+and resolve paths against the host's preopened directories. Relative paths use the guest's
+initial working directory, falling back to `/` when it is unspecified. See the
+[Wasmtime example](vfs.md#choosing-a-filesystem-implementation).
+
+The WASI provider supports file reads, writes, directory operations, links and metadata.
+The current provider reports unsupported operations for `chmod`, `chown`, `statfs`,
+`cp`, `glob`, `mkdtemp` and `rm`.
+
+The direct Node provider uses the following call path.
 
 1. guest `node:fs`
 2. WIT capability

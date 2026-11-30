@@ -21,7 +21,7 @@ export interface NodeBuiltinOptions {
     /** Override the portable vm module when bundling or testing. */
     vmModule?: string;
 
-    /** Select the VFS host boundary. Direct retains the default-deny filesystem mapping. */
+    /** Select the filesystem host boundary for node:fs and node:vfs. Direct retains the default-deny filesystem mapping. */
     nodejsVfsVia?: NodejsVfsVia;
     /** Guest module exporting a WASI VFS resolveRoot callback. */
     vfsWasiConfigModule?: string;

@@ -19,6 +19,7 @@ import {
     type WorldMetadata,
 } from "../node-builtins/index.js";
 import {
+    FS_WIT_REQUIREMENT,
     injectNodeWitImports,
     witInjectionWarnings,
     type NodeGuestExport,
@@ -208,6 +209,14 @@ export async function bundleNodeGuestExportsWrapper(
     guestExports: readonly NodeGuestExport[],
     bundleOptions: Parameters<typeof bundleComponentSource>[1],
 ): Promise<string> {
+    return (await bundleGuestExportsChunk(jsSource, guestExports, bundleOptions)).code;
+}
+
+async function bundleGuestExportsChunk(
+    jsSource: string,
+    guestExports: readonly NodeGuestExport[],
+    bundleOptions: Parameters<typeof bundleComponentChunk>[1],
+) {
     const wrapperDir = await mkdtemp(join(tmpdir(), "jco-node-exports-"));
     const wrapperPath = join(wrapperDir, "wrapper.mjs");
     const entry = resolve(jsSource);
@@ -219,7 +228,7 @@ export async function bundleNodeGuestExportsWrapper(
     ];
     try {
         await writeFile(wrapperPath, `${exports.join("\n")}\n`);
-        return await bundleComponentSource(wrapperPath, bundleOptions);
+        return await bundleComponentChunk(wrapperPath, bundleOptions);
     } finally {
         await rm(wrapperDir, { recursive: true, force: true });
     }
@@ -293,7 +302,9 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
     let witPath = resolve(opts.wit);
     const witRequirements = new Map<string, NodeWitRequirement>();
     let source: string;
+    let removeGeneratedFsImport = false;
     if (shouldBundle) {
+        const nodejsVfsVia = opts.nodejsVfsVia ?? opts.withNodejsVfsVia;
         const bundleOptions = {
             config: bundleConfig,
             typescript: isTypeScript,
@@ -309,7 +320,7 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
                     hostTaskTimers: backend === "quickjs" && !opts.backendQjsDisableAsync,
                     nodejsCryptoVia: opts.withNodejsCryptoVia,
                     nodejsHttpVia: opts.nodejsHttpVia ?? opts.withNodejsHttpVia,
-                    nodejsVfsVia: opts.nodejsVfsVia ?? opts.withNodejsVfsVia,
+                    nodejsVfsVia,
                     vfsWasiConfigModule: opts.withNodejsVfsWasiConfig
                         ? resolve(opts.withNodejsVfsWasiConfig)
                         : undefined,
@@ -328,7 +339,7 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
                 engineCompatPlugin(),
             ],
         };
-        source = await bundleComponentSource(jsSource, bundleOptions);
+        let chunk = await bundleComponentChunk(jsSource, bundleOptions);
         const guestExports = [
             ...new Map(
                 [...witRequirements.values()]
@@ -337,12 +348,16 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
             ).values(),
         ];
         if (guestExports.length > 0) {
-            source = await bundleNodeGuestExportsWrapper(jsSource, guestExports, bundleOptions);
+            chunk = await bundleGuestExportsChunk(jsSource, guestExports, bundleOptions);
         }
+        source = chunk.code;
+        removeGeneratedFsImport =
+            nodejsVfsVia === "wasi-filesystem" && !chunk.imports.includes(FS_WIT_REQUIREMENT.witImport);
     } else {
         source = await readFile(jsSource, "utf8");
     }
     const injection = await injectNodeWitImports(witPath, opts.worldName, [...witRequirements.values()], {
+        removeGeneratedFsImport,
         asyncGuestCallbacks: backend === "quickjs" && !opts.backendQjsDisableAsync,
     });
     if (injection) {
