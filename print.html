@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-ee614e89.js";
+            window.path_to_searchindex_js = "searchindex-ed4b0f5b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-384f90e7.js"></script>
@@ -1946,17 +1946,15 @@ that patch retain their pinned Node 24 provenance; <code>node:stream/iter</code>
 targets the release where it was introduced. The unenv-backed modules are
 audited against <code>unenv@2.0.0-rc.24</code>; upgrading unenv requires rerunning the
 compatibility suites.</p>
-<p>These entry points are namespaced by two independent versions: the WASI version they adapt
-Node to, and the Node major they implement. The modules below live under
-<code>wasi/0.2.x/node/&lt;major&gt;.x.x</code>, where <code>0.2.x</code> means the latest WASI p2 release and <code>&lt;major&gt;.x.x</code>
-means any release of that Node major – most modules under <code>24.x.x</code>, and <code>node:ffi</code>, which does not
-exist before Node 26, under <code>26.x.x</code>. Both axes move on their own – Node’s builtin semantics change across majors, and the
-same module adapted to WASI p3 is a different implementation – so a new Node major or a p3
-adaptation is added alongside rather than replacing what is there.</p>
-<p>Downstream projects should use explicit versions matching what they target, and Jco pins both
-when it bundles, so what is being built for is always explicit.</p>
-<p>Automatically selecting the right WASI and NodeJS versions at build time, or detecting them,
-is planned.</p>
+<p>Node compatibility entry points pin both the WASI preview and the Node major.
+Use <code>wasi/0.2.x/node/24.x.x</code> or <code>wasi/0.3.x/node/24.x.x</code> for the Node 24 modules.
+The <code>ffi</code> and <code>vfs</code> adapters use <code>node/26.x.x</code> under both previews. Portable and direct
+host-backed modules share their implementation across previews. The WASI socket, HTTP,
+TLS and filesystem transports listed below use Preview 2 resources.</p>
+<p>When bundling, Jco selects the P3 adapters if the WIT world imports or exports a
+WASI 0.3 interface. For a world without WASI interfaces, the default is P2.
+Use <code>--with-nodejs-wasi-version 0.3.x</code> to select P3 explicitly. An existing
+environment or random import determines the exact interface version the adapter uses.</p>
 <blockquote class="blockquote-tag blockquote-tag-note">
 <p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
 <p>To support <code>node/path</code> remains as an alias for <code>wasi/0.2.x/node/24.x.x/path</code>, so imports written before the
