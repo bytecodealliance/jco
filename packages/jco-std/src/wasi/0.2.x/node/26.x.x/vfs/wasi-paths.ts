@@ -3,19 +3,27 @@ import { createEACCES, createEINVAL, createELOOP } from "./errors.js";
 import type { Preopen, StorageRoot } from "./wasi-types.js";
 
 /** Choose the longest preopen mount containing the requested VFS root. */
-export function resolveStorageRoot(rootPath: string, preopens: readonly Preopen[]): StorageRoot {
-  const candidates = preopens
-    .filter(([, mount]) => {
-      const normalized = path.resolve("/", mount);
-      return (
-        rootPath === normalized || rootPath.startsWith(normalized === "/" ? "/" : normalized + "/")
-      );
-    })
-    .sort((a, b) => path.resolve("/", b[1]).length - path.resolve("/", a[1]).length);
-  const selected = candidates[0];
+export function selectPreopen(rootPath: string, preopens: readonly Preopen[]): Preopen {
+  let selected: Preopen | undefined;
+  let longest = -1;
+  for (const preopen of preopens) {
+    const mount = path.resolve("/", preopen[1]);
+    if (
+      mount.length > longest &&
+      (rootPath === mount || rootPath.startsWith(mount === "/" ? "/" : mount + "/"))
+    ) {
+      selected = preopen;
+      longest = mount.length;
+    }
+  }
   if (!selected) {
     throw createEACCES("open", rootPath);
   }
+  return selected;
+}
+
+export function resolveStorageRoot(rootPath: string, preopens: readonly Preopen[]): StorageRoot {
+  const selected = selectPreopen(rootPath, preopens);
   return {
     descriptor: selected[0],
     directory: path.relative(path.resolve("/", selected[1]), rootPath) || ".",

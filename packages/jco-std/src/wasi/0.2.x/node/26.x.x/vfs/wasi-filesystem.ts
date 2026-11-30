@@ -4,50 +4,35 @@ import { createVfs } from "./core.js";
 import type { VfsModule } from "./core.js";
 import { path } from "./path.js";
 import { createEACCES } from "./errors.js";
-import { resolveStorageRoot, validateStorageRoot, realpathWithin } from "./wasi-paths.js";
+import {
+  resolveStorageRoot,
+  selectPreopen,
+  validateStorageRoot,
+  realpathWithin,
+} from "./wasi-paths.js";
 import { wasiStats } from "./wasi-stats.js";
 import { createWasiFiles } from "./wasi-files.js";
 import { createWasiReaddir } from "./wasi-directory.js";
 import { unsupported, text, timestamp, wasiErrorCode, wrapWasiHost } from "./wasi-errors.js";
-import type { WasiVfsOptions } from "./wasi-types.js";
+import type { Preopen, ResolvePath, WasiVfsOptions } from "./wasi-types.js";
 
 export type { Descriptor, Preopen, StorageRoot, WasiVfsOptions } from "./wasi-types.js";
 export { resolveStorageRoot } from "./wasi-paths.js";
 
-/**
- * One FsHost per VFS root. The resolver chooses storage once, on the first host
- * operation. Preopens are borrowed; descriptors and directory streams are owned
- * and disposed by the operation or the corresponding virtual file handle.
- */
-function createWasiHost(rootPath: string, options: WasiVfsOptions): HostImports<FsHost> {
-  const root = validateStorageRoot(
-    (options.resolveRoot ?? resolveStorageRoot)(rootPath, options.preopens.getDirectories()),
-  );
+/** Share one descriptor table across every path reachable from this filesystem. */
+function createWasiHost(resolve: ResolvePath): HostImports<FsHost> {
+  const { file, open, close, withFile, read, write, readFile, writeFile } =
+    createWasiFiles(resolve);
+  const readdir = createWasiReaddir(resolve);
 
-  function relative(value: FsPath): string {
-    const fullPath = path.normalize(text(value));
-
-    const result = path.relative(rootPath, fullPath);
-    if (result === ".." || result.startsWith("../")) {
-      throw createEACCES("open", fullPath);
-    }
-    return result;
+  function statAt(value: FsPath, symlinkFollow: boolean) {
+    const { descriptor, local } = resolve(value);
+    return descriptor.statAt({ symlinkFollow }, local);
   }
-
-  function local(value: FsPath): string {
-    return path.join(root.directory, relative(value));
-  }
-
-  const { file, open, close, withFile, read, write, readFile, writeFile } = createWasiFiles(
-    root,
-    local,
-  );
-
-  const readdir = createWasiReaddir(root, local);
 
   const host: HostImports<FsHost> = {
     access(value, mode) {
-      root.descriptor.statAt({ symlinkFollow: true }, local(value));
+      statAt(value, true);
       if (mode !== 0) {
         unsupported();
       }
@@ -62,7 +47,7 @@ function createWasiHost(rootPath: string, options: WasiVfsOptions): HostImports<
     readdir: (value, opts) => readdir(value, opts.recursive, opts.withFileTypes),
     exists(value) {
       try {
-        root.descriptor.statAt({ symlinkFollow: true }, local(value));
+        statAt(value, true);
         return true;
       } catch (error) {
         if (wasiErrorCode(error) === "no-entry" || wasiErrorCode(error) === "not-directory") {
@@ -73,10 +58,7 @@ function createWasiHost(rootPath: string, options: WasiVfsOptions): HostImports<
     },
     stat(value, opts) {
       try {
-        return wasiStats(
-          root.descriptor.statAt({ symlinkFollow: true }, local(value)),
-          opts.bigint,
-        );
+        return wasiStats(statAt(value, true), opts.bigint);
       } catch (error) {
         if (wasiErrorCode(error) === "no-entry" && !opts.throwIfNoEntry) {
           return undefined;
@@ -86,7 +68,7 @@ function createWasiHost(rootPath: string, options: WasiVfsOptions): HostImports<
     },
     lstat(value, opts) {
       try {
-        return wasiStats(root.descriptor.statAt({}, local(value)), opts.bigint);
+        return wasiStats(statAt(value, false), opts.bigint);
       } catch (error) {
         if (wasiErrorCode(error) === "no-entry" && !opts.throwIfNoEntry) {
           return undefined;
@@ -103,33 +85,58 @@ function createWasiHost(rootPath: string, options: WasiVfsOptions): HostImports<
     fsync: (fd) => file(fd).descriptor.sync(),
     fdatasync: (fd) => file(fd).descriptor.syncData(),
     futimes: (fd, atime, mtime) => file(fd).descriptor.setTimes(timestamp(atime), timestamp(mtime)),
-    utimes: (value, atime, mtime) =>
-      root.descriptor.setTimesAt(
-        { symlinkFollow: true },
-        local(value),
-        timestamp(atime),
-        timestamp(mtime),
-      ),
-    lutimes: (value, atime, mtime) =>
-      root.descriptor.setTimesAt({}, local(value), timestamp(atime), timestamp(mtime)),
-    readlink: (value) => root.descriptor.readlinkAt(local(value)),
-    realpath: (value) => path.join(rootPath, realpathWithin(root, relative(value))),
-    unlink: (value) => root.descriptor.unlinkFileAt(local(value)),
-    rmdir: (value) => root.descriptor.removeDirectoryAt(local(value)),
-    rename: (source, destination) =>
-      root.descriptor.renameAt(local(source), root.descriptor, local(destination)),
-    link: (source, destination) =>
-      root.descriptor.linkAt({}, local(source), root.descriptor, local(destination)),
+    utimes(value, atime, mtime) {
+      const { descriptor, local } = resolve(value);
+      descriptor.setTimesAt({ symlinkFollow: true }, local, timestamp(atime), timestamp(mtime));
+    },
+    lutimes(value, atime, mtime) {
+      const { descriptor, local } = resolve(value);
+      descriptor.setTimesAt({}, local, timestamp(atime), timestamp(mtime));
+    },
+    readlink(value) {
+      const { descriptor, local } = resolve(value);
+      return descriptor.readlinkAt(local);
+    },
+    realpath(value) {
+      const root = resolve(value);
+      return path.join(
+        root.guestRoot,
+        realpathWithin(root, path.relative(root.directory, root.local)),
+      );
+    },
+    unlink(value) {
+      const { descriptor, local } = resolve(value);
+      descriptor.unlinkFileAt(local);
+    },
+    rmdir(value) {
+      const { descriptor, local } = resolve(value);
+      descriptor.removeDirectoryAt(local);
+    },
+    rename(source, destination) {
+      const from = resolve(source);
+      const to = resolve(destination);
+      from.descriptor.renameAt(from.local, to.descriptor, to.local);
+    },
+    link(source, destination) {
+      const from = resolve(source);
+      const to = resolve(destination);
+      from.descriptor.linkAt({}, from.local, to.descriptor, to.local);
+    },
     symlink(target, value) {
-      const targetPath = text(target);
-
-      const stored = path.isAbsolute(targetPath)
-        ? path.relative(path.dirname(local(value)), local(target))
-        : targetPath;
-      root.descriptor.symlinkAt(stored, local(value));
+      const link = resolve(value);
+      let stored = text(target);
+      if (path.isAbsolute(stored)) {
+        const to = resolve(target);
+        if (to.descriptor !== link.descriptor) {
+          throw createEACCES("symlink", stored);
+        }
+        stored = path.relative(path.dirname(link.local), to.local);
+      }
+      link.descriptor.symlinkAt(stored, link.local);
     },
     mkdir(value, opts) {
-      const target = local(value);
+      const root = resolve(value);
+      const target = root.local;
       if (!opts.recursive) {
         root.descriptor.createDirectoryAt(target);
         return undefined;
@@ -141,7 +148,7 @@ function createWasiHost(rootPath: string, options: WasiVfsOptions): HostImports<
         current = path.join(current, part);
         try {
           root.descriptor.createDirectoryAt(current);
-          first ??= path.join(rootPath, path.relative(root.directory, current));
+          first ??= path.join(root.guestRoot, path.relative(root.directory, current));
         } catch (error) {
           if (
             wasiErrorCode(error) !== "exist" ||
@@ -208,6 +215,41 @@ function createWasiHost(rootPath: string, options: WasiVfsOptions): HostImports<
   return wrapWasiHost(host);
 }
 
+/** Resolve each node:fs path against the longest matching guest mount. */
+export function createWasiFsHost(
+  preopens: WasiVfsOptions["preopens"],
+  initialCwd: () => string | undefined,
+): HostImports<FsHost> {
+  let directories: Preopen[] | undefined;
+  return createWasiHost((value) => {
+    const name = text(value);
+    const absolute = path.isAbsolute(name)
+      ? path.normalize(name)
+      : path.resolve(initialCwd() ?? "/", name);
+    directories ??= preopens.getDirectories();
+    const [descriptor, mount] = selectPreopen(absolute, directories);
+    const guestRoot = path.resolve("/", mount);
+    return {
+      descriptor,
+      guestRoot,
+      directory: ".",
+      local: path.relative(guestRoot, absolute) || ".",
+    };
+  });
+}
+
 export function createWasiVfs(options: WasiVfsOptions): VfsModule {
-  return createVfs((rootPath) => createWasiHost(rootPath, options));
+  return createVfs((guestRoot) => {
+    const root = validateStorageRoot(
+      (options.resolveRoot ?? resolveStorageRoot)(guestRoot, options.preopens.getDirectories()),
+    );
+    return createWasiHost((value) => {
+      const fullPath = path.normalize(text(value));
+      const relative = path.relative(guestRoot, fullPath);
+      if (relative === ".." || relative.startsWith("../")) {
+        throw createEACCES("open", fullPath);
+      }
+      return { ...root, guestRoot, local: path.join(root.directory, relative) };
+    });
+  });
 }

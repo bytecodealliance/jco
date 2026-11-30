@@ -1,11 +1,11 @@
 import type { FsPath, FsDirectoryEntry } from "../../24.x.x/fs/types.js";
-import type { StorageRoot } from "./wasi-types.js";
+import type { ResolvePath } from "./wasi-types.js";
 import { path } from "./path.js";
 import { fileType } from "./wasi-stats.js";
 import { text } from "./wasi-errors.js";
 
 /** Read directory snapshots while disposing every owned stream and descriptor. */
-export function createWasiReaddir(root: StorageRoot, local: (value: FsPath) => string) {
+export function createWasiReaddir(resolve: ResolvePath) {
   return function readdir(
     value: FsPath,
     recursive: boolean,
@@ -19,9 +19,10 @@ export function createWasiReaddir(root: StorageRoot, local: (value: FsPath) => s
     while (pending.length) {
       const parentPath = pending.pop()!;
 
-      const directory = root.descriptor.openAt(
+      const resolved = resolve({ tag: "text", val: parentPath });
+      const directory = resolved.descriptor.openAt(
         { symlinkFollow: true },
-        local({ tag: "text", val: parentPath }),
+        resolved.local,
         { directory: true },
         { read: true },
       );

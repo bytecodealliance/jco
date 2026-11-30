@@ -41,8 +41,8 @@ export function wasiErrorCode(error: unknown): string | undefined {
 
 export function unsupported(): never {
   throw unsupportedNodeApi(
-    "node:vfs",
-    "this operation has no equivalent in wasi:filesystem@0.2.12",
+    "This filesystem operation",
+    "the wasi:filesystem@0.2.12 adapter does not implement it",
   );
 }
 
@@ -53,7 +53,13 @@ export function text(value: FsPath): string {
   if (value.tag === "bytes") {
     return NodeBuffer.from(value.val).toString();
   }
-  throw createEINVAL("open", value.val);
+  // FsCore has already validated the URL scheme. A POSIX file URL must be local
+  // and percent decoding must preserve path segment boundaries.
+  const url = new URL(value.val);
+  if (url.hostname || /%2f/i.test(url.pathname)) {
+    throw createEINVAL("open", value.val);
+  }
+  return decodeURIComponent(url.pathname);
 }
 
 export function timestamp(seconds: number): { tag: "timestamp"; val: Datetime } {

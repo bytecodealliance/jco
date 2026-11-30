@@ -7,7 +7,7 @@ import type {
   FsOpenMode,
   FsReadResult,
 } from "../../24.x.x/fs/types.js";
-import type { Descriptor, StorageRoot } from "./wasi-types.js";
+import type { Descriptor, ResolvePath } from "./wasi-types.js";
 import { createEBADF, createEINVAL } from "./errors.js";
 
 interface OpenFile {
@@ -60,10 +60,10 @@ function openFlags(mode: FsOpenMode): {
 }
 
 /** Own the descriptors and offsets for one VFS root. */
-export function createWasiFiles(root: StorageRoot, local: (value: FsPath) => string) {
+export function createWasiFiles(resolve: ResolvePath) {
   const opened = new Map<number, OpenFile>();
 
-  let nextFd = 1;
+  let nextFd = 3;
   function file(fd: number): OpenFile {
     const entry = opened.get(fd);
     if (!entry) {
@@ -75,9 +75,10 @@ export function createWasiFiles(root: StorageRoot, local: (value: FsPath) => str
   function open(value: FsPath, flags: FsOpenMode): number {
     const selected = openFlags(flags);
 
-    const descriptor = root.descriptor.openAt(
+    const resolved = resolve(value);
+    const descriptor = resolved.descriptor.openAt(
       { symlinkFollow: true },
-      local(value),
+      resolved.local,
       selected,
       selected,
     );
