@@ -1047,7 +1047,9 @@ jobs:
         working-directory: examples/components/perry-filesystem
         run: pnpm run all
 
+      # TODO(unskip): Enable once jco depends on a published jco-std with the WASI filesystem fix.
       - name: Run real Perry end-to-end test
+        if: ${{ false }}
         run: pnpm --filter '@bytecodealliance/jco' test perry
 
   test-extended:
