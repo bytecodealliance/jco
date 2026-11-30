@@ -41,7 +41,7 @@ export interface Descriptor {
     pathFlags: { symlinkFollow?: boolean },
     path: string,
     openFlags: { create?: boolean; directory?: boolean; exclusive?: boolean; truncate?: boolean },
-    flags: { read?: boolean; write?: boolean },
+    flags: { read?: boolean; write?: boolean; mutateDirectory?: boolean },
   ): Descriptor;
   read(length: bigint, offset: bigint): [Uint8Array, boolean];
   write(data: Uint8Array, offset: bigint): bigint;
