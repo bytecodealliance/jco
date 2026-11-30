@@ -846,7 +846,6 @@ dependencies = [
  "wasmtime-environ 50.0.1",
  "wat",
  "wit-bindgen",
- "wit-component 0.263.0",
 ]
 
 [[package]]

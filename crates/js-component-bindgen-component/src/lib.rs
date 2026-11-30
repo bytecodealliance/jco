@@ -2,9 +2,9 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use anyhow::{Context as _, Result};
 
+use js_component_bindgen::wit_parser_262::wit_component::{self, DecodedWasm, WitPrinter};
 use js_component_bindgen::wit_parser_262::wit_parser::{Resolve, UnresolvedPackageGroup};
 use js_component_bindgen::{TranspileConfig, transpile_with_diagnostics};
-use wit_component::{DecodedWasm, WitPrinter};
 
 /// Calls [`write!`] with the passed arguments and unwraps the result.
 ///

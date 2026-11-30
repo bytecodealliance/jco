@@ -52,3 +52,22 @@ fn both_parser_versions_generate_the_same_declarations() {
     fn accepts_bindgen<T: wit_bindgen_core_063::abi::Bindgen>() {}
     accepts_bindgen::<bindgen_262::function_bindgen::FunctionBindgen<'_>>();
 }
+
+#[cfg(feature = "wit-parser-262")]
+#[test]
+fn wit_parser_262_reexports_a_matching_wit_component() {
+    use js_component_bindgen::wit_parser_262::{self as bindgen_262, wit_component, wit_parser};
+
+    let mut resolve = wit_parser::Resolve::default();
+    let pkg = resolve.push_str("api.wit", WIT).unwrap();
+    let wasm = wit_component::encode(&resolve, pkg).unwrap();
+    let wit_component::DecodedWasm::WitPackage(resolve, pkg) =
+        wit_component::decode(&wasm).unwrap()
+    else {
+        panic!("expected a WIT package");
+    };
+    let world = resolve.select_world(&[pkg], Some("api")).unwrap();
+    let files =
+        bindgen_262::generate_types("api", resolve, world, TranspileOpts::default()).unwrap();
+    assert!(files.iter().any(|(name, _)| name == "api.d.ts"));
+}
