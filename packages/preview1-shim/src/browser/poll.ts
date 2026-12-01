@@ -2,12 +2,23 @@ import { Errno, fail, GuestMemory, rights, WasiError } from './abi.js';
 import { DescriptorTable, Device } from './descriptors.js';
 import { MemoryFile, realtime } from './filesystem.js';
 
-export function clockTime(id: number): bigint {
+export function monotonic(): bigint {
+    return BigInt(Math.floor(performance.now() * 1_000_000));
+}
+
+/**
+ * Browsers expose no CPU-time counter. A synchronous guest holds its thread while it runs, so
+ * the time elapsed since `epoch` bounds its process and thread CPU time from above.
+ */
+export function clockTime(id: number, epoch: bigint): bigint {
     switch (id) {
         case 0:
             return realtime();
         case 1:
-            return BigInt(Math.floor(performance.now() * 1_000_000));
+            return monotonic();
+        case 2:
+        case 3:
+            return monotonic() - epoch;
         default:
             return fail(Errno.Inval);
     }
@@ -55,6 +66,7 @@ function sleep(duration: bigint): void {
 export function poll(
     memory: GuestMemory,
     table: DescriptorTable,
+    epoch: bigint,
     input: number,
     out: number,
     count: number,
@@ -87,7 +99,7 @@ export function poll(
                 if (flags & ~1) {
                     fail(Errno.Inval);
                 }
-                const now = clockTime(id);
+                const now = clockTime(id, epoch);
                 const timeout = view.getBigUint64(input + 24, true);
                 event.clock = { id, deadline: flags ? timeout : now + timeout };
             } else {
@@ -107,7 +119,7 @@ export function poll(
         let delay: bigint | undefined;
         for (const event of events) {
             if (event.clock) {
-                const remaining = event.clock.deadline - clockTime(event.clock.id);
+                const remaining = event.clock.deadline - clockTime(event.clock.id, epoch);
                 if (remaining > 0n) {
                     if (delay === undefined || remaining < delay) {
                         delay = remaining;

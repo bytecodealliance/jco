@@ -73,14 +73,14 @@ optional `_initialize` export. The host can then call the reactor's other export
 
 ## Browser support
 
-| Area                      | Behavior                                                                                                                                                                                                                 |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Arguments and environment | UTF-8 pointer vectors, encoded once per instance                                                                                                                                                                         |
-| Descriptors               | Scatter/gather and positioned I/O, seek, append, truncate, metadata, renumbering and rights reduction                                                                                                                    |
-| Directories               | Preopens, directory cookies, hard links, relative symlinks, rename and removal. Lookups stay beneath the starting directory descriptor.                                                                                  |
-| Clocks and randomness     | Realtime and monotonic clocks, secure random bytes through Web Crypto, including requests over 64 KiB                                                                                                                    |
-| Polling                   | Immediate file and stdio readiness, per-event errors and clock deadlines. Future-only waits require a worker with shared memory and blocking Atomics enabled. A UI thread returns `ENOTSUP` when it would need to sleep. |
-| Other imports             | `sched_yield` succeeds. CPU-time clock IDs return `EINVAL` and signals return `ENOSYS`. Socket calls return `EBADF` for unknown descriptors and `ENOTSOCK` for files and devices.                                        |
+| Area                      | Behavior                                                                                                                                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Arguments and environment | UTF-8 pointer vectors, encoded once per instance                                                                                                                                                                                                          |
+| Descriptors               | Scatter/gather and positioned I/O, seek, append, truncate, metadata, renumbering and rights reduction                                                                                                                                                     |
+| Directories               | Preopens, directory cookies, hard links, relative symlinks, rename and removal. Lookups stay beneath the starting directory descriptor.                                                                                                                   |
+| Clocks and randomness     | Realtime and monotonic clocks, secure random bytes through Web Crypto, including requests over 64 KiB                                                                                                                                                     |
+| Polling                   | Immediate file and stdio readiness, per-event errors and clock deadlines. Future-only waits require a worker with shared memory and blocking Atomics enabled. A UI thread returns `ENOTSUP` when it would need to sleep.                                  |
+| Other imports             | `sched_yield` succeeds. CPU-time clocks report the time elapsed since the `WASI` object was created, an upper bound on guest CPU time. Signals return `ENOSYS`. Socket calls return `EBADF` for unknown descriptors and `ENOTSOCK` for files and devices. |
 
 ## Tests
 

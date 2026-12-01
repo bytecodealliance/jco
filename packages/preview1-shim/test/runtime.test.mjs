@@ -297,3 +297,32 @@ test('readFile reports host errors with Node-style codes', async () => {
     assert.throws(() => wasi.readFile('/', '../escape'), { code: 'ENOTCAPABLE' });
     assert.throws(() => wasi.readFile('/other', 'file'), { code: 'ENOENT' });
 });
+
+test('CPU-time clocks are supported and bounded by elapsed time', async () => {
+    for (const Runtime of [WASI, Native]) {
+        const memory = new WebAssembly.Memory({ initial: 1 });
+        const before = process.hrtime.bigint();
+        const wasi = new Runtime();
+        wasi.initialize(await WebAssembly.instantiate(reactor, { host: { memory } }));
+        const view = new DataView(memory.buffer);
+        for (const id of [2, 3]) {
+            assert.equal(wasi.wasiImport.clock_res_get(id, 0), 0);
+            assert.equal(wasi.wasiImport.clock_time_get(id, 0n, 8), 0);
+            if (Runtime === WASI) {
+                const first = view.getBigUint64(8, true);
+                assert.equal(wasi.wasiImport.clock_time_get(id, 0n, 8), 0);
+                assert.ok(view.getBigUint64(8, true) >= first);
+                assert.ok(view.getBigUint64(8, true) <= process.hrtime.bigint() - before);
+            }
+        }
+    }
+    const { abi, view } = await guest();
+    view.setBigUint64(0, 9n, true);
+    view.setUint8(8, 0);
+    view.setUint32(16, 2, true);
+    view.setBigUint64(24, 1_000n, true);
+    assert.equal(abi.poll_oneoff(0, 64, 1, 128), 0);
+    assert.equal(view.getUint32(128, true), 1);
+    assert.equal(view.getBigUint64(64, true), 9n);
+    assert.equal(view.getUint16(72, true), 0);
+});
