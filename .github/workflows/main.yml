@@ -522,6 +522,7 @@ jobs:
     strategy:
       matrix:
         workspace:
+          - preview1-shim
           - preview2-shim
           - preview3-shim
     steps:
@@ -530,8 +531,10 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust
+        if: matrix.workspace != 'preview1-shim'
         run: rustup update stable --no-self-update
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: matrix.workspace != 'preview1-shim'
         with:
           shared-key: jco-${{ hashFiles('Cargo.lock') }}
 
@@ -561,9 +564,11 @@ jobs:
           pnpm run test:setup:puppeteer
 
       - name: Build jco
+        if: matrix.workspace != 'preview1-shim'
         run: pnpm run build
 
       - name: Build preview2-shim
+        if: matrix.workspace != 'preview1-shim'
         run: pnpm --filter '@bytecodealliance/preview2-shim' --fail-if-no-match run build
 
       - name: Build preview3-shim
@@ -575,6 +580,24 @@ jobs:
           TEST_PUPPETEER_LAUNCH_ARGS: |
             --no-sandbox
         run: pnpm --filter '@bytecodealliance/${{ matrix.workspace }}' --fail-if-no-match run test
+
+      - name: Check out compiled Preview 1 conformance guests
+        if: matrix.workspace == 'preview1-shim'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: WebAssembly/wasi-testsuite
+          ref: de056c60895ff589996da758c91200cda41feebe
+          path: wasi-testsuite
+          persist-credentials: false
+
+      - name: Run Preview 1 conformance tests
+        if: matrix.workspace == 'preview1-shim'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/wasi-tests"
+          "$RUNNER_TEMP/wasi-tests/bin/pip" install -r wasi-testsuite/test-runner/requirements.txt
+          "$RUNNER_TEMP/wasi-tests/bin/python" wasi-testsuite/test-runner/wasi_test_runner.py \
+            -r packages/preview1-shim/test/testsuite/adapter.py \
+            -t wasi-testsuite/tests/*/testsuite/wasm32-wasip1
 
   test-jco-node-fs:
     name: Test jco-node-fs (${{ matrix.os }})
