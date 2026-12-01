@@ -126,12 +126,18 @@ export function checkRights(available: bigint, requested: bigint): void {
 export const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+/** Browsers reject shared views in TextDecoder, so decode those from a private copy. */
+export function decodable(bytes: Uint8Array): Uint8Array {
+    return bytes.buffer instanceof ArrayBuffer ? bytes : bytes.slice();
+}
+
 /** Refresh both views after memory.grow, including growth inside a host callback. */
 export class GuestMemory {
     private memory?: WebAssembly.Memory;
     private buffer?: ArrayBuffer;
     view!: DataView;
-    bytes!: Uint8Array<ArrayBuffer>;
+    /** Backed by a SharedArrayBuffer when the guest exports shared memory. */
+    bytes!: Uint8Array;
 
     bind(memory: WebAssembly.Memory): void {
         if (this.memory) {
@@ -161,7 +167,7 @@ export class GuestMemory {
         return start;
     }
 
-    slice(pointer: number, length: number): Uint8Array<ArrayBuffer> {
+    slice(pointer: number, length: number): Uint8Array {
         const start = this.range(pointer, length >>> 0);
         return this.bytes.subarray(start, start + (length >>> 0));
     }
@@ -175,7 +181,7 @@ export class GuestMemory {
             fail(Errno.Inval);
         }
         try {
-            return decoder.decode(bytes);
+            return decoder.decode(decodable(bytes));
         } catch {
             return fail(Errno.Ilseq);
         }

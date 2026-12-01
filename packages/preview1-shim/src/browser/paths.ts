@@ -12,6 +12,7 @@ import { Descriptor, DescriptorTable } from './descriptors.js';
 import {
     containsDirectory,
     entryAt,
+    type EntryOptions,
     Inode,
     MemoryDirectory,
     MemoryFile,
@@ -42,8 +43,8 @@ function followLink(flags: number): boolean {
 
 /** Translate Preview 1 directory operations and enforce both descriptors' capabilities. */
 export function pathImports(memory: GuestMemory, table: DescriptorTable) {
-    function entry(fd: number, right: bigint, ptr: number, len: number, directorySlash = false) {
-        return entryAt(table.directory(fd, right), memory.path(ptr, len), directorySlash);
+    function entry(fd: number, right: bigint, path: string, options?: EntryOptions) {
+        return entryAt(table.directory(fd, right), path, options);
     }
 
     function lookup(fd: number, right: bigint, flags: number, ptr: number, len: number) {
@@ -88,12 +89,13 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             if (!(parent.node instanceof MemoryDirectory)) {
                 fail(Errno.Notdir);
             }
-            const location = resolve(
-                parent.node,
-                memory.path(ptr, len),
-                follow && !exclusive,
-                create,
-            );
+            const path = memory.path(ptr, len);
+            const trimmed = create ? path.replace(/\/+$/, '') : path;
+            const location = resolve(parent.node, trimmed, follow && !exclusive, create);
+            // Creation through a trailing slash fails once the parent resolves, as on Linux.
+            if (trimmed.length !== path.length) {
+                fail(Errno.Isdir);
+            }
             let node = location.node;
             if (node && exclusive) {
                 fail(Errno.Exist);
@@ -108,6 +110,9 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
                 fail(Errno.Isdir);
             }
             if (!node) {
+                if (!location.parent.links) {
+                    fail(Errno.Noent);
+                }
                 node = new MemoryFile(table.fs.id());
                 location.parent.entries.set(location.name, node);
                 location.parent.touch();
@@ -144,7 +149,10 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             return Errno.Success;
         },
         path_create_directory(fd: number, ptr: number, len: number) {
-            const location = entry(fd, rights.mkdir, ptr, len, true);
+            const location = entry(fd, rights.mkdir, memory.path(ptr, len), {
+                directorySlash: true,
+                dot: Errno.Exist,
+            });
             if (location.node) {
                 fail(Errno.Exist);
             }
@@ -156,7 +164,10 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             return Errno.Success;
         },
         path_remove_directory(fd: number, ptr: number, len: number) {
-            const { parent, name, node } = entry(fd, rights.rmdir, ptr, len);
+            const { parent, name, node } = entry(fd, rights.rmdir, memory.path(ptr, len), {
+                dot: Errno.Inval,
+                dotdot: Errno.Notempty,
+            });
             if (!node) {
                 fail(Errno.Noent);
             }
@@ -172,7 +183,9 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             return Errno.Success;
         },
         path_unlink_file(fd: number, ptr: number, len: number) {
-            const { parent, name, node } = entry(fd, rights.unlink, ptr, len);
+            const { parent, name, node } = entry(fd, rights.unlink, memory.path(ptr, len), {
+                dot: Errno.Isdir,
+            });
             if (!node) {
                 fail(Errno.Noent);
             }
@@ -186,10 +199,13 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
         },
         path_symlink(target: number, targetLen: number, fd: number, ptr: number, len: number) {
             const path = memory.path(target, targetLen);
+            // Preview 2 and 3 specify not-permitted for symlinks to absolute paths.
             if (path.startsWith('/')) {
-                fail(Errno.Notcapable);
+                fail(Errno.Perm);
             }
-            const { parent, name, node } = entry(fd, rights.symlink, ptr, len);
+            const { parent, name, node } = entry(fd, rights.symlink, memory.path(ptr, len), {
+                dot: Errno.Exist,
+            });
             if (node) {
                 fail(Errno.Exist);
             }
@@ -229,7 +245,9 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             if (node instanceof MemoryDirectory) {
                 fail(Errno.Perm);
             }
-            const target = entry(to, rights.linkTarget, dst, dstLen);
+            const target = entry(to, rights.linkTarget, memory.path(dst, dstLen), {
+                dot: Errno.Exist,
+            });
             if (target.node) {
                 fail(Errno.Exist);
             }
@@ -246,18 +264,17 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             dst: number,
             dstLen: number,
         ) {
-            const source = entry(fd, rights.renameSource, src, srcLen);
+            const source = entry(fd, rights.renameSource, memory.path(src, srcLen));
             const node = source.node;
             if (!node) {
                 fail(Errno.Noent);
             }
-            const target = entry(
-                to,
-                rights.renameTarget,
-                dst,
-                dstLen,
-                node instanceof MemoryDirectory,
-            );
+            const destination = memory.path(dst, dstLen);
+            const target = entry(to, rights.renameTarget, destination, { directorySlash: true });
+            // Only a directory can be renamed to a path with a trailing slash.
+            if (!(node instanceof MemoryDirectory) && destination.endsWith('/')) {
+                fail(Errno.Notdir);
+            }
             if (target.node === node) {
                 return Errno.Success;
             }

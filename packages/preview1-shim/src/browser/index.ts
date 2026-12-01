@@ -92,17 +92,23 @@ export class WASI {
                     if (!globalThis.crypto?.getRandomValues) {
                         return Errno.Nosys;
                     }
-                    // Web Crypto limits each request to 64 KiB.
-                    const scratch =
+                    // Web Crypto limits each request to 64 KiB and rejects shared views.
+                    const direct =
                         bytes.buffer instanceof ArrayBuffer
-                            ? undefined
-                            : new Uint8Array(Math.min(bytes.length, 65_536));
+                            ? (bytes as Uint8Array<ArrayBuffer>)
+                            : undefined;
+                    const scratch = direct
+                        ? undefined
+                        : new Uint8Array(Math.min(bytes.length, 65_536));
                     for (let start = 0; start < bytes.length; start += 65_536) {
-                        const dest = bytes.subarray(start, start + 65_536);
-                        if (scratch) {
-                            dest.set(crypto.getRandomValues(scratch.subarray(0, dest.length)));
+                        const end = Math.min(start + 65_536, bytes.length);
+                        if (direct) {
+                            crypto.getRandomValues(direct.subarray(start, end));
                         } else {
-                            crypto.getRandomValues(dest);
+                            bytes.set(
+                                crypto.getRandomValues(scratch!.subarray(0, end - start)),
+                                start,
+                            );
                         }
                     }
                     return Errno.Success;
@@ -137,7 +143,18 @@ export class WASI {
         return { wasi_snapshot_preview1: this.wasiImport };
     }
 
-    /** Read an owned copy from a browser mount, including files written by a completed guest. */
+    /**
+     * Print any unterminated line held by the default console sinks. `start()` does this on exit.
+     * Reactors call it after an export returns when partial lines must appear immediately.
+     */
+    flush(): void {
+        this.table.flush();
+    }
+
+    /**
+     * Read an owned copy from a browser mount, including files written by a completed guest.
+     * Throws an `Error` whose `code` is `ENOENT`, `ENOTDIR`, `EISDIR`, `ELOOP` or `ENOTCAPABLE`.
+     */
     readFile(mount: string, path: string): Uint8Array {
         return this.table.readFile(mount, path);
     }

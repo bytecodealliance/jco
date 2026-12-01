@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { open, readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { WASI as Native } from '@bytecodealliance/preview1-shim';
 import { WASI } from '@bytecodealliance/preview1-shim/browser';
+import { WASI as NodeSubpath } from '@bytecodealliance/preview1-shim/node';
 
 /** Compile a source-controlled wasm32 fixture once, then instantiate it with fresh state. */
 async function fixture(name) {
@@ -197,4 +198,102 @@ test('browser console output joins split UTF-8 and flushes the last line on clos
     assert.deepEqual(lines, ['λ']);
     assert.equal(abi.fd_close(1), 0);
     assert.deepEqual(lines, ['λ', 'tail']);
+});
+
+test('reactors flush unterminated console output on request', async (t) => {
+    const lines = [];
+    t.mock.method(console, 'log', (line) => lines.push(line));
+    const { wasi, abi, bytes, view } = await guest();
+    bytes.set(new TextEncoder().encode('partial'), 64);
+    view.setUint32(0, 64, true);
+    view.setUint32(4, 7, true);
+    assert.equal(abi.fd_write(1, 0, 1, 12), 0);
+    assert.deepEqual(lines, []);
+    wasi.flush();
+    assert.deepEqual(lines, ['partial']);
+    assert.equal(typeof new Native().flush, 'function');
+});
+
+test('the node subpath selects the native host', () => {
+    assert.equal(NodeSubpath, Native);
+});
+
+test('a removed directory cannot gain entries through an open descriptor', async () => {
+    const { abi, bytes, view } = await guest({ preopens: { '/': { dir: {} } } });
+    bytes.set(new TextEncoder().encode('dirnew'), 64);
+    assert.equal(
+        abi.path_open(3, 0, 64, 3, 2, (1n << 13n) | (1n << 10n) | (1n << 9n), 64n, 0, 0),
+        0,
+    );
+    const fd = view.getUint32(0, true);
+    assert.equal(abi.path_remove_directory(3, 64, 3), 0);
+    assert.equal(abi.path_open(fd, 0, 67, 3, 1, 64n, 0n, 0, 0), 44);
+    assert.equal(abi.path_create_directory(fd, 67, 3), 44);
+});
+
+test('path errors match the native host and Linux final-component rules', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'jco-preview1-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const encoder = new TextEncoder();
+    const cases = [
+        [
+            'open new/ with O_CREAT',
+            31,
+            (abi, at) => abi.path_open(3, 0, ...at('new/'), 1, 2n, 0n, 0, 0),
+        ],
+        [
+            'open d/ with O_CREAT',
+            31,
+            (abi, at) => abi.path_open(3, 0, ...at('d/'), 1, 2n, 0n, 0, 0),
+        ],
+        ['rename f to g/', 54, (abi, at) => abi.path_rename(3, ...at('f'), 3, ...at('g/', 96))],
+        ['rename f to d/', 54, (abi, at) => abi.path_rename(3, ...at('f'), 3, ...at('d/', 96))],
+        [
+            'symlink to an absolute path',
+            63,
+            (abi, at) => abi.path_symlink(...at('/abs'), 3, ...at('l', 96)),
+        ],
+        ['unlink .', 31, (abi, at) => abi.path_unlink_file(3, ...at('.'))],
+        ['mkdir e/..', 20, (abi, at) => abi.path_create_directory(3, ...at('e/..'))],
+        ['rmdir e/..', 55, (abi, at) => abi.path_remove_directory(3, ...at('e/..'))],
+        // The native host normalizes `e/.` to `e`. Linux rejects a final `.` with EINVAL.
+        ['rmdir e/.', 28, (abi, at) => abi.path_remove_directory(3, ...at('e/.')), 'browser'],
+    ];
+    for (const [name, errno, call, only] of cases) {
+        for (const Runtime of [WASI, Native]) {
+            if (only && Runtime === Native) {
+                continue;
+            }
+            const root = await mkdtemp(join(dir, 'case-'));
+            await writeFile(join(root, 'f'), 'x');
+            await mkdir(join(root, 'd'));
+            await mkdir(join(root, 'e'));
+            const memory = new WebAssembly.Memory({ initial: 1 });
+            const wasi = new Runtime({
+                preopens: { '/': Runtime === WASI ? { f: 'x', d: {}, e: {} } : root },
+            });
+            wasi.initialize(await WebAssembly.instantiate(reactor, { host: { memory } }));
+            const at = (text, offset = 64) => {
+                const data = encoder.encode(text);
+                new Uint8Array(memory.buffer).set(data, offset);
+                return [offset, data.length];
+            };
+            assert.equal(
+                call(wasi.wasiImport, at),
+                errno,
+                `${name} (${Runtime === WASI ? 'browser' : 'node'})`,
+            );
+        }
+    }
+});
+
+test('readFile reports host errors with Node-style codes', async () => {
+    const wasi = new WASI({ preopens: { '/': { dir: {} } } });
+    assert.throws(() => wasi.readFile('/', 'missing'), {
+        code: 'ENOENT',
+        message: 'ENOENT: no such file or directory, readFile "/" "missing"',
+    });
+    assert.throws(() => wasi.readFile('/', 'dir'), { code: 'EISDIR' });
+    assert.throws(() => wasi.readFile('/', '../escape'), { code: 'ENOTCAPABLE' });
+    assert.throws(() => wasi.readFile('/other', 'file'), { code: 'ENOENT' });
 });

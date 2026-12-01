@@ -197,11 +197,19 @@ export function resolve(
     return { parent: directory, name: '', node: directory };
 }
 
+export interface EntryOptions {
+    /** Accept a trailing slash on a missing entry, as mkdir and directory renames do. */
+    directorySlash?: boolean;
+    /** Errors for a final `.` or `..`, which name a directory rather than an entry in it. */
+    dot?: Errno;
+    dotdot?: Errno;
+}
+
 /** Resolve a directory entry for a mutation without dereferencing its final symlink. */
 export function entryAt(
     root: MemoryDirectory,
     path: string,
-    allowDirectorySlash = false,
+    { directorySlash = false, dot = Errno.Busy, dotdot = dot }: EntryOptions = {},
 ): Location {
     if (path.startsWith('/')) {
         fail(Errno.Notcapable);
@@ -209,13 +217,17 @@ export function entryAt(
     const trimmed = path.replace(/\/+$/, '');
     const location = resolve(root, trimmed, false, true);
     if (!location.name) {
-        fail(Errno.Busy);
+        fail(trimmed.slice(trimmed.lastIndexOf('/') + 1) === '..' ? dotdot : dot);
+    }
+    // A removed directory stays usable through open descriptors but cannot gain entries.
+    if (!location.parent.links) {
+        fail(Errno.Noent);
     }
     if (trimmed.length !== path.length && !(location.node instanceof MemoryDirectory)) {
         if (location.node) {
             fail(Errno.Notdir);
         }
-        if (!allowDirectorySlash) {
+        if (!directorySlash) {
             fail(Errno.Noent);
         }
     }

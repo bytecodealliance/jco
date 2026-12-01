@@ -12,6 +12,9 @@ export class WASI extends NativeWASI {
         super({ returnOnExit: true, ...options, version: 'preview1' });
     }
 
+    /** Matches the browser host. Native output goes straight to host descriptors, so nothing is held. */
+    flush(): void {}
+
     /** Imports suitable for WebAssembly.instantiate, including alongside other host modules. */
     override getImportObject() {
         return { wasi_snapshot_preview1: this.wasiImport };

@@ -24,6 +24,10 @@
                 "default": "./dist/browser/index.js"
             }
         },
+        "./node": {
+            "types": "./dist/nodejs/index.d.ts",
+            "default": "./dist/nodejs/index.js"
+        },
         "./browser": {
             "types": "./dist/browser/index.d.ts",
             "default": "./dist/browser/index.js"
