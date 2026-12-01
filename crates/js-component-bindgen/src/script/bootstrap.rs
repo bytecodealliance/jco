@@ -92,6 +92,8 @@ pub fn engine_world(inputs: &[WitInput], backend: Backend) -> Result<EngineWorld
         let (pkg, _) = input_resolve
             .push_path(&input.path)
             .with_context(|| format!("parsing WIT at [{}]", input.path.display()))?;
+        ensure_no_accessors(&input_resolve)
+            .with_context(|| format!("checking WIT at [{}]", input.path.display()))?;
         let world = input_resolve
             .select_world(&[pkg], input.world.as_deref())
             .with_context(|| format!("selecting a world in [{}]", input.path.display()))?;
@@ -122,6 +124,34 @@ pub fn engine_world(inputs: &[WitInput], backend: Backend) -> Result<EngineWorld
         .imports(bootstrap.import_specifiers())
         .exports(bootstrap.export_names())
         .build())
+}
+
+/// Reject WIT accessors, which the engine backends do not bind yet.
+fn ensure_no_accessors(resolve: &Resolve) -> Result<()> {
+    let world_functions = resolve.worlds.iter().flat_map(|(_, world)| {
+        world
+            .imports
+            .values()
+            .chain(world.exports.values())
+            .filter_map(|item| match item {
+                WorldItem::Function(function) => Some(function),
+                _ => None,
+            })
+    });
+    let functions = resolve
+        .interfaces
+        .iter()
+        .flat_map(|(_, iface)| iface.functions.values())
+        .chain(world_functions);
+    for function in functions {
+        if accessor(&function.kind).is_some() {
+            bail!(
+                "WIT accessor functions are not supported by script engines: {}",
+                function.name
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Print `resolve` as one WIT document with `main` first and every other package nested.
@@ -203,9 +233,9 @@ impl Member {
             };
         }
         match self.accessor {
-            Some(Accessor::Get) => format!("get {name}() {{ return $resolve([{path}])[{name}]; }}"),
+            Some(Accessor::Get) => format!("get {name}() {{ return $owner([{path}])[{name}]; }}"),
             Some(Accessor::Set) => {
-                format!("set {name}(value) {{ $resolve([{path}])[{name}] = value; }}")
+                format!("set {name}(value) {{ $owner([{path}])[{name}] = value; }}")
             }
             None => format!("{name}(...args) {{ return $lookup([{path}, {name}])(...args); }}"),
         }
@@ -638,6 +668,26 @@ package wasi:cli@0.2.3 {
         )
         .unwrap_err();
         assert!(err.to_string().contains("greeter"), "{err}");
+    }
+
+    #[cfg(feature = "wit-parser-262")]
+    #[test]
+    fn rejects_accessors() {
+        let dir = tempdir();
+        let accessors = write_wit(
+            &dir,
+            "p.wit",
+            "package local:p;\nworld p { export guest-value: get() -> u32; }\n",
+        );
+        let err = engine_world(
+            &[WitInput::builder().path(accessors).build()],
+            Backend::StarlingMonkey,
+        )
+        .unwrap_err();
+        assert!(
+            format!("{err:#}").contains("not supported by script engines: [get]guest-value"),
+            "{err:#}"
+        );
     }
 
     #[test]
