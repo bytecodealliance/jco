@@ -17,7 +17,7 @@ A command exports `memory` and `_start`. A reactor exports `memory` and may expo
 
 The default entry is an in-memory host that takes nested directory objects as preopens and
 byte-oriented stdio handlers. It behaves the same in browsers and on Node.js. To give a guest
-real host directories on Node.js, import `@bytecodealliance/preview1-shim/node`, which wraps
-Node's built-in WASI and accepts host paths as preopens. The package README includes examples
+real host directories on Node.js, import `@bytecodealliance/preview1-shim/node`. It runs the
+same host over `node:fs` instead of `node:wasi`, and also accepts host paths as preopens. The package README includes examples
 for both hosts and describes in-memory syscall coverage.
 [Preview 1 shim README](https://github.com/bytecodealliance/jco/tree/main/packages/preview1-shim#readme)

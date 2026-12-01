@@ -1,16 +1,15 @@
 import { Errno, fail, GuestMemory, rights, WasiError } from './abi.js';
-import { DescriptorTable, Device } from './descriptors.js';
-import { MemoryFile, realtime } from './filesystem.js';
+import { DescriptorTable } from './descriptors.js';
+import { realtime } from './vfs.js';
 
 export function monotonic(): bigint {
     return BigInt(Math.floor(performance.now() * 1_000_000));
 }
 
-/**
- * Browsers expose no CPU-time counter. A synchronous guest holds its thread while it runs, so
- * the time elapsed since `epoch` bounds its process and thread CPU time from above.
- */
-export function clockTime(id: number, epoch: bigint): bigint {
+/** Reads the process and thread CPU-time clocks, in nanoseconds. */
+export type CpuClock = () => bigint;
+
+export function clockTime(id: number, cpu: CpuClock): bigint {
     switch (id) {
         case 0:
             return realtime();
@@ -18,7 +17,7 @@ export function clockTime(id: number, epoch: bigint): bigint {
             return monotonic();
         case 2:
         case 3:
-            return monotonic() - epoch;
+            return cpu();
         default:
             return fail(Errno.Inval);
     }
@@ -36,11 +35,15 @@ interface Event {
 function fdAvailable(table: DescriptorTable, fd: number, reading: boolean): bigint {
     const descriptor = table.get(fd, rights.poll | (reading ? rights.read : rights.write));
     const { node, offset } = descriptor;
-    if (node instanceof Device && reading && node.input) {
-        return BigInt(node.input.length) - offset;
+    if (!reading) {
+        return 0n;
     }
-    if (node instanceof MemoryFile && reading && offset < BigInt(node.size)) {
-        return BigInt(node.size) - offset;
+    if (node.kind === 'device') {
+        return node.io.available?.(offset) ?? 0n;
+    }
+    if (node.kind === 'file') {
+        const size = node.size();
+        return offset < size ? size - offset : 0n;
     }
     return 0n;
 }
@@ -66,7 +69,7 @@ function sleep(duration: bigint): void {
 export function poll(
     memory: GuestMemory,
     table: DescriptorTable,
-    epoch: bigint,
+    cpu: CpuClock,
     input: number,
     out: number,
     count: number,
@@ -99,7 +102,7 @@ export function poll(
                 if (flags & ~1) {
                     fail(Errno.Inval);
                 }
-                const now = clockTime(id, epoch);
+                const now = clockTime(id, cpu);
                 const timeout = view.getBigUint64(input + 24, true);
                 event.clock = { id, deadline: flags ? timeout : now + timeout };
             } else {
@@ -119,7 +122,7 @@ export function poll(
         let delay: bigint | undefined;
         for (const event of events) {
             if (event.clock) {
-                const remaining = event.clock.deadline - clockTime(event.clock.id, epoch);
+                const remaining = event.clock.deadline - clockTime(event.clock.id, cpu);
                 if (remaining > 0n) {
                     if (delay === undefined || remaining < delay) {
                         delay = remaining;

@@ -8,29 +8,29 @@ import {
     GuestMemory,
     rights,
 } from './abi.js';
-import { Descriptor, DescriptorTable } from './descriptors.js';
+import { Descriptor, DescriptorTable, type Opened } from './descriptors.js';
 import {
-    containsDirectory,
     entryAt,
     type EntryOptions,
-    Inode,
-    MemoryDirectory,
-    MemoryFile,
+    type FileNode,
+    isDirectory,
+    isSymlink,
     resolve,
-    Symlink,
-} from './filesystem.js';
+    type Stat,
+    timeChange,
+} from './vfs.js';
 
-export function writeStat(memory: GuestMemory, out: number, node: Inode): number {
+export function writeStat(memory: GuestMemory, out: number, stat: Stat): number {
     out = memory.range(out, 64);
     const view = memory.view;
-    view.setBigUint64(out, 1n, true); // One in-memory filesystem per instance.
-    view.setBigUint64(out + 8, node.id, true);
-    view.setUint8(out + 16, node.type);
-    view.setBigUint64(out + 24, node.links, true);
-    view.setBigUint64(out + 32, BigInt(node.size), true);
-    view.setBigUint64(out + 40, node.atime, true);
-    view.setBigUint64(out + 48, node.mtime, true);
-    view.setBigUint64(out + 56, node.ctime, true);
+    view.setBigUint64(out, stat.dev, true);
+    view.setBigUint64(out + 8, stat.ino, true);
+    view.setUint8(out + 16, stat.type);
+    view.setBigUint64(out + 24, stat.nlink, true);
+    view.setBigUint64(out + 32, stat.size, true);
+    view.setBigUint64(out + 40, stat.atime, true);
+    view.setBigUint64(out + 48, stat.mtime, true);
+    view.setBigUint64(out + 56, stat.ctime, true);
     return Errno.Success;
 }
 
@@ -41,7 +41,11 @@ function followLink(flags: number): boolean {
     return Boolean(flags & 1);
 }
 
-/** Translate Preview 1 directory operations and enforce both descriptors' capabilities. */
+/**
+ * Translate Preview 1 directory operations and enforce both descriptors' capabilities. Every
+ * check happens here, against single entries found by the shared resolver, so each backend
+ * reports the same errors.
+ */
 export function pathImports(memory: GuestMemory, table: DescriptorTable) {
     function entry(fd: number, right: bigint, path: string, options?: EntryOptions) {
         return entryAt(table.directory(fd, right), path, options);
@@ -75,23 +79,24 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             if (create && directory) {
                 fail(Errno.Inval);
             }
-            const parent = table.get(
+            const descriptor = table.get(
                 fd,
                 rights.open | (create ? rights.create : 0n) | (truncate ? rights.pathSize : 0n),
             );
             checkRights(
-                parent.inheriting,
+                descriptor.inheriting,
                 base |
                     inheriting |
                     (flags & 2 ? rights.datasync : 0n) |
                     (flags & 24 ? rights.sync : 0n),
             );
-            if (!(parent.node instanceof MemoryDirectory)) {
+            const parent = descriptor.node;
+            if (parent.kind !== 'directory') {
                 fail(Errno.Notdir);
             }
             const path = memory.path(ptr, len);
             const trimmed = create ? path.replace(/\/+$/, '') : path;
-            const location = resolve(parent.node, trimmed, follow && !exclusive, create);
+            const location = resolve(parent, trimmed, follow && !exclusive, create);
             // Creation through a trailing slash fails once the parent resolves, as on Linux.
             if (trimmed.length !== path.length) {
                 fail(Errno.Isdir);
@@ -100,41 +105,50 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             if (node && exclusive) {
                 fail(Errno.Exist);
             }
-            if (node instanceof Symlink) {
+            if (isSymlink(node)) {
                 fail(Errno.Loop);
             }
-            if (directory && !(node instanceof MemoryDirectory)) {
+            if (directory && !isDirectory(node)) {
                 fail(Errno.Notdir);
             }
-            if (node instanceof MemoryDirectory && base & rights.write) {
+            if (isDirectory(node) && base & rights.write) {
+                fail(Errno.Isdir);
+            }
+            if (truncate && isDirectory(node)) {
                 fail(Errno.Isdir);
             }
             if (!node) {
-                if (!location.parent.links) {
+                if (!location.parent.exists()) {
                     fail(Errno.Noent);
                 }
-                node = new MemoryFile(table.fs.id());
-                location.parent.entries.set(location.name, node);
-                location.parent.touch();
+                node = location.parent.createFile(location.name);
             }
-            if (truncate) {
-                if (!(node instanceof MemoryFile)) {
-                    fail(Errno.Isdir);
-                }
-                node.resize(0n);
+            let opened: Opened;
+            if (isDirectory(node)) {
+                opened = node.openDirectory();
+            } else {
+                opened = (node as FileNode).open(
+                    Boolean(base & rights.read),
+                    Boolean(base & rights.write),
+                    truncate,
+                );
             }
-            const isDirectory = node instanceof MemoryDirectory;
             const handle = new Descriptor(
-                node,
-                base & (isDirectory ? directoryRights : fileRights),
-                isDirectory ? inheriting : 0n,
+                opened,
+                base & (opened.kind === 'directory' ? directoryRights : fileRights),
+                opened.kind === 'directory' ? inheriting : 0n,
                 flags,
             );
-            memory.view.setUint32(out, table.add(handle), true);
+            try {
+                memory.view.setUint32(out, table.add(handle), true);
+            } catch (error) {
+                opened.close();
+                throw error;
+            }
             return Errno.Success;
         },
         path_filestat_get(fd: number, flags: number, ptr: number, len: number, out: number) {
-            return writeStat(memory, out, lookup(fd, rights.pathStat, flags, ptr, len));
+            return writeStat(memory, out, lookup(fd, rights.pathStat, flags, ptr, len).stat());
         },
         path_filestat_set_times(
             fd: number,
@@ -145,7 +159,8 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             mtime: bigint,
             times: number,
         ) {
-            lookup(fd, rights.pathTimes, flags, ptr, len).setTimes(atime, mtime, times);
+            const node = lookup(fd, rights.pathTimes, flags, ptr, len);
+            node.setTimes(timeChange(atime, mtime, times));
             return Errno.Success;
         },
         path_create_directory(fd: number, ptr: number, len: number) {
@@ -156,11 +171,7 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             if (location.node) {
                 fail(Errno.Exist);
             }
-            location.parent.entries.set(
-                location.name,
-                new MemoryDirectory(table.fs.id(), location.parent),
-            );
-            location.parent.touch();
+            location.parent.createDirectory(location.name);
             return Errno.Success;
         },
         path_remove_directory(fd: number, ptr: number, len: number) {
@@ -171,15 +182,13 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             if (!node) {
                 fail(Errno.Noent);
             }
-            if (!(node instanceof MemoryDirectory)) {
+            if (!isDirectory(node)) {
                 fail(Errno.Notdir);
             }
-            if (node.entries.size) {
+            if (!node.isEmpty()) {
                 fail(Errno.Notempty);
             }
-            parent.entries.delete(name);
-            node.links--;
-            parent.touch();
+            parent.remove(name, node);
             return Errno.Success;
         },
         path_unlink_file(fd: number, ptr: number, len: number) {
@@ -189,12 +198,10 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             if (!node) {
                 fail(Errno.Noent);
             }
-            if (node instanceof MemoryDirectory) {
+            if (isDirectory(node)) {
                 fail(Errno.Isdir);
             }
-            parent.entries.delete(name);
-            node.links--;
-            parent.touch();
+            parent.remove(name, node);
             return Errno.Success;
         },
         path_symlink(target: number, targetLen: number, fd: number, ptr: number, len: number) {
@@ -209,8 +216,7 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             if (node) {
                 fail(Errno.Exist);
             }
-            parent.entries.set(name, new Symlink(table.fs.id(), path));
-            parent.touch();
+            parent.createSymlink(name, path);
             return Errno.Success;
         },
         path_readlink(
@@ -222,12 +228,12 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             out: number,
         ) {
             const node = lookup(fd, rights.readlink, 0, ptr, len);
-            if (!(node instanceof Symlink)) {
+            if (!isSymlink(node)) {
                 fail(Errno.Inval);
             }
             out = memory.range(out, 4);
             const dest = memory.slice(buf, bufLen);
-            const bytes = encoder.encode(node.target).subarray(0, dest.length);
+            const bytes = encoder.encode(node.readlink()).subarray(0, dest.length);
             dest.set(bytes);
             memory.view.setUint32(out, bytes.length, true);
             return Errno.Success;
@@ -242,7 +248,7 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             dstLen: number,
         ) {
             const node = lookup(fd, rights.linkSource, flags, src, srcLen);
-            if (node instanceof MemoryDirectory) {
+            if (isDirectory(node)) {
                 fail(Errno.Perm);
             }
             const target = entry(to, rights.linkTarget, memory.path(dst, dstLen), {
@@ -251,9 +257,10 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             if (target.node) {
                 fail(Errno.Exist);
             }
-            target.parent.entries.set(target.name, node);
-            node.links++;
-            target.parent.touch();
+            if (node.backend !== target.parent.backend) {
+                fail(Errno.Xdev);
+            }
+            target.parent.link(target.name, node);
             return Errno.Success;
         },
         path_rename(
@@ -272,35 +279,29 @@ export function pathImports(memory: GuestMemory, table: DescriptorTable) {
             const destination = memory.path(dst, dstLen);
             const target = entry(to, rights.renameTarget, destination, { directorySlash: true });
             // Only a directory can be renamed to a path with a trailing slash.
-            if (!(node instanceof MemoryDirectory) && destination.endsWith('/')) {
+            if (!isDirectory(node) && destination.endsWith('/')) {
                 fail(Errno.Notdir);
             }
-            if (target.node === node) {
+            if (target.node?.same(node)) {
                 return Errno.Success;
             }
-            if (node instanceof MemoryDirectory) {
-                if (containsDirectory(node, target.parent)) {
+            if (node.backend !== target.parent.backend) {
+                fail(Errno.Xdev);
+            }
+            if (isDirectory(node)) {
+                if (node.contains(target.parent)) {
                     fail(Errno.Inval);
                 }
-                if (target.node && !(target.node instanceof MemoryDirectory)) {
+                if (target.node && !isDirectory(target.node)) {
                     fail(Errno.Notdir);
                 }
-            } else if (target.node instanceof MemoryDirectory) {
+            } else if (isDirectory(target.node)) {
                 fail(Errno.Isdir);
             }
-            if (target.node instanceof MemoryDirectory && target.node.entries.size) {
+            if (isDirectory(target.node) && !target.node.isEmpty()) {
                 fail(Errno.Notempty);
             }
-            if (target.node) {
-                target.node.links--;
-            }
-            if (node instanceof MemoryDirectory) {
-                node.parent = target.parent;
-            }
-            source.parent.entries.delete(source.name);
-            target.parent.entries.set(target.name, node);
-            source.parent.touch();
-            target.parent.touch();
+            source.parent.rename(source.name, node, target.parent, target.name, target.node);
             return Errno.Success;
         },
     };

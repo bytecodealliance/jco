@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { WASI } from '@bytecodealliance/preview1-shim/browser';
 
 /** Load only the regular files and directories provided by the test runner. */
 function readTree(path) {
@@ -18,12 +17,17 @@ function readTree(path) {
     );
 }
 
+// The Node host mounts the runner's directory itself. The default host copies it into memory.
+const hostFilesystem = process.env.PREVIEW1_HOST === 'node';
+const { WASI } = await import(
+    hostFilesystem ? '@bytecodealliance/preview1-shim/node' : '@bytecodealliance/preview1-shim'
+);
 const [path, json] = process.argv.slice(2);
 const { args, env, root } = JSON.parse(json);
 const wasi = new WASI({
     args,
     env,
-    preopens: root ? { '/': readTree(root) } : {},
+    preopens: root ? { '/': hostFilesystem ? root : readTree(root) } : {},
     stdout: (bytes) => process.stdout.write(Buffer.from(bytes)),
     stderr: (bytes) => process.stderr.write(Buffer.from(bytes)),
 });

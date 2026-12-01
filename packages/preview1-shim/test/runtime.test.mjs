@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { WASI as Default } from '@bytecodealliance/preview1-shim';
 import { WASI } from '@bytecodealliance/preview1-shim/browser';
 import { WASI as Native } from '@bytecodealliance/preview1-shim/node';
@@ -29,19 +31,56 @@ async function guest(options = {}) {
     };
 }
 
-test('Node command reads a host preopen and writes to the selected output fd', async (t) => {
+/** Run a module script in a child Node process from the package root, so self-imports resolve. */
+function child(script, input) {
+    return spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        encoding: 'utf8',
+        input,
+    });
+}
+
+test('Node command reads a host preopen and writes to the process stdout', async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'jco-preview1-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
     await writeFile(join(dir, 'message'), message);
-    const output = await open(join(dir, 'stdout'), 'w');
-    try {
-        const wasi = new Native({ preopens: { '/': dir }, stdout: output.fd });
-        const instance = await WebAssembly.instantiate(command, wasi.getImportObject());
-        assert.equal(wasi.start(instance), 17);
-    } finally {
-        await output.close();
-    }
-    assert.equal(await readFile(join(dir, 'stdout'), 'utf8'), message);
+    const result = child(`
+        import { readFileSync } from 'node:fs';
+        import { WASI } from '@bytecodealliance/preview1-shim/node';
+        const wasi = new WASI({ preopens: { '/': ${JSON.stringify(dir)} } });
+        const module = new WebAssembly.Module(readFileSync(${JSON.stringify(fileURLToPath(new URL('./fixtures/command.wasm', import.meta.url)))}));
+        process.exitCode = wasi.start(new WebAssembly.Instance(module, wasi.getImportObject()));
+    `);
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout, message);
+    assert.equal(result.status, 17);
+});
+
+test('Node host reads the process stdin until end of input', () => {
+    const result = child(
+        `
+        import { readFileSync } from 'node:fs';
+        import { WASI } from '@bytecodealliance/preview1-shim/node';
+        const memory = new WebAssembly.Memory({ initial: 1 });
+        const module = new WebAssembly.Module(readFileSync(${JSON.stringify(fileURLToPath(new URL('./fixtures/reactor.wasm', import.meta.url)))}));
+        const wasi = new WASI();
+        wasi.initialize(new WebAssembly.Instance(module, { host: { memory } }));
+        const view = new DataView(memory.buffer);
+        for (;;) {
+            view.setUint32(0, 64, true);
+            view.setUint32(4, 5, true);
+            if (wasi.wasiImport.fd_read(0, 0, 1, 8)) throw new Error('fd_read failed');
+            const count = view.getUint32(8, true);
+            if (!count) break;
+            view.setUint32(4, count, true);
+            if (wasi.wasiImport.fd_write(1, 0, 1, 12)) throw new Error('fd_write failed');
+        }
+    `,
+        message,
+    );
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout, message);
+    assert.equal(result.status, 0);
 });
 
 test('browser command reads its mount after memory growth and returns proc_exit status', async () => {
@@ -232,7 +271,7 @@ test('a removed directory cannot gain entries through an open descriptor', async
     assert.equal(abi.path_create_directory(fd, 67, 3), 44);
 });
 
-test('path errors match the native host and Linux final-component rules', async (t) => {
+test('memory and host filesystems report the same path errors', async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'jco-preview1-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
     const encoder = new TextEncoder();
@@ -257,14 +296,22 @@ test('path errors match the native host and Linux final-component rules', async 
         ['unlink .', 31, (abi, at) => abi.path_unlink_file(3, ...at('.'))],
         ['mkdir e/..', 20, (abi, at) => abi.path_create_directory(3, ...at('e/..'))],
         ['rmdir e/..', 55, (abi, at) => abi.path_remove_directory(3, ...at('e/..'))],
-        // The native host normalizes `e/.` to `e`. Linux rejects a final `.` with EINVAL.
-        ['rmdir e/.', 28, (abi, at) => abi.path_remove_directory(3, ...at('e/.')), 'browser'],
+        ['rmdir e/.', 28, (abi, at) => abi.path_remove_directory(3, ...at('e/.'))],
+        ['rename . to g', 10, (abi, at) => abi.path_rename(3, ...at('.'), 3, ...at('g', 96))],
+        ['link f to g/', 44, (abi, at) => abi.path_link(3, 0, ...at('f'), 3, ...at('g/', 96))],
+        [
+            'open a missing directory',
+            44,
+            (abi, at) => abi.path_open(3, 0, ...at('zz/'), 0, 2n, 0n, 0, 0),
+        ],
+        [
+            'open .. above the mount',
+            76,
+            (abi, at) => abi.path_open(3, 0, ...at('../x'), 0, 2n, 0n, 0, 0),
+        ],
     ];
-    for (const [name, errno, call, only] of cases) {
+    for (const [name, errno, call] of cases) {
         for (const Runtime of [WASI, Native]) {
-            if (only && Runtime === Native) {
-                continue;
-            }
             const root = await mkdtemp(join(dir, 'case-'));
             await writeFile(join(root, 'f'), 'x');
             await mkdir(join(root, 'd'));
@@ -282,7 +329,7 @@ test('path errors match the native host and Linux final-component rules', async 
             assert.equal(
                 call(wasi.wasiImport, at),
                 errno,
-                `${name} (${Runtime === WASI ? 'browser' : 'node'})`,
+                `${name} (${Runtime === WASI ? 'memory' : 'host'})`,
             );
         }
     }
@@ -326,4 +373,82 @@ test('CPU-time clocks are supported and bounded by elapsed time', async () => {
     assert.equal(view.getUint32(128, true), 1);
     assert.equal(view.getBigUint64(64, true), 9n);
     assert.equal(view.getUint16(72, true), 0);
+});
+
+test(
+    'host lookups stay below the directory descriptor',
+    { skip: process.platform === 'win32' && 'creating symlinks needs privileges on Windows' },
+    async (t) => {
+        const dir = await mkdtemp(join(tmpdir(), 'jco-preview1-'));
+        t.after(() => rm(dir, { recursive: true, force: true }));
+        const root = join(dir, 'root');
+        const outside = join(dir, 'outside');
+        await mkdir(join(root, 'sub'), { recursive: true });
+        await mkdir(outside);
+        await writeFile(join(outside, 'secret'), 'secret');
+        await symlink(join(outside, 'secret'), join(root, 'absolute'));
+        await symlink('../outside/secret', join(root, 'relative'));
+        await symlink('sub/../../outside', join(root, 'nested'));
+
+        const memory = new WebAssembly.Memory({ initial: 1 });
+        const wasi = new Native({ preopens: { '/': root } });
+        wasi.initialize(await WebAssembly.instantiate(reactor, { host: { memory } }));
+        const abi = wasi.wasiImport;
+        const view = new DataView(memory.buffer);
+        const at = (text) => {
+            const data = new TextEncoder().encode(text);
+            new Uint8Array(memory.buffer).set(data, 64);
+            return [64, data.length];
+        };
+        for (const path of [
+            'absolute',
+            'relative',
+            'nested/secret',
+            '../outside/secret',
+            'sub/../../outside',
+        ]) {
+            assert.equal(abi.path_open(3, 1, ...at(path), 0, 2n, 0n, 0, 0), 76, path);
+        }
+
+        // A directory replaced by a symlink after its descriptor was opened is refused.
+        assert.equal(abi.path_open(3, 0, ...at('sub'), 2, (1n << 13n) | (1n << 18n), 2n, 0, 0), 0);
+        const sub = view.getUint32(0, true);
+        await rename(join(root, 'sub'), join(dir, 'moved'));
+        await symlink(outside, join(root, 'sub'));
+        assert.equal(abi.path_filestat_get(sub, 0, ...at('secret'), 128), 76);
+        assert.equal(abi.path_open(sub, 0, ...at('secret'), 0, 2n, 0n, 0, 0), 76);
+    },
+);
+
+test('host files written by a guest are readable from the host and from readFile', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'jco-preview1-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    const wasi = new Native({ preopens: { '/work': dir, '/mem': { file: 'x' } } });
+    wasi.initialize(await WebAssembly.instantiate(reactor, { host: { memory } }));
+    const abi = wasi.wasiImport;
+    const view = new DataView(memory.buffer);
+    const bytes = new Uint8Array(memory.buffer);
+    const put = (text, offset) => {
+        const data = new TextEncoder().encode(text);
+        bytes.set(data, offset);
+        return [offset, data.length];
+    };
+    // O_CREAT | O_TRUNC, with write, seek and stat rights.
+    assert.equal(
+        abi.path_open(3, 0, ...put('out.txt', 64), 9, 64n | 4n | (1n << 21n), 0n, 0, 0),
+        0,
+    );
+    const fd = view.getUint32(0, true);
+    put(message, 256);
+    view.setUint32(0, 256, true);
+    view.setUint32(4, new TextEncoder().encode(message).length, true);
+    assert.equal(abi.fd_write(fd, 0, 1, 8), 0);
+    assert.equal(abi.fd_close(fd), 0);
+    assert.equal(await readFile(join(dir, 'out.txt'), 'utf8'), message);
+    assert.equal(new TextDecoder().decode(wasi.readFile('/work', 'out.txt')), message);
+
+    // Links and renames cannot move entries between the host and memory.
+    assert.equal(abi.path_rename(4, ...put('file', 64), 3, ...put('moved', 96)), 75);
+    assert.equal(abi.path_link(3, 0, ...put('out.txt', 64), 4, ...put('linked', 96)), 75);
 });

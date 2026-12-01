@@ -24,7 +24,11 @@ async function serveFixtures(t) {
         }
 
         const path = request.url ?? '';
-        if (!/^\/(?:dist\/browser\/[\w-]+\.js|test\/fixtures\/[\w-]+\.(?:wasm|mjs))$/.test(path)) {
+        if (
+            !/^\/(?:dist\/(?:browser|common)\/[\w-]+\.js|test\/fixtures\/[\w-]+\.(?:wasm|mjs))$/.test(
+                path,
+            )
+        ) {
             response.writeHead(404).end();
             return;
         }

@@ -1,7 +1,7 @@
 import { checkRights, encoder, Errno, fail, GuestMemory, rights } from './abi.js';
 import { DescriptorTable, transferVectors } from './descriptors.js';
-import { MemoryFile } from './filesystem.js';
 import { writeStat } from './paths.js';
+import { timeChange, type FileHandle } from './vfs.js';
 
 /** Directory cookies index a snapshot so a split dirent can be retried with the same cookie. */
 function readDirectory(
@@ -18,11 +18,7 @@ function readDirectory(
     const dest = memory.slice(buf, len);
     out = memory.range(out, 4);
     if (cookie === 0n || !descriptor.entries) {
-        descriptor.entries = [
-            ['.', directory],
-            ['..', directory.parent ?? directory],
-            ...directory.entries,
-        ];
+        descriptor.entries = directory.listing();
     }
     const entries = descriptor.entries;
     const header = new DataView(new ArrayBuffer(24));
@@ -32,12 +28,12 @@ function readDirectory(
         index < entries.length && used < dest.length;
         index++
     ) {
-        const [name, node] = entries[index];
+        const [name, ino, type] = entries[index];
         const bytes = encoder.encode(name);
         header.setBigUint64(0, BigInt(index + 1), true);
-        header.setBigUint64(8, node.id, true);
+        header.setBigUint64(8, ino, true);
         header.setUint32(16, bytes.length, true);
-        header.setUint8(20, node.type);
+        header.setUint8(20, type);
         for (const part of [new Uint8Array(header.buffer), bytes]) {
             const count = Math.min(part.length, dest.length - used);
             dest.set(part.subarray(0, count), used);
@@ -53,9 +49,9 @@ export function fdImports(memory: GuestMemory, table: DescriptorTable) {
         return table.get(fd).mount ?? fail(Errno.Badf);
     }
 
-    function file(fd: number, right: bigint): MemoryFile {
+    function file(fd: number, right: bigint): FileHandle {
         const { node } = table.get(fd, right);
-        if (!(node instanceof MemoryFile)) {
+        if (node.kind !== 'file') {
             fail(Errno.Badf);
         }
         return node;
@@ -103,9 +99,9 @@ export function fdImports(memory: GuestMemory, table: DescriptorTable) {
             return Errno.Success;
         },
         fd_filestat_get: (fd: number, out: number) =>
-            writeStat(memory, out, table.get(fd, rights.stat).node),
+            writeStat(memory, out, table.get(fd, rights.stat).node.stat()),
         fd_filestat_set_times(fd: number, atime: bigint, mtime: bigint, flags: number) {
-            table.get(fd, rights.times).node.setTimes(atime, mtime, flags);
+            table.get(fd, rights.times).node.setTimes(timeChange(atime, mtime, flags));
             return Errno.Success;
         },
         fd_filestat_set_size(fd: number, size: bigint) {
@@ -115,7 +111,7 @@ export function fdImports(memory: GuestMemory, table: DescriptorTable) {
         fd_allocate(fd: number, offset: bigint, length: bigint) {
             const node = file(fd, rights.allocate);
             const end = BigInt.asUintN(64, offset) + BigInt.asUintN(64, length);
-            if (end > BigInt(node.size)) {
+            if (end > node.size()) {
                 node.resize(end);
             }
             return Errno.Success;
@@ -123,7 +119,8 @@ export function fdImports(memory: GuestMemory, table: DescriptorTable) {
         fd_seek(fd: number, delta: bigint, whence: number, out: number) {
             const handle = table.get(fd, whence === 1 && delta === 0n ? rights.tell : rights.seek);
             out = memory.range(out, 8);
-            if (!(handle.node instanceof MemoryFile)) {
+            const { node } = handle;
+            if (node.kind !== 'file') {
                 fail(Errno.Spipe);
             }
             let offset = delta;
@@ -134,7 +131,7 @@ export function fdImports(memory: GuestMemory, table: DescriptorTable) {
                     offset += handle.offset;
                     break;
                 case 2:
-                    offset += BigInt(handle.node.size);
+                    offset += node.size();
                     break;
                 default:
                     fail(Errno.Inval);
@@ -171,16 +168,30 @@ export function fdImports(memory: GuestMemory, table: DescriptorTable) {
         },
         fd_readdir: (fd: number, buf: number, len: number, cookie: bigint, out: number) =>
             readDirectory(memory, table, fd, buf, len, cookie, out),
-        fd_advise(fd: number, _offset: bigint, _len: bigint, advice: number) {
-            table.get(fd, rights.advise);
-            return advice >= 0 && advice <= 5 ? Errno.Success : Errno.Inval;
+        fd_advise(fd: number, offset: bigint, len: bigint, advice: number) {
+            const { node } = table.get(fd, rights.advise);
+            if (advice < 0 || advice > 5) {
+                fail(Errno.Inval);
+            }
+            if (node.kind === 'file') {
+                node.advise(BigInt.asUintN(64, offset), BigInt.asUintN(64, len), advice);
+            }
+            return Errno.Success;
         },
         fd_sync(fd: number) {
-            table.get(fd, rights.sync);
+            const { node } = table.get(fd, rights.sync);
+            if (node.kind === 'file') {
+                node.sync(false);
+            } else if (node.kind === 'directory') {
+                node.sync();
+            }
             return Errno.Success;
         },
         fd_datasync(fd: number) {
-            table.get(fd, rights.datasync);
+            const { node } = table.get(fd, rights.datasync);
+            if (node.kind === 'file') {
+                node.sync(true);
+            }
             return Errno.Success;
         },
     };

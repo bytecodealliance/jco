@@ -1,22 +1,35 @@
-import type { WASIImports } from '../common/imports.js';
-import { WASI as NativeWASI, type WASIOptions as NativeOptions } from 'node:wasi';
+import { memoryPlatform } from '../browser/index.js';
+import type { Directory } from '../common/memory.js';
+import { type Platform, WASIBase, type WASIOptions as Options } from '../common/wasi.js';
+import { HostDirectory, processInput, processOutput } from './host.js';
 
 export type { WASIImports } from '../common/imports.js';
-export type WASIOptions = Omit<NativeOptions, 'version'>;
+export type { Directory } from '../common/memory.js';
 
-/** Run a Preview 1 command or reactor with Node's synchronous host descriptors. */
-export class WASI extends NativeWASI {
-    declare readonly wasiImport: WASIImports;
+/** A preopen is either an in-memory directory tree or the path of a host directory. */
+export type WASIOptions = Options<Directory | string>;
 
+/** Host directories, the process's standard streams and its CPU time. */
+export const nodePlatform: Platform<Directory | string> = {
+    mount(value, memory, name) {
+        return typeof value === 'string'
+            ? HostDirectory.mount(value)
+            : memoryPlatform.mount(value, memory, name);
+    },
+    stdin: () => processInput(0),
+    output: (fd) => processOutput(fd),
+    cpuClock: () => () => {
+        const { user, system } = process.cpuUsage();
+        return BigInt(user + system) * 1000n;
+    },
+};
+
+/**
+ * A WASI Preview 1 host for Node.js. It shares every guest-visible behavior with the in-memory
+ * host and adds host directories as preopens.
+ */
+export class WASI extends WASIBase<Directory | string> {
     constructor(options: WASIOptions = {}) {
-        super({ returnOnExit: true, ...options, version: 'preview1' });
-    }
-
-    /** Matches the browser host. Native output goes straight to host descriptors, so nothing is held. */
-    flush(): void {}
-
-    /** Imports suitable for WebAssembly.instantiate, including alongside other host modules. */
-    override getImportObject() {
-        return { wasi_snapshot_preview1: this.wasiImport };
+        super(options, nodePlatform);
     }
 }

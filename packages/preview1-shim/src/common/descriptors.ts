@@ -1,6 +1,5 @@
 import {
     checkRights,
-    decodable,
     directoryRights,
     encoder,
     Errno,
@@ -12,49 +11,84 @@ import {
     WasiError,
 } from './abi.js';
 import {
-    type Directory,
-    Inode,
-    MemoryDirectory,
-    MemoryFile,
-    MemoryFilesystem,
+    type DirectoryNode,
+    type FileHandle,
+    type FileNode,
+    isDirectory,
+    realtime,
     resolve,
-} from './filesystem.js';
+    type Stat,
+    type TimeChange,
+} from './vfs.js';
 
-export interface WASIOptions {
-    args?: readonly string[];
-    env?: Readonly<Record<string, string>>;
-    /** Map guest mount names to nested directories. Strings are UTF-8 file contents. */
-    preopens?: Readonly<Record<string, Directory>>;
-    /** A finite byte stream. Reads after the last byte succeed with zero bytes. */
-    stdin?: Uint8Array;
-    /** Receives a borrowed view synchronously. Copy to retain it after returning. */
-    stdout?: (bytes: Uint8Array) => void;
-    stderr?: (bytes: Uint8Array) => void;
+/** Byte-oriented standard I/O. Hosts supply these for descriptors 0, 1 and 2. */
+export interface DeviceIO {
+    /** Read at the descriptor's offset. Zero means end of input. */
+    read?(into: Uint8Array, offset: bigint): number;
+    /** Receives a view borrowed from guest memory for the duration of the call. */
+    write?(bytes: Uint8Array): void;
+    /** Bytes ready to read, for poll_oneoff. Unknown availability reports zero. */
+    available?(offset: bigint): bigint;
+    /** Emit anything held back, such as an unterminated console line. */
+    flush?(): void;
 }
 
-/** Console methods print whole lines, while a single UTF-8 sequence can span WASI writes. */
-function consoleSink(print: (line: string) => void) {
-    const decoder = new TextDecoder();
-    let pending = '';
+/** A finite byte stream. Reads after the last byte succeed with zero bytes. */
+export function bytesInput(data: Uint8Array): DeviceIO {
     return {
-        write(bytes: Uint8Array) {
-            const text = decoder.decode(decodable(bytes), { stream: true });
-            let start = 0;
-            for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', start)) {
-                print(pending + text.slice(start, end));
-                pending = '';
-                start = end + 1;
-            }
-            pending += text.slice(start);
+        read(into, offset) {
+            const chunk = data.subarray(Number(offset), Number(offset) + into.length);
+            into.set(chunk);
+            return chunk.length;
         },
-        flush() {
-            pending += decoder.decode();
-            if (pending) {
-                print(pending);
-            }
-            pending = '';
-        },
+        available: (offset) => BigInt(data.length) - offset,
     };
+}
+
+export class Device {
+    readonly kind = 'device';
+    readonly type = Filetype.Character;
+    private atime = realtime();
+    private mtime = this.atime;
+    private ctime = this.atime;
+
+    constructor(
+        readonly ino: bigint,
+        readonly io: DeviceIO,
+    ) {}
+
+    stat(): Stat {
+        return {
+            dev: 0n,
+            ino: this.ino,
+            type: this.type,
+            nlink: 1n,
+            size: 0n,
+            atime: this.atime,
+            mtime: this.mtime,
+            ctime: this.ctime,
+        };
+    }
+
+    setTimes({ atime, mtime }: TimeChange): void {
+        this.atime = atime ?? this.atime;
+        this.mtime = mtime ?? this.mtime;
+        this.ctime = realtime();
+    }
+}
+
+export type Opened = DirectoryNode | FileHandle | Device;
+
+export class Descriptor {
+    entries?: [name: string, ino: bigint, type: Filetype][];
+    offset = 0n;
+    constructor(
+        readonly node: Opened,
+        public base: bigint,
+        public inheriting = 0n,
+        public flags = 0,
+        readonly mount?: Uint8Array,
+    ) {}
 }
 
 /** Host-facing failures follow Node's fs errors: a `code` property and a message naming it. */
@@ -64,66 +98,45 @@ const readErrors = new Map<Errno, [code: string, reason: string]>([
     [Errno.Isdir, ['EISDIR', 'not a regular file']],
     [Errno.Loop, ['ELOOP', 'too many symbolic links']],
     [Errno.Notcapable, ['ENOTCAPABLE', 'path leaves the mount']],
+    [Errno.Acces, ['EACCES', 'permission denied']],
 ]);
 
 function hostError(code: string, reason: string): Error & { code: string } {
     return Object.assign(new Error(`${code}: ${reason}`), { code });
 }
 
-export class Device extends Inode {
-    constructor(
-        id: bigint,
-        readonly input?: Uint8Array,
-        readonly output?: (bytes: Uint8Array) => void,
-        readonly flush?: () => void,
-    ) {
-        super(id, Filetype.Character);
+function readAll(file: FileHandle): Uint8Array {
+    const size = file.size();
+    if (size > 0xffff_ffffn) {
+        fail(Errno.Fbig);
     }
+    const bytes = new Uint8Array(Number(size));
+    let used = 0;
+    while (used < bytes.length) {
+        const count = file.read(bytes.subarray(used), BigInt(used));
+        if (!count) {
+            break;
+        }
+        used += count;
+    }
+    return used === bytes.length ? bytes : bytes.slice(0, used);
 }
 
-export class Descriptor {
-    entries?: [string, Inode][];
-    offset = 0n;
-    constructor(
-        readonly node: Inode,
-        public base: bigint,
-        public inheriting = 0n,
-        public flags = 0,
-        readonly mount?: Uint8Array,
-    ) {}
-}
-
-/** Guest descriptors have independent offsets and rights, including after reopening an inode. */
+/** Guest descriptors have independent offsets and rights, including after reopening a file. */
 export class DescriptorTable {
-    readonly fs = new MemoryFilesystem();
-    private readonly mounts = new Map<string, MemoryDirectory>();
+    private readonly mounts = new Map<string, DirectoryNode>();
     private readonly descriptors = new Map<number, Descriptor>();
     private next = 0;
 
-    constructor(options: WASIOptions) {
+    constructor(
+        stdio: readonly [Device, Device, Device],
+        mounts: Iterable<[string, DirectoryNode]>,
+    ) {
         const common = rights.stat | rights.setFlags | rights.poll;
-        const input = new Device(
-            this.fs.id(),
-            options.stdin ? new Uint8Array(options.stdin) : new Uint8Array(),
-        );
-        this.add(new Descriptor(input, common | rights.read));
-        for (const [write, print] of [
-            [options.stdout, console.log],
-            [options.stderr, console.error],
-        ] as const) {
-            const sink = write ? { write, flush: undefined } : consoleSink(print);
-            this.add(
-                new Descriptor(
-                    new Device(this.fs.id(), undefined, sink.write, sink.flush),
-                    common | rights.write,
-                ),
-            );
-        }
-        for (const [mount, dir] of Object.entries(options.preopens ?? {})) {
-            if (mount.includes('\0')) {
-                throw new TypeError('preopen name contains NUL');
-            }
-            const root = this.fs.directory(dir);
+        this.add(new Descriptor(stdio[0], common | rights.read));
+        this.add(new Descriptor(stdio[1], common | rights.write));
+        this.add(new Descriptor(stdio[2], common | rights.write));
+        for (const [mount, root] of mounts) {
             this.mounts.set(mount, root);
             this.add(
                 new Descriptor(
@@ -144,10 +157,15 @@ export class DescriptorTable {
         }
         try {
             const { node } = resolve(root, path || fail(Errno.Noent), true);
-            if (!(node instanceof MemoryFile)) {
-                fail(Errno.Isdir);
+            if (isDirectory(node) || !node || !('open' in node)) {
+                return fail(Errno.Isdir);
             }
-            return node.contents();
+            const file = (node as FileNode).open(true, false, false);
+            try {
+                return readAll(file);
+            } finally {
+                file.close();
+            }
         } catch (error) {
             if (!(error instanceof WasiError)) {
                 throw error;
@@ -184,9 +202,9 @@ export class DescriptorTable {
         return descriptor;
     }
 
-    directory(fd: number, required: bigint): MemoryDirectory {
+    directory(fd: number, required: bigint): DirectoryNode {
         const { node } = this.get(fd, required);
-        if (!(node instanceof MemoryDirectory)) {
+        if (node.kind !== 'directory') {
             fail(Errno.Notdir);
         }
         return node;
@@ -194,11 +212,13 @@ export class DescriptorTable {
 
     close(fd: number): void {
         const { node } = this.get(fd);
-        if (node instanceof Device) {
-            node.flush?.();
-        }
         this.descriptors.delete(fd >>> 0);
         this.next = Math.min(this.next, fd >>> 0);
+        if (node.kind === 'device') {
+            node.io.flush?.();
+        } else {
+            node.close();
+        }
     }
 
     renumber(from: number, to: number): void {
@@ -214,8 +234,18 @@ export class DescriptorTable {
 
     flush(): void {
         for (const { node } of this.descriptors.values()) {
-            if (node instanceof Device) {
-                node.flush?.();
+            if (node.kind === 'device') {
+                node.io.flush?.();
+            }
+        }
+    }
+
+    /** Release host resources held by open files once a command has exited. */
+    closeFiles(): void {
+        for (const [fd, { node }] of this.descriptors) {
+            if (node.kind === 'file') {
+                this.descriptors.delete(fd);
+                node.close();
             }
         }
     }
@@ -228,25 +258,19 @@ function transfer(
     write: boolean,
 ): number {
     const { node } = descriptor;
-    if (node instanceof MemoryFile) {
-        if (!write) {
-            return node.read(bytes, offset);
-        }
-        node.write(bytes, offset);
-        return bytes.length;
+    if (node.kind === 'file') {
+        return write ? node.write(bytes, offset) : node.read(bytes, offset);
     }
-    if (!(node instanceof Device)) {
+    if (node.kind === 'directory') {
         return fail(Errno.Isdir);
     }
-    if (write && node.output) {
+    if (write && node.io.write) {
         const count = bytes.length;
-        node.output(bytes);
+        node.io.write(bytes);
         return count;
     }
-    if (!write && node.input) {
-        const chunk = node.input.subarray(Number(offset), Number(offset) + bytes.length);
-        bytes.set(chunk);
-        return chunk.length;
+    if (!write && node.io.read) {
+        return node.io.read(bytes, offset);
     }
     return fail(Errno.Badf);
 }
@@ -268,8 +292,13 @@ export function transferVectors(
     count >>>= 0;
     iovs = memory.range(iovs, count * 8);
     let offset = position === undefined ? descriptor.offset : BigInt.asUintN(64, position);
-    if (write && position === undefined && descriptor.flags & 1) {
-        offset = BigInt(descriptor.node.size);
+    if (
+        write &&
+        position === undefined &&
+        descriptor.flags & 1 &&
+        descriptor.node.kind === 'file'
+    ) {
+        offset = descriptor.node.size();
     }
 
     // Snapshot multi-vector metadata: read buffers may overlap the table, and host sinks can grow memory.
@@ -319,7 +348,7 @@ export function transferVectors(
         if (position === undefined) {
             descriptor.offset = offset;
         }
-        if (descriptor.node instanceof Device && write) {
+        if (descriptor.node.kind === 'device' && write) {
             memory.refresh();
         }
         if (moved < length) {

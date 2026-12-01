@@ -1,0 +1,19 @@
+version = 1
+
+# Node's fs API sets times from a double number of seconds, which resolves about 240 ns today.
+# These tests move a timestamp by 100 ns and expect to read it back exactly. Remove them once
+# the Node host sets timestamps in nanoseconds.
+[[suite]]
+name = "WASI Rust tests [wasm32-wasip1]"
+
+[[suite.test]]
+name = "fd_filestat_set"
+expected = "fail"
+
+[[suite.test]]
+name = "path_filestat"
+expected = "fail"
+
+[[suite.test]]
+name = "symlink_filestat"
+expected = "fail"
