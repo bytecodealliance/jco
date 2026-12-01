@@ -2,9 +2,13 @@ import { Errno, fail, GuestMemory, rights, WasiError } from './abi.js';
 import { DescriptorTable } from './descriptors.js';
 import { realtime } from './vfs.js';
 
-export function monotonic(): bigint {
-    return BigInt(Math.floor(performance.now() * 1_000_000));
-}
+const hrtime = (globalThis as { process?: { hrtime?: { bigint?: () => bigint } } }).process?.hrtime
+    ?.bigint;
+
+/** Nanoseconds from an arbitrary origin. Server runtimes expose an integer clock directly. */
+export const monotonic: () => bigint = hrtime
+    ? () => hrtime()
+    : () => BigInt(Math.floor(performance.now() * 1_000_000));
 
 /** Reads the process and thread CPU-time clocks, in nanoseconds. */
 export type CpuClock = () => bigint;
