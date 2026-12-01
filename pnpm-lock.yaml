@@ -694,6 +694,18 @@ importers:
         specifier: 'catalog:'
         version: 2.0.2
 
+  packages/preview1-shim:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.12.4
+        version: 24.19.2
+      puppeteer:
+        specifier: 'catalog:'
+        version: 25.16.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/preview2-shim:
     dependencies:
       '@bytecodealliance/jco-node-fs':
