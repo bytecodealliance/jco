@@ -6,6 +6,7 @@ const PROJECTS = new Set([
   "jco-cm-runtime",
   "jco-std",
   "js-component-bindgen",
+  "preview1-shim",
   "preview2-shim",
   "preview3-shim",
   "rolldown-plugin-jco",

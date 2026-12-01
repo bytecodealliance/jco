@@ -16,6 +16,7 @@ on:
           - jco-cm-runtime
           - jco-std
           - js-component-bindgen
+          - preview1-shim
           - preview2-shim
           - preview3-shim
           - rolldown-plugin-jco
@@ -125,6 +126,12 @@ jobs:
               export IS_JS_PROJECT=true;
               ;;
             jco-std)
+              export PROJECT_DIR="$PWD/packages/$PROJECT";
+              CURRENT_VERSION="$(node -e "process.stdout.write(require(process.env.PROJECT_DIR + '/package.json').version)")";
+              export CURRENT_VERSION;
+              export IS_JS_PROJECT=true;
+              ;;
+            preview1-shim)
               export PROJECT_DIR="$PWD/packages/$PROJECT";
               CURRENT_VERSION="$(node -e "process.stdout.write(require(process.env.PROJECT_DIR + '/package.json').version)")";
               export CURRENT_VERSION;
