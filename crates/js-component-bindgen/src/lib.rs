@@ -594,6 +594,41 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "wit-parser-262")]
+    #[test]
+    fn types_make_properties_readonly_without_their_gated_setter() {
+        let mut resolve = Resolve::default();
+        resolve.features.insert("writes".to_string());
+        let package = resolve
+            .push_str(
+                "accessors.wit",
+                r#"
+            package test:accessors@1.0.0;
+            interface api {
+                @since(version = 1.0.0)
+                value: get() -> u32;
+                @unstable(feature = writes)
+                value: set(v: u32);
+            }
+            world example { export api; }
+        "#,
+            )
+            .unwrap();
+        let world = resolve.select_world(&[package], Some("example")).unwrap();
+        // The setter was parsed, but its feature is not enabled for generation.
+        resolve.features.clear();
+        let files = generate_types("example", resolve, world, TranspileOpts::default()).unwrap();
+        let declarations = files
+            .iter()
+            .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            declarations.contains("export const value: number;"),
+            "{declarations}"
+        );
+    }
+
     const FLAGS_WIT: &str = r#"
         package test:flag-values;
 
