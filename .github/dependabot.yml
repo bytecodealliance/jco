@@ -13,6 +13,7 @@ updates:
   - package-ecosystem: 'npm'
     directories:
       - '/'
+      - '/packages/preview1-shim'
       - '/packages/preview2-shim'
       - '/packages/preview3-shim'
       - '/packages/jco-node-fs'

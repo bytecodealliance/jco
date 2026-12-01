@@ -17,6 +17,8 @@ on:
       - "jco-cm-runtime-v[0-9]+.[0-9]+.[0-9]+-*"
       - "jco-std-v[0-9]+.[0-9]+.[0-9]+*"
       - "jco-std-v[0-9]+.[0-9]+.[0-9]+-*"
+      - "preview1-shim-v[0-9]+.[0-9]+.[0-9]+*"
+      - "preview1-shim-v[0-9]+.[0-9]+.[0-9]+-*"
       - "preview2-shim-v[0-9]+.[0-9]+.[0-9]+*"
       - "preview2-shim-v[0-9]+.[0-9]+.[0-9]+-*"
       - "preview3-shim-v[0-9]+.[0-9]+.[0-9]+*"
@@ -38,6 +40,8 @@ on:
       - "prep-release-jco-cm-runtime-v[0-9]+.[0-9]+.[0-9]+-*"
       - "prep-release-jco-std-v[0-9]+.[0-9]+.[0-9]+*"
       - "prep-release-jco-std-v[0-9]+.[0-9]+.[0-9]+-*"
+      - "prep-release-preview1-shim-v[0-9]+.[0-9]+.[0-9]+*"
+      - "prep-release-preview1-shim-v[0-9]+.[0-9]+.[0-9]+-*"
       - "prep-release-preview2-shim-v[0-9]+.[0-9]+.[0-9]+*"
       - "prep-release-preview2-shim-v[0-9]+.[0-9]+.[0-9]+-*"
       - "prep-release-preview3-shim-v[0-9]+.[0-9]+.[0-9]+*"
@@ -61,6 +65,7 @@ on:
           - jco-cm-runtime
           - jco-std
           - js-component-bindgen
+          - preview1-shim
           - preview2-shim
           - preview3-shim
           - rolldown-plugin-jco
@@ -204,6 +209,15 @@ jobs:
               export IS_JS_PROJECT=true;
               export ARTIFACTS_GLOB="packages/jco-std/bytecodealliance-jco-std-*.tgz";
               export ARTIFACT_NAME="bytecodealliance-jco-std-$NEXT_VERSION.tgz";
+              ;;
+            preview1-shim)
+              export PROJECT_DIR="$PWD/packages/$PROJECT";
+              export PROJECT_PACKAGE_NAME="@bytecodealliance/$PROJECT";
+              CURRENT_VERSION=$(node -e "process.stdout.write(require(process.env.PROJECT_DIR + '/package.json').version)");
+              export CURRENT_VERSION;
+              export IS_JS_PROJECT=true;
+              export ARTIFACTS_GLOB="packages/preview1-shim/bytecodealliance-preview1-shim-*.tgz";
+              export ARTIFACT_NAME="bytecodealliance-preview1-shim-$NEXT_VERSION.tgz";
               ;;
             preview2-shim)
               export PROJECT_DIR="$PWD/packages/$PROJECT";
