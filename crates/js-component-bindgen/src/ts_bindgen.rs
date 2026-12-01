@@ -2033,6 +2033,16 @@ impl<'a> TsInterface<'a> {
         if interface_property && accessor == Some(Accessor::Set) {
             return;
         }
+        // A property is writable only if its setter survives feature gating.
+        let writable = interface_property
+            && interface.is_some_and(|interface| {
+                let setter = format!("[set]{}", func.item_name());
+                interface.functions.get(&setter).is_some_and(|setter| {
+                    let package = &self.resolve.packages[interface.package.unwrap()];
+                    feature_gate_allowed(self.resolve, package, &setter.stability, &setter.name)
+                        .unwrap_or(false)
+                })
+            });
         let host_implemented = self.host_implemented;
         let throws_tag = self.throws_tag(func, meta);
         let future_result_tag = self.future_result_tag(func, requires_async_porcelain, meta);
@@ -2078,12 +2088,7 @@ impl<'a> TsInterface<'a> {
         iface.doc_tags.clear();
 
         if interface_property {
-            let setter = format!("[set]{}", func.item_name());
-            let keyword = if interface.unwrap().functions.contains_key(&setter) {
-                "let"
-            } else {
-                "const"
-            };
+            let keyword = if writable { "let" } else { "const" };
             if let Some(local) = renamed_local_name {
                 let declare = if iface.is_guest { "" } else { "declare " };
                 iface.src.push_str(&format!("{declare}{keyword} {local}: "));
@@ -2121,7 +2126,7 @@ impl<'a> TsInterface<'a> {
                         iface.src.push_str("static ");
                         static_member_name(func.item_name())
                     } else {
-                        out_name.clone()
+                        escaped_name.clone()
                     };
                     if let Some(accessor) = accessor {
                         iface.src.push_str(accessor.keyword());
