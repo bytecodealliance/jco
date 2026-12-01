@@ -190,7 +190,11 @@ Supply an imported interface's properties on the interface object passed to
 `--map 'test:example/settings=./host.js#settings'` selects the named object
 `settings`. An unmapped module can export an object with the properties as its
 default export. Getter-only imports can also read live named module exports.
+A module whose properties include a setter must export them on a default
+object, because module namespace bindings cannot be assigned from outside.
 Ordinary functions and resource classes keep their existing named imports.
+Imported accessors are not supported with direct optimized import bindings,
+and script engines do not support accessors yet.
 
 At world scope, ES module exports use callable names. For example, a getter and
 setter named `current-size` export `$getCurrentSize()` and

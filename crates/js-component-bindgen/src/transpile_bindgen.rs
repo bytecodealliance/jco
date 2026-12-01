@@ -556,6 +556,20 @@ fn is_sync_import_leaf(component: &ComponentTranslation, types: &ComponentTypes)
             })
 }
 
+/// The name of the first accessor function that the world imports, if any.
+fn imported_accessor(resolve: &Resolve, world: WorldId) -> Option<String> {
+    resolve.worlds[world]
+        .imports
+        .values()
+        .flat_map(|item| match item {
+            WorldItem::Function(func) => vec![func],
+            WorldItem::Interface { id, .. } => resolve.interfaces[*id].functions.values().collect(),
+            WorldItem::Type { .. } => Vec::new(),
+        })
+        .find(|func| accessor(&func.kind).is_some())
+        .map(|func| func.name.clone())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn transpile_bindgen(
     name: &str,
@@ -579,6 +593,17 @@ pub fn transpile_bindgen(
             (imports.into_iter().collect(), exports.into_iter().collect())
         }
     };
+
+    // A direct optimized import is itself the lowering factory. A host property
+    // has no such function, and calling its getter or setter during
+    // initialization would run host code without its receiver.
+    if matches!(opts.import_bindings, Some(BindingsMode::DirectOptimized))
+        && let Some(name) = imported_accessor(resolve, id)
+    {
+        anyhow::bail!(
+            "imported WIT accessor {name} is not supported with direct optimized import bindings"
+        );
+    }
 
     let mut bindgen = JsBindgen {
         local_names: LocalNames::default(),
@@ -5101,15 +5126,17 @@ impl<'a> Instantiator<'a, '_> {
             func.item_name().to_lower_camel_case()
         };
         // Keep the interface object so a host accessor is evaluated on every call.
-        let interface_owner =
-            (placement == Placement::Freestanding && accessor.is_some() && iface_name.is_some())
-                .then(|| {
-                    self.bindgen.esm_bindgen.import_interface_object(
-                        &import_specifier,
-                        maybe_iface_member.as_deref(),
-                        &mut self.bindgen.local_names,
-                    )
-                });
+        let interface_owner = accessor
+            .filter(|_| placement == Placement::Freestanding && iface_name.is_some())
+            .map(|accessor| {
+                self.bindgen.esm_bindgen.import_interface_object(
+                    &import_specifier,
+                    maybe_iface_member.as_deref(),
+                    &property,
+                    accessor,
+                    &mut self.bindgen.local_names,
+                )
+            });
         let (callee_name, call_type) = match placement {
             Placement::Freestanding => {
                 let async_prefix = if func.kind.is_async() { "async-" } else { "" };
@@ -5376,7 +5403,11 @@ impl<'a> Instantiator<'a, '_> {
                 }
                 Some(BindingsMode::Optimized) => {
                     let symbol_cabi_lower = self.bindgen.intrinsic(Intrinsic::SymbolCabiLower);
-                    if !self.bindgen.opts.valid_lifting_optimization {
+                    if property_binding && self.bindgen.opts.valid_lifting_optimization {
+                        uwriteln!(self.src.js_init, "if (typeof {callee_name} !== 'function') {{
+                            throw new TypeError('import for \"{import_name}\" does not define a property accessor');
+                        }}");
+                    } else if !self.bindgen.opts.valid_lifting_optimization {
                         uwriteln!(self.src.js_init, "if (!{callee_name}{optional}[{symbol_cabi_lower}]) {{
                             throw new TypeError('import for \"{import_name}\" does not define a Symbol.for(\"cabiLower\") optimized binding');
                         }}");

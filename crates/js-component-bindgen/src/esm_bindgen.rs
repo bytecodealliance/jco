@@ -32,10 +32,17 @@ enum ExportBinding {
     },
 }
 
+/// An imported object whose properties are read and written on every access.
+struct InterfaceObject {
+    local_name: LocalName,
+    /// Whether each property has a setter.
+    properties: BTreeMap<String, bool>,
+}
+
 #[derive(Default)]
 pub struct EsmBindgen {
     imports: BTreeMap<String, ImportBinding>,
-    interface_objects: BTreeMap<(String, Option<String>), LocalName>,
+    interface_objects: BTreeMap<(String, Option<String>), InterfaceObject>,
     exports: BTreeMap<String, ExportBinding>,
     export_aliases: BTreeMap<String, String>,
 }
@@ -96,15 +103,22 @@ impl EsmBindgen {
         &mut self,
         specifier: &str,
         member: Option<&str>,
+        property: &str,
+        accessor: Accessor,
         names: &mut LocalNames,
     ) -> String {
-        self.interface_objects
+        let object = self
+            .interface_objects
             .entry((
                 specifier.to_string(),
                 member.map(ToLowerCamelCase::to_lower_camel_case),
             ))
-            .or_insert_with(|| names.create_once(member.unwrap_or(specifier)).to_string())
-            .clone()
+            .or_insert_with(|| InterfaceObject {
+                local_name: names.create_once(member.unwrap_or(specifier)).to_string(),
+                properties: BTreeMap::new(),
+            });
+        *object.properties.entry(property.to_string()).or_default() |= accessor == Accessor::Set;
+        object.local_name.clone()
     }
 
     /// Add an exported function binding, optionally on an interface id or kebab name
@@ -406,7 +420,8 @@ impl EsmBindgen {
     ) {
         let mut iface_imports = Vec::new();
 
-        for ((specifier, member), owner) in &self.interface_objects {
+        for ((specifier, member), object) in &self.interface_objects {
+            let owner = &object.local_name;
             // A mapped interface with other imported members already has an
             // object binding in the regular import tree.
             if !specifier.starts_with("webidl:")
@@ -423,6 +438,21 @@ impl EsmBindgen {
                 .unwrap_or_default();
             if let Some(imports) = imports_object {
                 uwriteln!(output, "const {owner} = {imports}[{quoted}]{member_path};");
+                let message = js_string_literal(&format!(
+                    "unexpectedly undefined instance import '{}{}', was it available at instantiation?",
+                    specifier,
+                    member.as_ref().map(|m| format!("#{m}")).unwrap_or_default(),
+                ));
+                uwriteln!(
+                    output,
+                    r#"
+                    if ({owner} === undefined) {{
+                        const err = new Error({message});
+                        console.error("ERROR:", err.toString());
+                        throw err;
+                    }}
+                    "#,
+                );
             } else if let Some(path) = specifier.strip_prefix("webidl:") {
                 // The legacy WebIDL proxy turns object-valued reads into calls.
                 // Native WIT properties can use their actual JavaScript receiver.
@@ -438,12 +468,37 @@ impl EsmBindgen {
             } else if let Some(member) = member {
                 uwriteln!(output, "import {{ {member} as {owner} }} from {quoted};");
             } else {
+                // Properties come from a default-exported object when it has
+                // any of them, so an unrelated default export is ignored. A module
+                // namespace is read-only, so only getters can use named exports.
                 let namespace = local_names.create_once(&format!("{owner}Module"));
+                let names = object
+                    .properties
+                    .keys()
+                    .map(|name| js_string_literal(name))
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 uwriteln!(output, "import * as {namespace} from {quoted};");
                 uwriteln!(
                     output,
-                    "const {owner} = {namespace}.default ?? {namespace};"
+                    "const {owner} = [{names}].some((key) => key in Object({namespace}.default)) ? {namespace}.default : {namespace};"
                 );
+                let settable = object
+                    .properties
+                    .iter()
+                    .filter(|(_, settable)| **settable)
+                    .map(|(name, _)| name.as_str())
+                    .collect::<Vec<_>>();
+                if !settable.is_empty() {
+                    let message = js_string_literal(&format!(
+                        "module '{specifier}' must default-export an object with the settable properties: {}",
+                        settable.join(", ")
+                    ));
+                    uwriteln!(
+                        output,
+                        "if ({owner} === {namespace}) throw new TypeError({message});"
+                    );
+                }
             }
         }
 
@@ -481,7 +536,7 @@ impl EsmBindgen {
                                     let iface_local_name = self
                                         .interface_objects
                                         .get(&(specifier.clone(), Some(import_name.clone())))
-                                        .map(String::as_str)
+                                        .map(|object| object.local_name.as_str())
                                         .unwrap_or_else(|| local_names.create_once(specifier));
                                     iface_imports.push((iface_local_name.to_string(), iface));
                                     uwriteln!(
@@ -528,7 +583,7 @@ impl EsmBindgen {
                                     .interface_objects
                                     .get(&(specifier.clone(), Some(external_name.clone())))
                                     .filter(|_| !specifier.starts_with("webidl:"))
-                                    .map(String::as_str)
+                                    .map(|object| object.local_name.as_str())
                                     .unwrap_or_else(|| {
                                         local_names
                                             .get_or_create(

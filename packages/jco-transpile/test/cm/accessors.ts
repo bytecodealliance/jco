@@ -133,3 +133,49 @@ test.each(['', '#settings'])('ES module mapping "%s" keeps live properties and r
         await cleanup();
     }
 });
+
+test('settable properties require a default-exported object from an unmapped module', async () => {
+    const bytes = await readFile(join(LOCAL_TEST_COMPONENTS_DIR, 'wit-accessors.wasm'));
+    const host = new URL('../fixtures/wit-accessor-named-host.mjs', import.meta.url).href;
+    const error = await loadTranspiledComponent(bytes, {
+        map: {
+            'test:accessors/properties': host,
+            gauge: host + '#Gauge',
+            '[get]host-value': host + '#getValue',
+            '[set]host-value': host + '#setValue',
+        },
+    }).then(
+        ({ cleanup }) => cleanup(),
+        (error: unknown) => error,
+    );
+    assert.instanceOf(error, TypeError);
+    assert.match((error as TypeError).message, /must default-export an object with the settable properties: value$/);
+});
+
+test('instantiation reports a missing property interface', async () => {
+    const bytes = await readFile(join(LOCAL_TEST_COMPONENTS_DIR, 'wit-accessors.wasm'));
+    const error = await loadTranspiledComponent(
+        bytes,
+        { instantiation: 'async' },
+        {
+            ...new WASIShim().getImportObject(),
+            gauge: { default: class {} },
+            '[get]host-value': { default: () => 0 },
+            '[set]host-value': { default: () => {} },
+        },
+    ).then(
+        ({ cleanup }) => cleanup(),
+        (error: unknown) => error,
+    );
+    assert.instanceOf(error, Error);
+    assert.match((error as Error).message, /unexpectedly undefined instance import 'test:accessors\/properties'/);
+});
+
+test('direct optimized import bindings reject imported accessors', async () => {
+    const bytes = await readFile(join(LOCAL_TEST_COMPONENTS_DIR, 'wit-accessors.wasm'));
+    const error = await transpileBytes(bytes, { name: 'accessors', importBindings: 'direct-optimized' }).then(
+        () => undefined,
+        (error: unknown) => error,
+    );
+    assert.match(String((error as Error)?.message ?? error), /not supported with direct optimized import bindings/);
+});
