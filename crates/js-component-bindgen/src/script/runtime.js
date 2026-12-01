@@ -171,6 +171,15 @@ function $lookup(path) {
   return value;
 }
 
+/** Find the script object or class that owns an accessor property. */
+function $owner(path) {
+  const value = $resolve(path);
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) {
+    throw new Error(`script "${$script.name}" does not export "${path.join(".")}"`);
+  }
+  return value;
+}
+
 /** Find the script prototype that implements a resource member. */
 function $memberPrototype(path, engineClass, name) {
   let proto = $lookup(path).prototype;
