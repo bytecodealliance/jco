@@ -9,7 +9,7 @@ import pkg from '../package.json' with { type: 'json' };
 /** Serve the published browser entry and test guests over a cross-origin-isolated localhost origin. */
 async function serveFixtures(t) {
     const root = new URL('../', import.meta.url);
-    const entry = pkg.exports['.'].default.default;
+    const entry = pkg.exports['.'].default;
     const imports = { [pkg.name]: entry };
     const server = createServer(async (request, response) => {
         response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');

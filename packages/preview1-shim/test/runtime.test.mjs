@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { WASI as Native } from '@bytecodealliance/preview1-shim';
+import { WASI as Default } from '@bytecodealliance/preview1-shim';
 import { WASI } from '@bytecodealliance/preview1-shim/browser';
-import { WASI as NodeSubpath } from '@bytecodealliance/preview1-shim/node';
+import { WASI as Native } from '@bytecodealliance/preview1-shim/node';
 
 /** Compile a source-controlled wasm32 fixture once, then instantiate it with fresh state. */
 async function fixture(name) {
@@ -214,8 +214,9 @@ test('reactors flush unterminated console output on request', async (t) => {
     assert.equal(typeof new Native().flush, 'function');
 });
 
-test('the node subpath selects the native host', () => {
-    assert.equal(NodeSubpath, Native);
+test('the default entry is the in-memory host on Node too', () => {
+    assert.equal(Default, WASI);
+    assert.notEqual(Default, Native);
 });
 
 test('a removed directory cannot gain entries through an open descriptor', async () => {

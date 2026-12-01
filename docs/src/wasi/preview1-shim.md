@@ -4,7 +4,7 @@
 modules, including commands compiled for `wasm32-wasip1`. Instantiate a fresh host for each guest.
 
 ```js
-import { WASI } from '@bytecodealliance/preview1-shim/browser';
+import { WASI } from '@bytecodealliance/preview1-shim';
 
 const wasi = new WASI({ args: ['hello'] });
 const module = await WebAssembly.compileStreaming(fetch('hello.wasm'));
@@ -15,10 +15,9 @@ const status = wasi.start(instance);
 A command exports `memory` and `_start`. A reactor exports `memory` and may export
 `_initialize`. For a reactor, call `wasi.initialize(instance)` before invoking its exports.
 
-The example uses the in-memory browser host. The default entry selects the native host on
-Node.js, which accepts host directory paths as preopens and descriptor numbers for stdio.
-The browser host takes nested directory objects and byte-oriented stdio handlers, and also
-runs on Node.js. Code bundled for more than one platform should import `/node` or `/browser`
-explicitly, because the two hosts take different options. The package README includes examples
-for both environments and describes browser syscall coverage.
+The default entry is an in-memory host that takes nested directory objects as preopens and
+byte-oriented stdio handlers. It behaves the same in browsers and on Node.js. To give a guest
+real host directories on Node.js, import `@bytecodealliance/preview1-shim/node`, which wraps
+Node's built-in WASI and accepts host paths as preopens. The package README includes examples
+for both hosts and describes in-memory syscall coverage.
 [Preview 1 shim README](https://github.com/bytecodealliance/jco/tree/main/packages/preview1-shim#readme)

@@ -2,47 +2,22 @@
 
 `@bytecodealliance/preview1-shim` runs core WebAssembly commands and reactors that import
 `wasi_snapshot_preview1`. The package exports typed ES modules and has no runtime dependencies.
-The default entry selects Node's native WASI implementation on Node.js and a synchronous
-TypeScript implementation in browsers. The two hosts share lifecycle methods but not options:
-Node takes host paths and descriptor numbers, and the browser takes directory trees and byte
-callbacks. Code bundled for more than one platform, including server-side rendering, should
-import `@bytecodealliance/preview1-shim/node` or `@bytecodealliance/preview1-shim/browser`
-explicitly. The browser entry also runs on Node.
+The default entry is a synchronous TypeScript host with an in-memory filesystem. It behaves the
+same in browsers, Web Workers and Node.js, so one program runs unchanged everywhere, including
+unit tests and server-side rendering. `@bytecodealliance/preview1-shim/browser` is an alias for
+it. To give a guest real host directories on Node.js, import
+`@bytecodealliance/preview1-shim/node` instead.
 
 ## Run a command
 
-On Node, preopens map guest directory names to host paths. Standard input, output, and error
-default to host descriptors 0, 1, and 2. Arguments and environment variables default to empty.
-The example mounts the current directory as `/work`. For host filesystem isolation considerations,
-see the [Node WASI documentation](https://nodejs.org/api/wasi.html#security).
-
-> [!NOTE]
-> `node:wasi` is experimental, so Node prints an `ExperimentalWarning` when the native entry loads.
+Each preopen is a directory tree. Strings become UTF-8 files, byte arrays become binary files,
+and nested objects become directories. Each instance owns a copy of its initial files and input.
+Use `readFile(mount, relativePath)` to retrieve an owned copy of a guest-written file, even after
+the command has exited. Failures throw an `Error` with a Node-style `code` such as `ENOENT` or
+`EISDIR`.
 
 ```js
-import { readFile } from 'node:fs/promises';
 import { WASI } from '@bytecodealliance/preview1-shim';
-
-const wasi = new WASI({
-    args: ['report', '/work/input.txt'],
-    env: { LANG: 'C' },
-    preopens: { '/work': process.cwd() },
-});
-const { instance } = await WebAssembly.instantiate(
-    await readFile('report.wasm'),
-    wasi.getImportObject(),
-);
-const exitCode = wasi.start(instance);
-```
-
-In the browser, each preopen is a directory tree. Strings become UTF-8 files, byte arrays
-become binary files, and nested objects become directories. Each instance owns a copy of
-its initial files and input. Use `readFile(mount, relativePath)` to retrieve an owned copy
-of a guest-written file, even after the command has exited. Failures throw an `Error` with a
-Node-style `code` such as `ENOENT` or `EISDIR`.
-
-```js
-import { WASI } from '@bytecodealliance/preview1-shim/browser';
 
 const chunks = [];
 const wasi = new WASI({
@@ -62,16 +37,45 @@ if (exitCode === 0) {
 }
 ```
 
-Browser stdin returns EOF when exhausted. The default output sinks decode UTF-8 incrementally
+Stdin returns EOF when exhausted. The default output sinks decode UTF-8 incrementally
 and print complete lines to the console. A command flushes its final unterminated line on exit.
 A reactor holds that line until the host calls `wasi.flush()` or the guest closes the descriptor.
-The Node entry provides `flush()` too, as a no-op.
 
 Each `WASI` object binds once to an instance exporting `memory`. For a command, `start(instance)`
 invokes `_start` and returns its exit status. For a reactor, `initialize(instance)` invokes the
 optional `_initialize` export. The host can then call the reactor's other exports.
 
-## Browser support
+## Native Node.js host
+
+The `/node` entry wraps Node's built-in WASI implementation. Preopens map guest directory names
+to host paths. Standard input, output, and error default to host descriptors 0, 1, and 2.
+Arguments and environment variables default to empty. The example mounts the current directory
+as `/work`. For host filesystem isolation considerations, see the
+[Node WASI documentation](https://nodejs.org/api/wasi.html#security).
+
+> [!NOTE]
+> `node:wasi` is experimental, so Node prints an `ExperimentalWarning` when this entry loads.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { WASI } from '@bytecodealliance/preview1-shim/node';
+
+const wasi = new WASI({
+    args: ['report', '/work/input.txt'],
+    env: { LANG: 'C' },
+    preopens: { '/work': process.cwd() },
+});
+const { instance } = await WebAssembly.instantiate(
+    await readFile('report.wasm'),
+    wasi.getImportObject(),
+);
+const exitCode = wasi.start(instance);
+```
+
+The native host provides the same `start`, `initialize`, `getImportObject` and `flush` methods.
+Its options follow `node:wasi`, so it has no `readFile`.
+
+## In-memory host support
 
 | Area                      | Behavior                                                                                                                                                                                                                                                  |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -94,7 +98,7 @@ pnpm --filter @bytecodealliance/preview1-shim types:check
 
 Puppeteer runs the browser tests in headless Chromium, covering a command, a reactor and a Web Worker.
 You can also set `PUPPETEER_EXECUTABLE_PATH` to an existing Chromium executable.
-The package tests also exercise the browser entry under Node, host preopens on the native entry,
+The package tests also exercise the in-memory host under Node, host preopens on the native entry,
 command and reactor lifecycles, memory growth, capability checks, and binary I/O. Each small
 checked-in Wasm fixture has a matching WAT source. Regenerate one with
 `wasm-tools parse input.wat -o input.wasm`.
