@@ -3,8 +3,11 @@
 `@bytecodealliance/preview1-shim` runs core WebAssembly commands and reactors that import
 `wasi_snapshot_preview1`. The package exports typed ES modules and has no runtime dependencies.
 The default entry selects Node's native WASI implementation on Node.js and a synchronous
-TypeScript implementation in browsers. Import `@bytecodealliance/preview1-shim/browser` to
-select the in-memory implementation explicitly, including on Node.
+TypeScript implementation in browsers. The two hosts share lifecycle methods but not options:
+Node takes host paths and descriptor numbers, and the browser takes directory trees and byte
+callbacks. Code bundled for more than one platform, including server-side rendering, should
+import `@bytecodealliance/preview1-shim/node` or `@bytecodealliance/preview1-shim/browser`
+explicitly. The browser entry also runs on Node.
 
 ## Run a command
 
@@ -12,6 +15,9 @@ On Node, preopens map guest directory names to host paths. Standard input, outpu
 default to host descriptors 0, 1, and 2. Arguments and environment variables default to empty.
 The example mounts the current directory as `/work`. For host filesystem isolation considerations,
 see the [Node WASI documentation](https://nodejs.org/api/wasi.html#security).
+
+> [!NOTE]
+> `node:wasi` is experimental, so Node prints an `ExperimentalWarning` when the native entry loads.
 
 ```js
 import { readFile } from 'node:fs/promises';
@@ -32,7 +38,8 @@ const exitCode = wasi.start(instance);
 In the browser, each preopen is a directory tree. Strings become UTF-8 files, byte arrays
 become binary files, and nested objects become directories. Each instance owns a copy of
 its initial files and input. Use `readFile(mount, relativePath)` to retrieve an owned copy
-of a guest-written file, even after the command has exited.
+of a guest-written file, even after the command has exited. Failures throw an `Error` with a
+Node-style `code` such as `ENOENT` or `EISDIR`.
 
 ```js
 import { WASI } from '@bytecodealliance/preview1-shim/browser';
@@ -57,6 +64,8 @@ if (exitCode === 0) {
 
 Browser stdin returns EOF when exhausted. The default output sinks decode UTF-8 incrementally
 and print complete lines to the console. A command flushes its final unterminated line on exit.
+A reactor holds that line until the host calls `wasi.flush()` or the guest closes the descriptor.
+The Node entry provides `flush()` too, as a no-op.
 
 Each `WASI` object binds once to an instance exporting `memory`. For a command, `start(instance)`
 invokes `_start` and returns its exit status. For a reactor, `initialize(instance)` invokes the
