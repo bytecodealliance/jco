@@ -107,6 +107,41 @@ pub fn to_js_identifier(goal_name: &str) -> String {
     }
 }
 
+/// Where a WIT function is bound in JavaScript.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Placement {
+    Freestanding,
+    Method,
+    Static,
+    Constructor,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Accessor {
+    #[cfg_attr(
+        not(feature = "wit-parser-262"),
+        allow(dead_code, reason = "wit-parser 0.259 has no getters")
+    )]
+    Get,
+    Set,
+}
+
+impl Accessor {
+    pub(crate) fn keyword(self) -> &'static str {
+        match self {
+            Self::Get => "get",
+            Self::Set => "set",
+        }
+    }
+
+    /// ES modules expose world-level accessors as functions. A dollar prefix
+    /// keeps the binding distinct from an ordinary WIT function like get-size.
+    pub(crate) fn world_name(self, item: &str) -> String {
+        use heck::ToUpperCamelCase;
+        format!("${}{}", self.keyword(), item.to_upper_camel_case())
+    }
+}
+
 /// Name of the static member of a JS resource class that holds the WIT
 /// static function `item_name`.
 ///

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
-use engine::{ensure_supported_functions, ts_bindgen::ts_bindgen, wit_component, wit_parser};
+use engine::{ts_bindgen::ts_bindgen, wit_component, wit_parser};
 use heck::{ToLowerCamelCase, ToShoutySnakeCase};
 use wasmtime_environ::component::{CanonicalOptions, ComponentTypesBuilder, StaticModuleIndex};
 use wasmtime_environ::wasmparser::WasmFeatures;
@@ -292,8 +292,6 @@ pub fn transpile_with_diagnostics(
         DecodedWasm::Component(resolve, world_id) => (resolve, world_id),
     };
 
-    ensure_supported_functions(&resolve)?;
-
     // Components are complicated, there's no real way around that. To
     // handle all the work of parsing a component and figuring out how to
     // instantiate core wasm modules and such all the work is offloaded to
@@ -336,6 +334,9 @@ pub fn transpile_with_diagnostics(
     if !opts.supports_wasm_exnref {
         features = features.difference(WasmFeatures::EXCEPTIONS);
     }
+
+    #[cfg(feature = "wit-parser-262")]
+    features.insert(WasmFeatures::CM_ACCESSORS);
 
     let mut validator = wasmtime_environ::wasmparser::Validator::new_with_features(features);
 
@@ -380,7 +381,7 @@ pub fn transpile_with_diagnostics(
         type_generation.typed_error_classes,
         perf_sync_fast_path,
         &mut files,
-    );
+    )?;
 
     if !opts.no_typescript {
         if let Some(AsyncMode::JavaScriptPromiseIntegration { exports, .. }) = &mut opts.async_mode
@@ -554,22 +555,43 @@ mod tests {
 
     #[cfg(feature = "wit-parser-262")]
     #[test]
-    fn accessors_report_an_error_before_generating_types() {
+    fn types_include_readonly_and_writable_accessors() {
         let mut resolve = Resolve::default();
         let package = resolve
             .push_str(
                 "accessors.wit",
                 r#"
             package test:accessors;
-            interface api { value: get() -> u32; }
+            interface api {
+                value: set(v: u32);
+                value: get() -> u32;
+                label: get() -> string;
+                resource counter {
+                    position: get() -> u64;
+                    position: set(value: u64);
+                    max-size: static get() -> result<u32, string>;
+                }
+            }
             world example { export api; }
         "#,
             )
             .unwrap();
         let world = resolve.select_world(&[package], Some("example")).unwrap();
-        let error =
-            generate_types("example", resolve, world, TranspileOpts::default()).unwrap_err();
-        assert!(format!("{error:#}").contains("WIT accessor functions are not supported"));
+        let files = generate_types("example", resolve, world, TranspileOpts::default()).unwrap();
+        let declarations = files
+            .iter()
+            .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for signature in [
+            "export let value: number;",
+            "export const label: string;",
+            "get position(): bigint;",
+            "set position(value: bigint);",
+            "static get maxSize(): number;",
+        ] {
+            assert!(declarations.contains(signature), "{declarations}");
+        }
     }
 
     const FLAGS_WIT: &str = r#"

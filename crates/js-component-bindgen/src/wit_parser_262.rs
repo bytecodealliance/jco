@@ -6,13 +6,11 @@
 )]
 
 use ::wasmtime_environ;
-use anyhow::{Result, bail};
 pub use wit_bindgen_core::wit_parser;
 pub(crate) use wit_bindgen_core_063 as wit_bindgen_core;
 /// The `wit-component` release whose `Resolve` matches [`wit_parser`], so
 /// consumers can decode components into types this module accepts.
 pub use wit_component_262 as wit_component;
-use wit_parser::Resolve;
 
 #[path = "wit_api.rs"]
 mod api;
@@ -27,33 +25,27 @@ pub mod function_bindgen;
 #[path = "ts_bindgen.rs"]
 pub(crate) mod ts_bindgen;
 
-/// Reject accessor functions until JavaScript property bindings are implemented.
-pub(crate) fn ensure_supported_functions(resolve: &Resolve) -> Result<()> {
-    use wit_parser::WorldItem;
+pub(crate) fn accessor(kind: &wit_parser::FunctionKind) -> Option<crate::names::Accessor> {
+    use crate::names::Accessor;
+    use wit_parser::AccessorKind;
+    kind.accessor().map(|kind| match kind {
+        AccessorKind::Getter => Accessor::Get,
+        AccessorKind::Setter => Accessor::Set,
+    })
+}
 
-    let functions = resolve
-        .interfaces
-        .iter()
-        .flat_map(|(_, interface)| interface.functions.values())
-        .chain(resolve.worlds.iter().flat_map(|(_, world)| {
-            world
-                .imports
-                .values()
-                .chain(world.exports.values())
-                .filter_map(|item| match item {
-                    WorldItem::Function(function) => Some(function),
-                    _ => None,
-                })
-        }));
-    for function in functions {
-        if function.kind.accessor().is_some() {
-            bail!(
-                "WIT accessor functions are not supported: {}",
-                function.name
-            );
-        }
+pub(crate) fn placement(kind: &wit_parser::FunctionKind) -> crate::names::Placement {
+    use crate::names::Placement;
+    use wit_parser::FunctionKind::*;
+    match kind {
+        Freestanding | AsyncFreestanding => Placement::Freestanding,
+        Method(_) | AsyncMethod(_) => Placement::Method,
+        Static(_) | AsyncStatic(_) => Placement::Static,
+        Constructor(_) => Placement::Constructor,
+        Getter | Setter => Placement::Freestanding,
+        MethodGetter(_) | MethodSetter(_) => Placement::Method,
+        StaticGetter(_) | StaticSetter(_) => Placement::Static,
     }
-    Ok(())
 }
 
 fn version_compat_track(version: &semver::Version) -> String {

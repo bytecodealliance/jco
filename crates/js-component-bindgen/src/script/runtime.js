@@ -171,11 +171,12 @@ function $lookup(path) {
   return value;
 }
 
-function $method(path, engineClass, name) {
+/** Find the script prototype that implements a resource member. */
+function $memberPrototype(path, engineClass, name) {
   let proto = $lookup(path).prototype;
   while (proto !== null && proto !== undefined && proto !== engineClass.prototype) {
     if (Object.hasOwn(proto, name)) {
-      return proto[name];
+      return proto;
     }
     proto = Object.getPrototypeOf(proto);
   }

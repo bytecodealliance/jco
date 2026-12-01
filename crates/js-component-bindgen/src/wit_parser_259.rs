@@ -16,6 +16,10 @@ use api::feature_gate_allowed;
 pub(crate) use api::{ResultErrorClass, result_error_class};
 pub use api::{dealias, generate_types, generate_types_with_config, get_thrown_type};
 
+#[cfg_attr(
+    feature = "wit-parser-262",
+    allow(dead_code, reason = "binary translation uses the 0.262 generator")
+)]
 #[path = "esm_bindgen.rs"]
 pub mod esm_bindgen;
 #[allow(
@@ -27,9 +31,19 @@ pub mod function_bindgen;
 #[path = "ts_bindgen.rs"]
 pub(crate) mod ts_bindgen;
 
-pub(crate) fn ensure_supported_functions(_: &wit_parser::Resolve) -> anyhow::Result<()> {
-    // WIT 0.259 cannot represent accessor functions.
-    Ok(())
+pub(crate) fn accessor(_: &wit_parser::FunctionKind) -> Option<crate::names::Accessor> {
+    None
+}
+
+pub(crate) fn placement(kind: &wit_parser::FunctionKind) -> crate::names::Placement {
+    use crate::names::Placement;
+    use wit_parser::FunctionKind::*;
+    match kind {
+        Freestanding | AsyncFreestanding => Placement::Freestanding,
+        Method(_) | AsyncMethod(_) => Placement::Method,
+        Static(_) | AsyncStatic(_) => Placement::Static,
+        Constructor(_) => Placement::Constructor,
+    }
 }
 
 fn version_compat_track(version: &semver::Version) -> String {
