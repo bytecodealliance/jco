@@ -484,8 +484,8 @@ importers:
         specifier: ^0.12.0
         version: 0.12.0(@bytecodealliance/preview2-shim@0.32.0)
       '@bytecodealliance/jco-transpile':
-        specifier: workspace:^
-        version: link:../jco-transpile
+        specifier: ^0.25.0
+        version: 0.25.0
       '@bytecodealliance/preview2-shim':
         specifier: ^0.32.0
         version: 0.32.0
@@ -1189,6 +1189,9 @@ packages:
 
   '@bytecodealliance/jco-transpile@0.24.0':
     resolution: {integrity: sha512-ISCXvZc+TOX07L+V9WhO7tg8zv1zj9Ll48tT0tKZTUo5O5Cxwn2tCSAMvDtA6Ni6V0baosB3XCaBVFkLNpuBSA==}
+
+  '@bytecodealliance/jco-transpile@0.25.0':
+    resolution: {integrity: sha512-S+zno0qCmM/7nuMEbLmu7dMimSlv/sZLs/xrmkKgm3ZMISy4ASzoPX7vfxGUSTi3r7DnaNqo4HPhnOFySqst2A==}
 
   '@bytecodealliance/jco-transpile@0.4.2':
     resolution: {integrity: sha512-45aeQsUSJsrru1FY1EU47T6kREUkQ7QC1EwIqb5Vi3yakrl6cyqOTRG005k/BWq/fNR0i0n3QtTZQRoF4fi88g==}
@@ -6049,6 +6052,13 @@ snapshots:
     dependencies:
       '@bytecodealliance/preview2-shim': 0.31.1
       '@bytecodealliance/preview3-shim': 0.14.1
+      binaryen: 132.0.0
+      oxc-minify: 0.151.0
+
+  '@bytecodealliance/jco-transpile@0.25.0':
+    dependencies:
+      '@bytecodealliance/preview2-shim': 0.32.0
+      '@bytecodealliance/preview3-shim': 0.15.0
       binaryen: 132.0.0
       oxc-minify: 0.151.0
 
