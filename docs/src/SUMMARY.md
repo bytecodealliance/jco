@@ -8,6 +8,7 @@
 - [Transpiling](./transpiling.md)
 - [Example Workflow](./example.md)
 - [WASI support](./wasi/index.md)
+    - [Preview 1 shim](./wasi/preview1-shim.md)
     - [Preview 2 shim](./wasi/preview2-shim.md)
         - [CLI helpers](./wasi/preview2-shim/helpers/cli.md)
         - [Filesystem helpers](./wasi/preview2-shim/helpers/filesystem.md)

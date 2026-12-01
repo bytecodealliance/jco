@@ -1,5 +1,8 @@
 # WASI support
 
+Core WebAssembly modules that import `wasi_snapshot_preview1` can run directly on Node.js and
+in browsers with the [Preview 1 shim](./preview1-shim.md).
+
 Components that import [WASI][wasi] interfaces need a host implementation of those interfaces at
 runtime. Jco ships two such implementations as npm packages, and `jco transpile` maps WASI imports
 to them automatically:
