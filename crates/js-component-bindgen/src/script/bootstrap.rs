@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use crate::engine::{wit_component, wit_parser};
+use crate::engine::{accessor, placement, wit_component, wit_parser};
+use crate::names::{Accessor, Placement, static_member_name};
 use anyhow::{Context, Result, bail};
 use heck::{ToLowerCamelCase, ToUpperCamelCase};
 use wit_component::WitPrinter;
 use wit_parser::{
-    CloneMaps, FunctionKind, Interface, InterfaceId, PackageId, Resolve, Span, TypeDefKind,
-    WorldId, WorldItem, WorldKey,
+    CloneMaps, Interface, InterfaceId, PackageId, Resolve, Span, TypeDefKind, WorldId, WorldItem,
+    WorldKey,
 };
 
 use super::{ENGINE_WORLD_NAME, SCRIPT_ENGINE_WIT};
@@ -91,7 +92,6 @@ pub fn engine_world(inputs: &[WitInput], backend: Backend) -> Result<EngineWorld
         let (pkg, _) = input_resolve
             .push_path(&input.path)
             .with_context(|| format!("parsing WIT at [{}]", input.path.display()))?;
-        crate::ensure_supported_functions(&input_resolve)?;
         let world = input_resolve
             .select_world(&[pkg], input.world.as_deref())
             .with_context(|| format!("selecting a world in [{}]", input.path.display()))?;
@@ -156,7 +156,7 @@ enum Export {
     Interface {
         js_name: String,
         key: String,
-        functions: Vec<String>,
+        functions: Vec<Member>,
         resources: Vec<ResourceExport>,
     },
 }
@@ -174,8 +174,42 @@ impl Export {
 struct ResourceExport {
     js_name: String,
     has_constructor: bool,
-    methods: Vec<String>,
-    statics: Vec<String>,
+    methods: Vec<Member>,
+    statics: Vec<Member>,
+}
+
+/// A callable or property forwarded to the active script.
+#[derive(Debug)]
+struct Member {
+    name: String,
+    accessor: Option<Accessor>,
+}
+
+impl Member {
+    fn render(&self, path: &str, class: Option<&str>) -> String {
+        let name = js_str(&self.name);
+        if let Some(class) = class {
+            let proto = format!("$memberPrototype([{path}], {class}, {name})");
+            return match self.accessor {
+                Some(Accessor::Get) => {
+                    format!("get {name}() {{ return Reflect.get({proto}, {name}, this); }}")
+                }
+                Some(Accessor::Set) => format!(
+                    "set {name}(value) {{ if (!Reflect.set({proto}, {name}, value, this)) throw new TypeError('property is read-only'); }}"
+                ),
+                None => {
+                    format!("{name}(...args) {{ return {proto}[{name}].call(this, ...args); }}")
+                }
+            };
+        }
+        match self.accessor {
+            Some(Accessor::Get) => format!("get {name}() {{ return $resolve([{path}])[{name}]; }}"),
+            Some(Accessor::Set) => {
+                format!("set {name}(value) {{ $resolve([{path}])[{name}] = value; }}")
+            }
+            None => format!("{name}(...args) {{ return $lookup([{path}, {name}])(...args); }}"),
+        }
+    }
 }
 
 /// The generated engine bootstrap module.
@@ -223,7 +257,9 @@ impl Bootstrap {
             let export = match item {
                 WorldItem::Interface { id, .. } => interface_export(resolve, key, *id, &key_name)?,
                 WorldItem::Function(function) => Export::Function {
-                    js_name: function.name.to_lower_camel_case(),
+                    js_name: accessor(&function.kind)
+                        .map(|a| a.world_name(function.item_name()))
+                        .unwrap_or_else(|| function.name.to_lower_camel_case()),
                 },
                 WorldItem::Type { .. } => continue,
             };
@@ -340,20 +376,10 @@ impl Bootstrap {
                             );
                         }
                         for method in &resource.methods {
-                            let _ = writeln!(
-                                out,
-                                "  {}(...args) {{\n    return $method([{path}], {class}, {}).call(this, ...args);\n  }}",
-                                js_str(method),
-                                js_str(method)
-                            );
+                            let _ = writeln!(out, "  {}", method.render(&path, Some(&class)));
                         }
-                        for stat in &resource.statics {
-                            let _ = writeln!(
-                                out,
-                                "  static {}(...args) {{\n    return $lookup([{path}, {}])(...args);\n  }}",
-                                js_str(stat),
-                                js_str(stat)
-                            );
+                        for member in &resource.statics {
+                            let _ = writeln!(out, "  static {}", member.render(&path, None));
                         }
                         out.push_str("}\n");
                         let _ = writeln!(links, "  $link([{path}], {class});");
@@ -368,13 +394,7 @@ impl Bootstrap {
                         );
                     }
                     for function in functions {
-                        let _ = writeln!(
-                            out,
-                            "  {}(...args) {{\n    return $lookup([{}, {}])(...args);\n  }},",
-                            js_str(function),
-                            js_str(js_name),
-                            js_str(function)
-                        );
+                        let _ = writeln!(out, "  {},", function.render(&js_str(js_name), None));
                     }
                     let _ = writeln!(out, "}};\nexport {{ $export{idx} as {js_name} }};\n");
                 }
@@ -421,9 +441,18 @@ fn interface_export(
 
     let mut functions = Vec::new();
     for function in iface.functions.values() {
+        let shape = placement(&function.kind);
+        let member = Member {
+            name: if shape == Placement::Static {
+                static_member_name(function.item_name())
+            } else {
+                function.item_name().to_lower_camel_case()
+            },
+            accessor: accessor(&function.kind),
+        };
         let resource = match function.kind.resource() {
             None => {
-                functions.push(function.item_name().to_lower_camel_case());
+                functions.push(member);
                 continue;
             }
             Some(resource) => resource,
@@ -435,24 +464,11 @@ fn interface_export(
         let export = resources.get_mut(resource_name).with_context(|| {
             format!("resource [{resource_name}] is not defined in [{key_name}]")
         })?;
-        match function.kind {
-            #[cfg(feature = "wit-parser-262")]
-            FunctionKind::Getter
-            | FunctionKind::Setter
-            | FunctionKind::MethodGetter(_)
-            | FunctionKind::MethodSetter(_)
-            | FunctionKind::StaticGetter(_)
-            | FunctionKind::StaticSetter(_) => {
-                unreachable!("WIT accessors are rejected before binding generation")
-            }
-            FunctionKind::Constructor(_) => export.has_constructor = true,
-            FunctionKind::Method(_) | FunctionKind::AsyncMethod(_) => export
-                .methods
-                .push(function.item_name().to_lower_camel_case()),
-            FunctionKind::Static(_) | FunctionKind::AsyncStatic(_) => export
-                .statics
-                .push(function.item_name().to_lower_camel_case()),
-            FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => unreachable!(),
+        match shape {
+            Placement::Constructor => export.has_constructor = true,
+            Placement::Method => export.methods.push(member),
+            Placement::Static => export.statics.push(member),
+            Placement::Freestanding => unreachable!(),
         }
     }
 
@@ -591,7 +607,7 @@ package wasi:cli@0.2.3 {
         assert!(bootstrap.contains("export { $scriptLoader as scriptLoader };"));
         assert!(bootstrap.contains("$Counter {"));
         assert!(bootstrap.contains("static \"next\"(...args)"));
-        assert!(bootstrap.contains("$method([\"greeter\", \"Counter\"], $export"));
+        assert!(bootstrap.contains("$memberPrototype([\"greeter\", \"Counter\"], $export"));
         assert!(bootstrap.contains("$link([\"greeter\", \"Counter\"], $export"));
     }
 

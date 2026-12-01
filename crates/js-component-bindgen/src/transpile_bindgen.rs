@@ -4,7 +4,9 @@ use std::fmt::Write;
 use std::mem;
 use std::ops::Index;
 
-use crate::engine::{dealias, result_error_class, wit_bindgen_core, wit_component, wit_parser};
+use crate::engine::{
+    accessor, dealias, placement, result_error_class, wit_bindgen_core, wit_component, wit_parser,
+};
 use base64::Engine as _;
 use base64::engine::general_purpose;
 use heck::{ToKebabCase, ToLowerCamelCase, ToUpperCamelCase};
@@ -55,8 +57,8 @@ use crate::intrinsics::{
     render_intrinsics, runtime, runtime::IntrinsicRuntime,
 };
 use crate::names::{
-    LocalNames, function_expression_name, is_readonly_class_static, js_string_literal,
-    maybe_quote_member, static_member_name,
+    Accessor, LocalNames, Placement, function_expression_name, is_readonly_class_static,
+    js_string_literal, maybe_quote_member, static_member_name,
 };
 use crate::{
     ManagesIntrinsics, core, is_async_fn, requires_async_porcelain, requires_async_world_export,
@@ -393,16 +395,10 @@ pub(crate) fn sync_fast_path_blocker(
 enum CallType {
     /// Standard calls - inner function is called directly with parameters
     Standard,
-    /// Standard calls that are async (p3)
-    AsyncStandard,
     /// Exported resource method calls - this is passed as the first argument
     FirstArgIsThis,
-    /// Exported resource method calls that are async (p3)
-    AsyncFirstArgIsThis,
     /// Imported resource method calls - callee is a member of the parameter
     CalleeResourceDispatch,
-    /// Imported resource method calls that are async (p3)
-    AsyncCalleeResourceDispatch,
 }
 
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
@@ -576,7 +572,7 @@ pub fn transpile_bindgen(
     typed_error_classes: bool,
     perf_sync_fast_path: bool,
     files: &mut Files,
-) -> TranspileBindgenResult {
+) -> anyhow::Result<TranspileBindgenResult> {
     let (async_imports, async_exports) = match opts.async_mode.clone() {
         None | Some(AsyncMode::Sync) => (Default::default(), Default::default()),
         Some(AsyncMode::JavaScriptPromiseIntegration { imports, exports }) => {
@@ -722,7 +718,7 @@ pub fn transpile_bindgen(
         .fill(resolve)
         .expect("WIT type sizes must fit in the target address space");
     instantiator.initialize();
-    instantiator.instantiate(num_resource_tables);
+    instantiator.instantiate(num_resource_tables)?;
 
     instantiator.resource_definitions();
     instantiator.instance_flags();
@@ -745,7 +741,7 @@ pub fn transpile_bindgen(
         .iter()
         .map(|(export_name, canon_export_name)| {
             let expected_export_name =
-                if canon_export_name.contains(':') || canon_export_name.starts_with("[async]") {
+                if canon_export_name.contains(':') || canon_export_name.starts_with('[') {
                     canon_export_name.to_string()
                 } else {
                     canon_export_name.to_kebab_case()
@@ -766,22 +762,18 @@ pub fn transpile_bindgen(
                 _ => panic!("unexpected export kind"),
             };
 
-
-            (
-                export_name.to_string(),
-export_kind,
-            )
+            (export_name.to_string(), export_kind)
         })
         .collect();
 
     let imports = instantiator.bindgen.esm_bindgen.import_specifiers();
     let inferred_async_exports = instantiator.async_analysis.inferred_exports.clone();
-    TranspileBindgenResult {
+    Ok(TranspileBindgenResult {
         imports,
         exports,
         inferred_async_exports,
         sync_fast_path_blocker: unused_sync_fast_path_reason,
-    }
+    })
 }
 
 /// Local names used by the generated `instantiate()`/`$init` helper
@@ -1675,7 +1667,7 @@ impl<'a> Instantiator<'a, '_> {
         }
     }
 
-    fn instantiate(&mut self, num_resource_tables: usize) {
+    fn instantiate(&mut self, num_resource_tables: usize) -> anyhow::Result<()> {
         // Handle all built in trampolines
         for (i, trampoline) in self.translation.trampolines.iter() {
             let Trampoline::LowerImport {
@@ -1808,7 +1800,7 @@ impl<'a> Instantiator<'a, '_> {
         self.process_imports();
 
         // Process exports and build mappings
-        self.process_exports();
+        self.process_exports()?;
 
         // Some trampolines that correspond to host-provided imports need to be defined before the
         // instantiation bits since they are referred to.
@@ -1838,6 +1830,7 @@ impl<'a> Instantiator<'a, '_> {
         {
             self.trampoline(i, trampoline);
         }
+        Ok(())
     }
 
     fn wrap_initialization_in_context_tasks(&mut self) {
@@ -4917,12 +4910,12 @@ impl<'a> Instantiator<'a, '_> {
         }
     }
 
-    fn resource_name(
+    fn resource_name<'names>(
         resolve: &Resolve,
-        local_names: &'a mut LocalNames,
+        local_names: &'names mut LocalNames,
         resource: TypeId,
         resource_map: &BTreeMap<TypeId, ResourceIndex>,
-    ) -> &'a str {
+    ) -> &'names str {
         let resource = dealias(resolve, resource);
         local_names
             .get_or_create(
@@ -5081,40 +5074,12 @@ impl<'a> Instantiator<'a, '_> {
         // Nested interfaces only currently possible through mapping
         let (import_specifier, maybe_iface_member) = map_import_with_implements(
             &self.bindgen.opts.map,
-            if iface_name.is_some() {
-                import_name
+            if iface_name.is_none()
+                && let Some(id) = func.kind.resource()
+            {
+                self.resolve.types[id].name.as_deref().unwrap()
             } else {
-                match func.kind {
-                    #[cfg(feature = "wit-parser-262")]
-                    FunctionKind::Getter
-                    | FunctionKind::Setter
-                    | FunctionKind::MethodGetter(_)
-                    | FunctionKind::MethodSetter(_)
-                    | FunctionKind::StaticGetter(_)
-                    | FunctionKind::StaticSetter(_) => {
-                        unreachable!("WIT accessors are rejected before binding generation")
-                    }
-                    FunctionKind::Method(_) => {
-                        let stripped = import_name.strip_prefix("[method]").unwrap();
-                        &stripped[0..stripped.find(".").unwrap()]
-                    }
-                    FunctionKind::AsyncMethod(_) => {
-                        let stripped = import_name.strip_prefix("[async method]").unwrap();
-                        &stripped[0..stripped.find(".").unwrap()]
-                    }
-                    FunctionKind::Static(_) => {
-                        let stripped = import_name.strip_prefix("[static]").unwrap();
-                        &stripped[0..stripped.find(".").unwrap()]
-                    }
-                    FunctionKind::AsyncStatic(_) => {
-                        let stripped = import_name.strip_prefix("[async static]").unwrap();
-                        &stripped[0..stripped.find(".").unwrap()]
-                    }
-                    FunctionKind::Constructor(_) => {
-                        import_name.strip_prefix("[constructor]").unwrap()
-                    }
-                    FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => import_name,
-                }
+                import_name
             },
             implements.as_deref(),
         );
@@ -5124,83 +5089,61 @@ impl<'a> Instantiator<'a, '_> {
 
         self.create_resource_fn_map(func, func_ty, &mut import_resource_map);
 
-        let (callee_name, call_type) = match func.kind {
-            #[cfg(feature = "wit-parser-262")]
-            FunctionKind::Getter
-            | FunctionKind::Setter
-            | FunctionKind::MethodGetter(_)
-            | FunctionKind::MethodSetter(_)
-            | FunctionKind::StaticGetter(_)
-            | FunctionKind::StaticSetter(_) => {
-                unreachable!("WIT accessors are rejected before binding generation")
+        let placement = placement(&func.kind);
+        let accessor = accessor(&func.kind);
+        let class = func
+            .kind
+            .resource()
+            .map(|id| self.imported_resource_name(*import_index, id));
+        let property = if placement == Placement::Static {
+            static_member_name(func.item_name())
+        } else {
+            func.item_name().to_lower_camel_case()
+        };
+        // Keep the interface object so a host accessor is evaluated on every call.
+        let interface_owner =
+            (placement == Placement::Freestanding && accessor.is_some() && iface_name.is_some())
+                .then(|| {
+                    self.bindgen.esm_bindgen.import_interface_object(
+                        &import_specifier,
+                        maybe_iface_member.as_deref(),
+                        &mut self.bindgen.local_names,
+                    )
+                });
+        let (callee_name, call_type) = match placement {
+            Placement::Freestanding => {
+                let async_prefix = if func.kind.is_async() { "async-" } else { "" };
+                let (name, exists) = self.bindgen.local_names.get_or_create(
+                    format!(
+                        "import:{async_prefix}{import_specifier}-{}-{}",
+                        maybe_iface_member.as_deref().unwrap_or(""),
+                        func.name
+                    ),
+                    &func.name,
+                );
+                if let (Some(owner), Some(accessor)) = (&interface_owner, accessor)
+                    && !exists
+                {
+                    match accessor {
+                        Accessor::Get => uwriteln!(
+                            self.src.js,
+                            "function {name}() {{ return {owner}.{property}; }}"
+                        ),
+                        Accessor::Set => uwriteln!(
+                            self.src.js,
+                            "function {name}(value) {{ {owner}.{property} = value; }}"
+                        ),
+                    }
+                }
+                (name.to_string(), CallType::Standard)
             }
-            FunctionKind::Freestanding => (
-                self.bindgen
-                    .local_names
-                    .get_or_create(
-                        format!(
-                            "import:{import}-{maybe_iface_member}-{func_name}",
-                            import = import_specifier,
-                            maybe_iface_member = maybe_iface_member.as_deref().unwrap_or(""),
-                            func_name = func.name
-                        ),
-                        &func.name,
-                    )
-                    .0
-                    .to_string(),
+            Placement::Method => (property.clone(), CallType::CalleeResourceDispatch),
+            Placement::Static => (
+                format!("{}.{property}", class.as_ref().unwrap()),
                 CallType::Standard,
             ),
-
-            FunctionKind::AsyncFreestanding => (
-                self.bindgen
-                    .local_names
-                    .get_or_create(
-                        format!(
-                            "import:async-{import}-{maybe_iface_member}-{func_name}",
-                            import = import_specifier,
-                            maybe_iface_member = maybe_iface_member.as_deref().unwrap_or(""),
-                            func_name = func.name
-                        ),
-                        &func.name,
-                    )
-                    .0
-                    .to_string(),
-                CallType::AsyncStandard,
-            ),
-
-            FunctionKind::Method(_) => (
-                func.item_name().to_lower_camel_case(),
-                CallType::CalleeResourceDispatch,
-            ),
-
-            FunctionKind::AsyncMethod(_) => (
-                func.item_name().to_lower_camel_case(),
-                CallType::AsyncCalleeResourceDispatch,
-            ),
-
-            FunctionKind::Static(resource_id) => (
-                format!(
-                    "{}.{}",
-                    self.imported_resource_name(*import_index, resource_id),
-                    static_member_name(func.item_name())
-                ),
-                CallType::Standard,
-            ),
-
-            FunctionKind::AsyncStatic(resource_id) => (
-                format!(
-                    "{}.{}",
-                    self.imported_resource_name(*import_index, resource_id),
-                    static_member_name(func.item_name())
-                ),
-                CallType::AsyncStandard,
-            ),
-
-            FunctionKind::Constructor(resource_id) => (
-                format!(
-                    "new {}",
-                    self.imported_resource_name(*import_index, resource_id)
-                ),
+            Placement::Constructor => (
+                format!("new {}", class.as_ref().unwrap()),
                 CallType::Standard,
             ),
         };
@@ -5351,29 +5294,45 @@ impl<'a> Instantiator<'a, '_> {
                 }
             };
 
-            let callee_name = match func.kind {
-                #[cfg(feature = "wit-parser-262")]
-                FunctionKind::Getter
-                | FunctionKind::Setter
-                | FunctionKind::MethodGetter(_)
-                | FunctionKind::MethodSetter(_)
-                | FunctionKind::StaticGetter(_)
-                | FunctionKind::StaticSetter(_) => {
-                    unreachable!("WIT accessors are rejected before binding generation")
+            let owner = match placement {
+                Placement::Method => Some(format!("{}.prototype", class.as_ref().unwrap())),
+                Placement::Static => class.clone(),
+                _ => interface_owner.clone(),
+            };
+            // Optimized bindings belong to the accessor function. Reading the property
+            // here would invoke guest-visible host code during initialization.
+            let property_binding = accessor.is_some() && owner.is_some();
+            let optional = if property_binding { "?." } else { "" };
+            let callee_name = if let (Some(accessor), Some(owner)) = (accessor, &owner) {
+                let (lookup, exists) = self
+                    .bindgen
+                    .local_names
+                    .get_or_create("optimized accessor lookup", "lookupAccessor");
+                if !exists {
+                    uwriteln!(
+                        self.src.js,
+                        "function {lookup}(owner, key, kind) {{
+                        for (; owner != null; owner = Object.getPrototypeOf(owner)) {{
+                            const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+                            if (descriptor) return descriptor[kind];
+                        }}
+                    }}"
+                    );
                 }
-                FunctionKind::Constructor(_) => callee_name[4..].to_string(),
-
-                FunctionKind::Static(_)
-                | FunctionKind::AsyncStatic(_)
-                | FunctionKind::Freestanding
-                | FunctionKind::AsyncFreestanding => callee_name.to_string(),
-
-                FunctionKind::Method(resource_id) | FunctionKind::AsyncMethod(resource_id) => {
-                    format!(
-                        "{}.prototype.{callee_name}",
-                        self.imported_resource_name(*import_index, resource_id)
-                    )
-                }
+                let lookup = lookup.to_string();
+                let binding = self.bindgen.local_names.create_once("accessorBinding");
+                let kind = accessor.keyword();
+                uwriteln!(
+                    self.src.js_init,
+                    "const {binding} = {lookup}({owner}, '{property}', '{kind}');"
+                );
+                binding.to_string()
+            } else if placement == Placement::Method {
+                format!("{}.{property}", owner.unwrap())
+            } else if placement == Placement::Constructor {
+                class.clone().unwrap()
+            } else {
+                callee_name.clone()
             };
 
             // Save information about imported resources for later
@@ -5411,14 +5370,14 @@ impl<'a> Instantiator<'a, '_> {
             match self.bindgen.opts.import_bindings {
                 Some(BindingsMode::Hybrid) => {
                     let symbol_cabi_lower = self.bindgen.intrinsic(Intrinsic::SymbolCabiLower);
-                    uwriteln!(self.src.js_init, "if ({callee_name}[{symbol_cabi_lower}]) {{
+                    uwriteln!(self.src.js_init, "if ({callee_name}{optional}[{symbol_cabi_lower}]) {{
                         trampoline{} = {callee_name}[{symbol_cabi_lower}]({{{memory}{realloc}{post_return}{string_encoding}{resource_tables}}});
                     }}", trampoline.as_u32());
                 }
                 Some(BindingsMode::Optimized) => {
                     let symbol_cabi_lower = self.bindgen.intrinsic(Intrinsic::SymbolCabiLower);
                     if !self.bindgen.opts.valid_lifting_optimization {
-                        uwriteln!(self.src.js_init, "if (!{callee_name}[{symbol_cabi_lower}]) {{
+                        uwriteln!(self.src.js_init, "if (!{callee_name}{optional}[{symbol_cabi_lower}]) {{
                             throw new TypeError('import for \"{import_name}\" does not define a Symbol.for(\"cabiLower\") optimized binding');
                         }}");
                     }
@@ -5440,30 +5399,20 @@ impl<'a> Instantiator<'a, '_> {
         }
 
         // Figure out the function name and callee (e.g. class for a given resource) to use
-        let (import_name, binding_name) = match func.kind {
-            #[cfg(feature = "wit-parser-262")]
-            FunctionKind::Getter
-            | FunctionKind::Setter
-            | FunctionKind::MethodGetter(_)
-            | FunctionKind::MethodSetter(_)
-            | FunctionKind::StaticGetter(_)
-            | FunctionKind::StaticSetter(_) => {
-                unreachable!("WIT accessors are rejected before binding generation")
-            }
-            FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => {
-                (func_name.to_lower_camel_case(), callee_name)
-            }
-
-            FunctionKind::Method(tid)
-            | FunctionKind::AsyncMethod(tid)
-            | FunctionKind::Static(tid)
-            | FunctionKind::AsyncStatic(tid)
-            | FunctionKind::Constructor(tid) => {
-                let ty = &self.resolve.types[tid];
-                let class_name = ty.name.as_ref().unwrap().to_upper_camel_case();
-                let resource_name = self.imported_resource_name(*import_index, tid);
-                (class_name, resource_name)
-            }
+        if interface_owner.is_some() {
+            return;
+        }
+        let (import_name, binding_name) = if let Some(tid) = func.kind.resource() {
+            (
+                self.resolve.types[tid]
+                    .name
+                    .as_ref()
+                    .unwrap()
+                    .to_upper_camel_case(),
+                class.unwrap(),
+            )
+        } else {
+            (func_name.to_lower_camel_case(), callee_name)
         };
 
         self.ensure_import(
@@ -6163,12 +6112,7 @@ impl<'a> Instantiator<'a, '_> {
         let mut params = Vec::new();
         let mut first = true;
         for i in 0..nparams {
-            if i == 0
-                && matches!(
-                    call_type,
-                    CallType::FirstArgIsThis | CallType::AsyncFirstArgIsThis
-                )
-            {
+            if i == 0 && matches!(call_type, CallType::FirstArgIsThis) {
                 params.push("this".into());
                 continue;
             }
@@ -6350,10 +6294,7 @@ impl<'a> Instantiator<'a, '_> {
             block_storage: Vec::new(),
             blocks: Vec::new(),
             callee,
-            callee_resource_dynamic: matches!(
-                call_type,
-                CallType::CalleeResourceDispatch | CallType::AsyncCalleeResourceDispatch
-            ),
+            callee_resource_dynamic: matches!(call_type, CallType::CalleeResourceDispatch),
             memory: memory.as_ref(),
             realloc: realloc.as_ref(),
             dealloc: None,
@@ -6791,8 +6732,36 @@ impl<'a> Instantiator<'a, '_> {
         self.resource_imports.extend(import_resource_map);
     }
 
+    fn export_local_name(&mut self, func: &Function, name: &str) -> String {
+        if let Some(resource) = func.kind.resource() {
+            Self::resource_name(
+                self.resolve,
+                &mut self.bindgen.local_names,
+                resource,
+                &self.exports_resource_types,
+            )
+            .to_string()
+        } else {
+            self.bindgen.local_names.create_once(name).to_string()
+        }
+    }
+
+    fn export_binding_name(&self, func: &Function, world_level: bool) -> String {
+        if let Some(resource) = func.kind.resource() {
+            self.resolve.types[resource]
+                .name
+                .as_ref()
+                .unwrap()
+                .to_upper_camel_case()
+        } else if world_level && let Some(accessor) = accessor(&func.kind) {
+            accessor.world_name(func.item_name())
+        } else {
+            func.item_name().to_lower_camel_case()
+        }
+    }
+
     /// Process component exports and build mappings
-    fn process_exports(&mut self) {
+    fn process_exports(&mut self) -> anyhow::Result<()> {
         // Since imports may be referred to by exports, we include all imports in the exports array
         self.resource_exports.extend(self.resource_imports.clone());
 
@@ -6819,32 +6788,7 @@ impl<'a> Instantiator<'a, '_> {
 
                     self.create_resource_fn_map(func, *func_ty, &mut export_resource_map);
 
-                    let local_name = String::from(match func.kind {
-                        #[cfg(feature = "wit-parser-262")]
-                        FunctionKind::Getter
-                        | FunctionKind::Setter
-                        | FunctionKind::MethodGetter(_)
-                        | FunctionKind::MethodSetter(_)
-                        | FunctionKind::StaticGetter(_)
-                        | FunctionKind::StaticSetter(_) => {
-                            unreachable!("WIT accessors are rejected before binding generation")
-                        }
-                        // For resources, we must take the type name (adding `.prototype.<fn name>` later)
-                        FunctionKind::Constructor(resource_id)
-                        | FunctionKind::Method(resource_id)
-                        | FunctionKind::AsyncMethod(resource_id)
-                        | FunctionKind::Static(resource_id)
-                        | FunctionKind::AsyncStatic(resource_id) => Instantiator::resource_name(
-                            self.resolve,
-                            &mut self.bindgen.local_names,
-                            resource_id,
-                            &self.exports_resource_types,
-                        ),
-                        // Fore free standing functions we can use the exoprt name directly as a local name
-                        FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => {
-                            self.bindgen.local_names.create_once(&export_name)
-                        }
-                    });
+                    let local_name = self.export_local_name(func, &export_name);
 
                     let options = self
                         .component
@@ -6862,33 +6806,9 @@ impl<'a> Instantiator<'a, '_> {
                         &export_resource_map,
                         requires_async_world_export(&func.name, &export_name, &self.async_exports),
                         None,
-                    );
+                    )?;
 
-                    let js_binding_name = match func.kind {
-                        #[cfg(feature = "wit-parser-262")]
-                        FunctionKind::Getter
-                        | FunctionKind::Setter
-                        | FunctionKind::MethodGetter(_)
-                        | FunctionKind::MethodSetter(_)
-                        | FunctionKind::StaticGetter(_)
-                        | FunctionKind::StaticSetter(_) => {
-                            unreachable!("WIT accessors are rejected before binding generation")
-                        }
-                        // For resources, we must take the type name (adding `.prototype.<fn name>` later)
-                        FunctionKind::Constructor(ty)
-                        | FunctionKind::Method(ty)
-                        | FunctionKind::AsyncMethod(ty)
-                        | FunctionKind::Static(ty)
-                        | FunctionKind::AsyncStatic(ty) => self.resolve.types[ty]
-                            .name
-                            .as_ref()
-                            .unwrap()
-                            .to_upper_camel_case(),
-                        // For free standing functions we can use the export name directly
-                        FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => {
-                            export_name.to_lower_camel_case()
-                        }
-                    };
+                    let js_binding_name = self.export_binding_name(func, true);
 
                     // Add the export binding
                     self.bindgen.esm_bindgen.add_export_binding(
@@ -6989,7 +6909,14 @@ impl<'a> Instantiator<'a, '_> {
                     let mut result_error_classes = BTreeMap::<String, String>::new();
 
                     // Process exported instances
-                    for (func_name, (export_idx, _extern_data)) in exports.raw_iter() {
+                    let constructors = exports
+                        .raw_iter()
+                        .filter(|(name, _)| name.starts_with("[constructor]"));
+                    let other_members = exports
+                        .raw_iter()
+                        .filter(|(name, _)| !name.starts_with("[constructor]"));
+                    for (func_name, (export_idx, _extern_data)) in constructors.chain(other_members)
+                    {
                         let func_name = func_name.as_ref().to_string();
                         let export = &self.component.export_items[*export_idx];
 
@@ -7004,34 +6931,7 @@ impl<'a> Instantiator<'a, '_> {
 
                         self.create_resource_fn_map(func, *func_ty, &mut export_resource_map);
 
-                        let local_name = String::from(match func.kind {
-                            #[cfg(feature = "wit-parser-262")]
-                            FunctionKind::Getter
-                            | FunctionKind::Setter
-                            | FunctionKind::MethodGetter(_)
-                            | FunctionKind::MethodSetter(_)
-                            | FunctionKind::StaticGetter(_)
-                            | FunctionKind::StaticSetter(_) => {
-                                unreachable!("WIT accessors are rejected before binding generation")
-                            }
-                            // For resources, we must use the name of the type
-                            FunctionKind::Constructor(resource_id)
-                            | FunctionKind::Method(resource_id)
-                            | FunctionKind::AsyncMethod(resource_id)
-                            | FunctionKind::Static(resource_id)
-                            | FunctionKind::AsyncStatic(resource_id) => {
-                                Instantiator::resource_name(
-                                    self.resolve,
-                                    &mut self.bindgen.local_names,
-                                    resource_id,
-                                    &self.exports_resource_types,
-                                )
-                            }
-                            // For free standing functions we can use the bare func name
-                            FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => {
-                                self.bindgen.local_names.create_once(&func_name)
-                            }
-                        });
+                        let local_name = self.export_local_name(func, &func_name);
 
                         let options = self
                             .component
@@ -7056,34 +6956,10 @@ impl<'a> Instantiator<'a, '_> {
                             &export_resource_map,
                             requires_async_porcelain(&func.name, &export_name, &self.async_exports),
                             result_error_class,
-                        );
+                        )?;
 
                         // Determine the export func name (this can also be a class name)
-                        let export_binding_name = match func.kind {
-                            #[cfg(feature = "wit-parser-262")]
-                            FunctionKind::Getter
-                            | FunctionKind::Setter
-                            | FunctionKind::MethodGetter(_)
-                            | FunctionKind::MethodSetter(_)
-                            | FunctionKind::StaticGetter(_)
-                            | FunctionKind::StaticSetter(_) => {
-                                unreachable!("WIT accessors are rejected before binding generation")
-                            }
-                            // For resources, we must use the type name (later adding `.prototype.<actual fn>`)
-                            FunctionKind::Constructor(ty)
-                            | FunctionKind::Method(ty)
-                            | FunctionKind::AsyncMethod(ty)
-                            | FunctionKind::Static(ty)
-                            | FunctionKind::AsyncStatic(ty) => self.resolve.types[ty]
-                                .name
-                                .as_ref()
-                                .unwrap()
-                                .to_upper_camel_case(),
-                            // Free standing functions we can use the function name directly
-                            FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => {
-                                func_name.to_lower_camel_case()
-                            }
-                        };
+                        let export_binding_name = self.export_binding_name(func, false);
 
                         // Add the export binding
                         self.bindgen.esm_bindgen.add_export_binding(
@@ -7107,6 +6983,7 @@ impl<'a> Instantiator<'a, '_> {
         }
 
         self.bindgen.esm_bindgen.populate_export_aliases();
+        Ok(())
     }
 
     /// Define the class that an exported function of an interface throws the
@@ -7161,7 +7038,7 @@ impl<'a> Instantiator<'a, '_> {
         export_resource_map: &ResourceMap,
         selected_async: bool,
         result_error_class: Option<String>,
-    ) {
+    ) -> anyhow::Result<()> {
         // Determine whether the function should be generated as async
         let inferred_async = self.core_def_requires_async_export(def, false);
         if inferred_async {
@@ -7185,6 +7062,16 @@ impl<'a> Instantiator<'a, '_> {
 
         let is_async = is_async_fn(func, options);
 
+        if accessor(&func.kind).is_some()
+            && (func.kind.resource().is_some() || export_name != &func.name)
+        {
+            anyhow::ensure!(
+                !is_async && !requires_async_porcelain,
+                "cannot expose suspending export {export_name}#{} as a synchronous JavaScript property",
+                func.name
+            );
+        }
+
         let wrap_async_future_result = (requires_async_porcelain || is_async)
             && matches!(
                 func.result.as_ref(),
@@ -7200,28 +7087,26 @@ impl<'a> Instantiator<'a, '_> {
         } else {
             ""
         };
-        let wrapped_function_target = wrap_async_future_result.then(|| match func.kind {
-            #[cfg(feature = "wit-parser-262")]
-            FunctionKind::Getter
-            | FunctionKind::Setter
-            | FunctionKind::MethodGetter(_)
-            | FunctionKind::MethodSetter(_)
-            | FunctionKind::StaticGetter(_)
-            | FunctionKind::StaticSetter(_) => {
-                unreachable!("WIT accessors are rejected before binding generation")
-            }
-            FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => local_name.to_string(),
-            FunctionKind::Method(_) | FunctionKind::AsyncMethod(_) => format!(
-                "{local_name}.prototype.{}",
-                func.item_name().to_lower_camel_case()
+        let placement = placement(&func.kind);
+        let accessor = accessor(&func.kind);
+        let member = if placement == Placement::Static {
+            static_member_name(func.item_name())
+        } else {
+            func.item_name().to_lower_camel_case()
+        };
+        let owner = match placement {
+            Placement::Method => Some(format!("{local_name}.prototype")),
+            Placement::Static => Some(local_name.to_string()),
+            _ => None,
+        };
+        let target = || match (&owner, accessor) {
+            (Some(owner), Some(accessor)) => format!(
+                "Object.getOwnPropertyDescriptor({owner}, '{member}').{}",
+                accessor.keyword()
             ),
-            FunctionKind::Static(_) | FunctionKind::AsyncStatic(_) => {
-                format!("{local_name}.{}", static_member_name(func.item_name()))
-            }
-            FunctionKind::Constructor(_) => {
-                unreachable!("constructors cannot return futures")
-            }
-        });
+            (Some(owner), None) => format!("{owner}.{member}"),
+            (None, _) => local_name.to_string(),
+        };
 
         // Start building early variable declarations
         let core_export_fn = self.core_def(def);
@@ -7251,71 +7136,38 @@ impl<'a> Instantiator<'a, '_> {
         };
 
         // Write function preamble (everything up to the `(` in `function (...`)
-        match func.kind {
-            #[cfg(feature = "wit-parser-262")]
-            FunctionKind::Getter
-            | FunctionKind::Setter
-            | FunctionKind::MethodGetter(_)
-            | FunctionKind::MethodSetter(_)
-            | FunctionKind::StaticGetter(_)
-            | FunctionKind::StaticSetter(_) => {
-                unreachable!("WIT accessors are rejected before binding generation")
-            }
-            FunctionKind::Freestanding => {
-                uwrite!(self.src.js, "\n{maybe_async}function {local_name}")
-            }
-            FunctionKind::Method(_) => {
+        match placement {
+            Placement::Freestanding => uwrite!(self.src.js, "\n{maybe_async}function {local_name}"),
+            Placement::Method | Placement::Static => {
                 self.ensure_local_resource_class(local_name.to_string());
-                let method_name = func.item_name().to_lower_camel_case();
-
-                uwrite!(
-                    self.src.js,
-                    "\n{local_name}.prototype.{method_name} = {maybe_async}function {}",
-                    function_expression_name(&method_name)
-                );
-            }
-            FunctionKind::Static(_) => {
-                self.ensure_local_resource_class(local_name.to_string());
-                let method_name = static_member_name(func.item_name());
-                self.make_class_static_writable(local_name, &method_name);
-                uwrite!(
-                    self.src.js,
-                    "\n{local_name}.{method_name} = {maybe_async}function {}",
-                    function_expression_name(&method_name)
-                );
-            }
-            FunctionKind::Constructor(_) => {
-                if self.defined_resource_classes.contains(local_name) {
-                    panic!(
-                        "Internal error: Resource constructor must be defined before other methods and statics"
+                let owner = owner.as_ref().unwrap();
+                let fn_name = function_expression_name(&member);
+                if let Some(accessor) = accessor {
+                    let keyword = accessor.keyword();
+                    // An omitted accessor is preserved when redefining a configurable property.
+                    uwrite!(
+                        self.src.js,
+                        "\nObject.defineProperty({owner}, '{member}', {{ configurable: true, {keyword}: {maybe_async}function {fn_name}"
+                    );
+                } else {
+                    if placement == Placement::Static {
+                        self.make_class_static_writable(local_name, &member);
+                    }
+                    uwrite!(
+                        self.src.js,
+                        "\n{owner}.{member} = {maybe_async}function {fn_name}"
                     );
                 }
+            }
+            Placement::Constructor => {
+                assert!(
+                    !self.defined_resource_classes.contains(local_name),
+                    "resource constructor must precede members"
+                );
                 self.begin_local_resource_class(local_name);
                 self.src.js("constructor");
             }
-            FunctionKind::AsyncFreestanding => {
-                uwrite!(self.src.js, "\n{maybe_async}function {local_name}")
-            }
-            FunctionKind::AsyncMethod(_) => {
-                self.ensure_local_resource_class(local_name.to_string());
-                let method_name = func.item_name().to_lower_camel_case();
-                let fn_name = function_expression_name(&method_name);
-                uwrite!(
-                    self.src.js,
-                    "\n{local_name}.prototype.{method_name} = {maybe_async}function {fn_name}",
-                );
-            }
-            FunctionKind::AsyncStatic(_) => {
-                self.ensure_local_resource_class(local_name.to_string());
-                let method_name = static_member_name(func.item_name());
-                self.make_class_static_writable(local_name, &method_name);
-                let fn_name = function_expression_name(&method_name);
-                uwrite!(
-                    self.src.js,
-                    "\n{local_name}.{method_name} = {maybe_async}function {fn_name}",
-                );
-            }
-        };
+        }
 
         let tracked_export = self.bindgen.call_tracking.then(|| {
             let id = self.bindgen.tracked_exports;
@@ -7364,24 +7216,10 @@ impl<'a> Instantiator<'a, '_> {
         // Perform bindgen
         self.bindgen(JsFunctionBindgenArgs {
             nparams: func.params.len(),
-            call_type: match func.kind {
-                #[cfg(feature = "wit-parser-262")]
-                FunctionKind::Getter
-                | FunctionKind::Setter
-                | FunctionKind::MethodGetter(_)
-                | FunctionKind::MethodSetter(_)
-                | FunctionKind::StaticGetter(_)
-                | FunctionKind::StaticSetter(_) => {
-                    unreachable!("WIT accessors are rejected before binding generation")
-                }
-                FunctionKind::Method(_) => CallType::FirstArgIsThis,
-                FunctionKind::AsyncMethod(_) => CallType::AsyncFirstArgIsThis,
-                FunctionKind::Freestanding
-                | FunctionKind::Static(_)
-                | FunctionKind::Constructor(_) => CallType::Standard,
-                FunctionKind::AsyncFreestanding | FunctionKind::AsyncStatic(_) => {
-                    CallType::AsyncStandard
-                }
+            call_type: if placement == Placement::Method {
+                CallType::FirstArgIsThis
+            } else {
+                CallType::Standard
             },
             iface_name: iface_name.map(|v| v.as_str()),
             callee: &callee,
@@ -7399,55 +7237,25 @@ impl<'a> Instantiator<'a, '_> {
             isolated_numeric_export,
             result_error_class,
         });
-        if let Some(target) = wrapped_function_target {
+        match placement {
+            Placement::Freestanding => self.src.js("\n"),
+            Placement::Constructor => self.src.js("\n}\n"),
+            _ if accessor.is_some() => self.src.js("});\n"),
+            _ => self.src.js(";\n"),
+        }
+        if wrap_async_future_result {
+            let target = target();
             let async_fn_ctor = self.bindgen.intrinsic(Intrinsic::AsyncFunctionCtor);
             uwriteln!(
                 self.src.js,
                 "\nObject.setPrototypeOf({target}, {async_fn_ctor}.prototype);"
             );
         }
-
-        // End the function
-        match func.kind {
-            #[cfg(feature = "wit-parser-262")]
-            FunctionKind::Getter
-            | FunctionKind::Setter
-            | FunctionKind::MethodGetter(_)
-            | FunctionKind::MethodSetter(_)
-            | FunctionKind::StaticGetter(_)
-            | FunctionKind::StaticSetter(_) => {
-                unreachable!("WIT accessors are rejected before binding generation")
-            }
-            FunctionKind::AsyncFreestanding | FunctionKind::Freestanding => self.src.js("\n"),
-            FunctionKind::AsyncMethod(_)
-            | FunctionKind::AsyncStatic(_)
-            | FunctionKind::Method(_)
-            | FunctionKind::Static(_) => self.src.js(";\n"),
-            FunctionKind::Constructor(_) => self.src.js("\n}\n"),
-        }
         if let Some(export_id) = tracked_export {
             let tracking = self
                 .bindgen
                 .intrinsic(Intrinsic::Component(ComponentIntrinsic::CallTracking));
-            let target = match func.kind {
-                #[cfg(feature = "wit-parser-262")]
-                FunctionKind::Getter
-                | FunctionKind::Setter
-                | FunctionKind::MethodGetter(_)
-                | FunctionKind::MethodSetter(_)
-                | FunctionKind::StaticGetter(_)
-                | FunctionKind::StaticSetter(_) => {
-                    unreachable!("WIT accessors are rejected before binding generation")
-                }
-                FunctionKind::Method(_) | FunctionKind::AsyncMethod(_) => format!(
-                    "{local_name}.prototype.{}",
-                    func.item_name().to_lower_camel_case()
-                ),
-                FunctionKind::Static(_) | FunctionKind::AsyncStatic(_) => {
-                    format!("{local_name}.{}", static_member_name(func.item_name()))
-                }
-                _ => local_name.to_string(),
-            };
+            let target = target();
             let construct = matches!(func.kind, FunctionKind::Constructor(_));
             let asynchronous = (requires_async_porcelain || is_async) && !wrap_async_future_result;
             uwriteln!(
@@ -7455,6 +7263,7 @@ impl<'a> Instantiator<'a, '_> {
                 "{tracking}.register({target}, {export_id}, {construct}, {asynchronous}, {wrap_async_future_result});"
             );
         }
+        Ok(())
     }
 }
 

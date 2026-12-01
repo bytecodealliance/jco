@@ -15,8 +15,8 @@ pub(crate) use wit::function_bindgen;
 #[cfg(test)]
 pub(crate) use wit::generate_types;
 pub(crate) use wit::{
-    dealias, ensure_supported_functions, esm_bindgen, get_thrown_type, result_error_class,
-    ts_bindgen, wit_bindgen_core, wit_component, wit_parser,
+    accessor, dealias, esm_bindgen, get_thrown_type, placement, result_error_class, ts_bindgen,
+    wit_bindgen_core, wit_component, wit_parser,
 };
 
 // The binary translator uses Wasmtime 50 with either WIT parser. The public

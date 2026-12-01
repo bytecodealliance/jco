@@ -174,3 +174,25 @@ Both APIs can be used in one build with the same `TranspileOpts` and
 `TranspileConfig`. Each module exposes its matching `function_bindgen` and
 `esm_bindgen`. With `wit-parser-262` enabled, binary transpilation uses the newer
 parser.
+
+### WIT getters and setters
+
+With `wit-parser-262`, a WIT getter on an interface, a resource instance, or a
+resource class becomes a JavaScript property. Read `api.value` to invoke the
+getter and assign `api.value = next` to invoke its paired setter. A getter
+declared alone produces a read-only property. Fallible accessors use the same
+exception handling as other functions returning a WIT `result`.
+Property exports require synchronous bindings. Selecting one as a suspending
+JSPI export produces a transpilation error.
+
+Supply an imported interface's properties on the interface object passed to
+`instantiate`. For direct ES module imports, a mapping such as
+`--map 'test:example/settings=./host.js#settings'` selects the named object
+`settings`. An unmapped module can export an object with the properties as its
+default export. Getter-only imports can also read live named module exports.
+Ordinary functions and resource classes keep their existing named imports.
+
+At world scope, ES module exports use callable names. For example, a getter and
+setter named `current-size` export `$getCurrentSize()` and
+`$setCurrentSize(value)`. World imports use default functions from the respective
+`[get]current-size` and `[set]current-size` specifiers.

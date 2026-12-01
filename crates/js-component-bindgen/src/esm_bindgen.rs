@@ -5,7 +5,7 @@ use std::fmt::Write;
 use heck::ToLowerCamelCase;
 
 use crate::intrinsics::{Intrinsic, webidl::WebIdlIntrinsic};
-use crate::names::{LocalNames, js_string_literal, maybe_quote_id, maybe_quote_member};
+use crate::names::{Accessor, LocalNames, js_string_literal, maybe_quote_id, maybe_quote_member};
 use crate::source::Source;
 use crate::{TranspileOpts, uwrite, uwriteln};
 
@@ -26,11 +26,16 @@ enum ExportBinding {
     Interface(BTreeMap<String, ExportBinding>),
     Local(LocalName, WasmFuncName),
     Constant(LocalName),
+    Property {
+        get: Option<LocalName>,
+        set: Option<LocalName>,
+    },
 }
 
 #[derive(Default)]
 pub struct EsmBindgen {
     imports: BTreeMap<String, ImportBinding>,
+    interface_objects: BTreeMap<(String, Option<String>), LocalName>,
     exports: BTreeMap<String, ExportBinding>,
     export_aliases: BTreeMap<String, String>,
 }
@@ -86,6 +91,22 @@ impl EsmBindgen {
         }
     }
 
+    /// Bind the owner of live properties without destructuring its members.
+    pub(crate) fn import_interface_object(
+        &mut self,
+        specifier: &str,
+        member: Option<&str>,
+        names: &mut LocalNames,
+    ) -> String {
+        self.interface_objects
+            .entry((
+                specifier.to_string(),
+                member.map(ToLowerCamelCase::to_lower_camel_case),
+            ))
+            .or_insert_with(|| names.create_once(member.unwrap_or(specifier)).to_string())
+            .clone()
+    }
+
     /// Add an exported function binding, optionally on an interface id or kebab name
     pub fn add_export_binding(
         &mut self,
@@ -120,11 +141,27 @@ impl EsmBindgen {
 
         iface = match iface.get_mut(&iface_id_or_kebab).unwrap() {
             ExportBinding::Interface(iface) => iface,
-            ExportBinding::Local(_, _) | ExportBinding::Constant(_) => panic!(
+            _ => panic!(
                 "Exported interface {iface_id_or_kebab} cannot be both a function and an interface"
             ),
         };
 
+        if func.kind.resource().is_none()
+            && let Some(accessor) = super::accessor(&func.kind)
+        {
+            let property = iface.entry(func_name).or_insert(ExportBinding::Property {
+                get: None,
+                set: None,
+            });
+            let ExportBinding::Property { get, set } = property else {
+                unreachable!("accessor name conflicts with another interface export")
+            };
+            match accessor {
+                Accessor::Get => *get = Some(local_name),
+                Accessor::Set => *set = Some(local_name),
+            }
+            return;
+        }
         iface.insert(
             func_name,
             ExportBinding::Local(local_name, func.name.to_string()),
@@ -177,7 +214,17 @@ impl EsmBindgen {
 
     /// get the final top-level import specifier list
     pub fn import_specifiers(&self) -> Vec<String> {
-        self.imports.keys().map(|impt| impt.to_string()).collect()
+        self.imports
+            .keys()
+            .chain(
+                self.interface_objects
+                    .keys()
+                    .map(|(specifier, _)| specifier),
+            )
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .cloned()
+            .collect()
     }
 
     /// get the exports (including exported aliases) from the bindgen
@@ -190,7 +237,7 @@ impl EsmBindgen {
                     name.as_ref(),
                     match binding {
                         ExportBinding::Interface(_) => name.as_ref(),
-                        ExportBinding::Constant(_) => {
+                        ExportBinding::Constant(_) | ExportBinding::Property { .. } => {
                             unreachable!("constants are only emitted within interfaces")
                         }
                         ExportBinding::Local(_, wasm_func_name) => wasm_func_name.as_str(),
@@ -242,11 +289,23 @@ impl EsmBindgen {
                     ExportBinding::Local(local_name, _) | ExportBinding::Constant(local_name) => {
                         local_name
                     }
+                    ExportBinding::Property { .. } => continue,
                     ExportBinding::Interface(_) => panic!("Unsupported nested export interface"),
                 };
                 uwriteln!(output, "{}: {local_name},", maybe_quote_id(func_name));
             }
             uwriteln!(output, "\n}};");
+            for (member, export) in iface {
+                if let ExportBinding::Property { get, set } = export {
+                    let get = get.as_deref().unwrap_or("undefined");
+                    let set = set.as_deref().unwrap_or("undefined");
+                    uwriteln!(
+                        output,
+                        "Object.defineProperty({local_name}, {}, {{ get: {get}, set: {set}, enumerable: true, configurable: true }});",
+                        js_string_literal(member)
+                    );
+                }
+            }
         }
         uwrite!(
             output,
@@ -264,6 +323,7 @@ impl EsmBindgen {
             let local_name = match &self.exports[export_name] {
                 ExportBinding::Local(local_name, _) => local_name,
                 ExportBinding::Constant(local_name) => local_name,
+                ExportBinding::Property { .. } => unreachable!("property outside interface"),
                 ExportBinding::Interface(_) => local_names.get(format!("export:{export_name}")),
             };
             let alias_maybe_quoted = maybe_quote_id(alias);
@@ -285,6 +345,7 @@ impl EsmBindgen {
             let local_name = match export {
                 ExportBinding::Local(local_name, _) => local_name,
                 ExportBinding::Constant(local_name) => local_name,
+                ExportBinding::Property { .. } => unreachable!("property outside interface"),
                 ExportBinding::Interface(_) => local_names.get(format!("export:{export_name}")),
             };
             let export_name_maybe_quoted = maybe_quote_id(export_name);
@@ -345,6 +406,47 @@ impl EsmBindgen {
     ) {
         let mut iface_imports = Vec::new();
 
+        for ((specifier, member), owner) in &self.interface_objects {
+            // A mapped interface with other imported members already has an
+            // object binding in the regular import tree.
+            if !specifier.starts_with("webidl:")
+                && let Some(member) = member
+                && let Some(ImportBinding::Interface(bindings)) = self.imports.get(specifier)
+                && matches!(bindings.get(member), Some(ImportBinding::Interface(_)))
+            {
+                continue;
+            }
+            let quoted = js_string_literal(specifier);
+            let member_path = member
+                .as_ref()
+                .map(|s| maybe_quote_member(s))
+                .unwrap_or_default();
+            if let Some(imports) = imports_object {
+                uwriteln!(output, "const {owner} = {imports}[{quoted}]{member_path};");
+            } else if let Some(path) = specifier.strip_prefix("webidl:") {
+                // The legacy WebIDL proxy turns object-valued reads into calls.
+                // Native WIT properties can use their actual JavaScript receiver.
+                let iface = path.split_once('/').map_or("", |(_, iface)| iface);
+                let iface = iface.split('@').next().unwrap();
+                let mut target = String::from("globalThis");
+                if let Some(global) = iface.strip_prefix("global-") {
+                    for segment in global.split('-') {
+                        target.push_str(&maybe_quote_member(&segment.to_lowercase()));
+                    }
+                }
+                uwriteln!(output, "const {owner} = {target}{member_path};");
+            } else if let Some(member) = member {
+                uwriteln!(output, "import {{ {member} as {owner} }} from {quoted};");
+            } else {
+                let namespace = local_names.create_once(&format!("{owner}Module"));
+                uwriteln!(output, "import * as {namespace} from {quoted};");
+                uwriteln!(
+                    output,
+                    "const {owner} = {namespace}.default ?? {namespace};"
+                );
+            }
+        }
+
         for (specifier, binding) in &self.imports {
             // Build IDL binding if the specifier uses specifal WebIDL support
             let idl_binding = if specifier.starts_with("webidl:") {
@@ -376,7 +478,11 @@ impl EsmBindgen {
                         if import_name == "default" {
                             match import {
                                 ImportBinding::Interface(iface) => {
-                                    let iface_local_name = local_names.create_once(specifier);
+                                    let iface_local_name = self
+                                        .interface_objects
+                                        .get(&(specifier.clone(), Some(import_name.clone())))
+                                        .map(String::as_str)
+                                        .unwrap_or_else(|| local_names.create_once(specifier));
                                     iface_imports.push((iface_local_name.to_string(), iface));
                                     uwriteln!(
                                         output,
@@ -418,10 +524,19 @@ impl EsmBindgen {
                                 } else {
                                     output.push_str(", ");
                                 }
-                                let (iface_local_name, _) = local_names.get_or_create(
-                                    format!("import:{specifier}#{external_name}"),
-                                    external_name,
-                                );
+                                let iface_local_name = self
+                                    .interface_objects
+                                    .get(&(specifier.clone(), Some(external_name.clone())))
+                                    .filter(|_| !specifier.starts_with("webidl:"))
+                                    .map(String::as_str)
+                                    .unwrap_or_else(|| {
+                                        local_names
+                                            .get_or_create(
+                                                format!("import:{specifier}#{external_name}"),
+                                                external_name,
+                                            )
+                                            .0
+                                    });
                                 iface_imports.push((iface_local_name.to_string(), iface));
                                 if external_name == iface_local_name {
                                     uwrite!(output, "{external_name}");

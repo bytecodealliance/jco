@@ -14,13 +14,13 @@ use log::debug;
 
 use super::function_bindgen::{as_nullable, js_array_ty, maybe_null};
 use super::{
-    ResultErrorClass, dealias, ensure_supported_functions, feature_gate_allowed, get_thrown_type,
+    ResultErrorClass, accessor, dealias, feature_gate_allowed, get_thrown_type, placement,
     result_error_class, version_compat_track,
 };
 use crate::files::Files;
 use crate::names::{
-    LocalNames, RESERVED_KEYWORDS, is_valid_js_identifier, js_string_literal, maybe_quote_id,
-    static_member_name,
+    Accessor, LocalNames, Placement, RESERVED_KEYWORDS, is_valid_js_identifier, js_string_literal,
+    maybe_quote_id, static_member_name,
 };
 use crate::source::Source;
 use crate::transpile_bindgen::{AsyncMode, InstantiationMode, TranspileOpts, parse_world_key};
@@ -337,7 +337,6 @@ pub fn ts_bindgen(
     external_runtime: bool,
     files: &mut Files,
 ) -> Result<()> {
-    ensure_supported_functions(resolve)?;
     let (async_imports, async_exports) = match opts.async_mode.clone() {
         None | Some(AsyncMode::Sync) => (Default::default(), Default::default()),
         Some(AsyncMode::JavaScriptPromiseIntegration { imports, exports }) => {
@@ -414,11 +413,22 @@ pub fn ts_bindgen(
     }
 
     {
+        let mut resource_members = BTreeMap::<TypeId, Vec<&Function>>::new();
+        for item in world.imports.values() {
+            if let WorldItem::Function(func) = item
+                && let Some(resource) = func.kind.resource()
+            {
+                resource_members.entry(resource).or_default().push(func);
+            }
+        }
         let mut funcs = Vec::new();
         let mut interface_imports = BTreeMap::new();
         for (name, import) in world.imports.iter() {
             match import {
                 WorldItem::Function(f) => {
+                    if f.kind.resource().is_some() {
+                        continue; // Declared with the resource class below.
+                    }
                     if !feature_gate_allowed(resolve, package, &f.stability, &f.name)
                         .context("failed to check feature gate for imported function")?
                     {
@@ -532,7 +542,31 @@ pub fn ts_bindgen(
                         TypeDefKind::Stream(t) => generator.type_stream(name, t, &ty.docs),
                         TypeDefKind::Unknown => unreachable!("(async impl) generate for unknown"),
                         TypeDefKind::Resource => {
-                            generator.type_resource(*id, ty, GeneratedTypeMeta { is_export: false })
+                            let meta = GeneratedTypeMeta { is_export: false };
+                            generator.type_resource(*id, ty, meta.clone());
+                            for func in resource_members.remove(id).unwrap_or_default() {
+                                if feature_gate_allowed(
+                                    resolve,
+                                    package,
+                                    &func.stability,
+                                    &func.name,
+                                )? {
+                                    generator.ts_func(func, false, true, false, &meta, None);
+                                }
+                            }
+                            let class = name.to_upper_camel_case();
+                            if opts.instantiation_mode.is_some() {
+                                uwriteln!(
+                                    bindgen.import_object,
+                                    "{}: {{ default: typeof {class} }},",
+                                    maybe_quote_id(name)
+                                );
+                            } else if opts.guest {
+                                uwriteln!(
+                                    bindgen.guest_import_modules,
+                                    "declare module '{name}' {{ export {{ {class} as default }} from '{id_name}'; }}"
+                                );
+                            }
                         }
                         TypeDefKind::Handle(_) => todo!("type generation for handle"),
                         TypeDefKind::Map(key, value) => {
@@ -1099,6 +1133,7 @@ impl TsBindgen {
             false,
             false,
             &GeneratedTypeMeta { is_export: false },
+            None,
         );
         // Only the declarations for instantiation include the import object,
         // which then needs the helper type aliases that its functions refer to.
@@ -1142,6 +1177,7 @@ impl TsBindgen {
             true,
             false,
             &GeneratedTypeMeta { is_export: false },
+            None,
         );
 
         let mut imported_names = self.world_type_names.clone();
@@ -1273,6 +1309,7 @@ impl TsBindgen {
                 declaration,
                 requires_async_porcelain,
                 &GeneratedTypeMeta { is_export: true },
+                None,
             );
         }
 
@@ -1448,7 +1485,14 @@ impl TsBindgen {
                 let requires_async_porcelain =
                     requires_async_porcelain(&canonicalized_fn_name, &id_name, async_funcs);
 
-                generator.ts_func(func, false, true, requires_async_porcelain, &type_meta);
+                generator.ts_func(
+                    func,
+                    false,
+                    true,
+                    requires_async_porcelain,
+                    &type_meta,
+                    Some(iface),
+                );
             }
 
             generator.types(interface_id);
@@ -1944,12 +1988,7 @@ impl<'a> TsInterface<'a> {
         func: &Function,
         meta: &GeneratedTypeMeta,
     ) -> &'i mut TsInterface<'a> {
-        if let FunctionKind::Method(idx)
-        | FunctionKind::AsyncMethod(idx)
-        | FunctionKind::Static(idx)
-        | FunctionKind::AsyncStatic(idx)
-        | FunctionKind::Constructor(idx) = func.kind
-        {
+        if let Some(idx) = func.kind.resource() {
             let ty = &self.resolve.types[idx];
             let resource = ty.name.clone().unwrap();
             &mut self
@@ -1985,7 +2024,15 @@ impl<'a> TsInterface<'a> {
         declaration: bool,
         requires_async_porcelain: bool,
         meta: &GeneratedTypeMeta,
+        interface: Option<&super::wit_parser::Interface>,
     ) {
+        let placement = placement(&func.kind);
+        let accessor = accessor(&func.kind);
+        let interface_property =
+            placement == Placement::Freestanding && interface.is_some() && accessor.is_some();
+        if interface_property && accessor == Some(Accessor::Set) {
+            return;
+        }
         let host_implemented = self.host_implemented;
         let throws_tag = self.throws_tag(func, meta);
         let future_result_tag = self.future_result_tag(func, requires_async_porcelain, meta);
@@ -1993,6 +2040,11 @@ impl<'a> TsInterface<'a> {
 
         let out_name = if default {
             "default".to_string()
+        } else if let Some(accessor) = accessor
+            && placement == Placement::Freestanding
+            && interface.is_none()
+        {
+            accessor.world_name(func.item_name())
         } else {
             func.item_name().to_lower_camel_case()
         };
@@ -2006,10 +2058,7 @@ impl<'a> TsInterface<'a> {
         // A function whose name is not an identifier is declared under a local
         // name and exported under its own. The export comes first, so that the
         // documentation comment is that of the function declaration.
-        let is_freestanding = matches!(
-            func.kind,
-            FunctionKind::Freestanding | FunctionKind::AsyncFreestanding
-        );
+        let is_freestanding = placement == Placement::Freestanding;
         let renamed_local_name =
             if declaration && is_freestanding && !is_valid_js_identifier(&out_name) {
                 let (local_name, _) = iface.local_names.get_or_create(&out_name, &out_name);
@@ -2028,9 +2077,29 @@ impl<'a> TsInterface<'a> {
         iface.docs(&func.docs);
         iface.doc_tags.clear();
 
+        if interface_property {
+            let setter = format!("[set]{}", func.item_name());
+            let keyword = if interface.unwrap().functions.contains_key(&setter) {
+                "let"
+            } else {
+                "const"
+            };
+            if let Some(local) = renamed_local_name {
+                let declare = if iface.is_guest { "" } else { "declare " };
+                iface.src.push_str(&format!("{declare}{keyword} {local}: "));
+            } else {
+                iface
+                    .src
+                    .push_str(&format!("export {keyword} {out_name}: "));
+            }
+            Self::print_func_result(iface, func);
+            iface.src.push_str(";\n");
+            return;
+        }
+
         if declaration {
-            match func.kind {
-                FunctionKind::Freestanding | FunctionKind::AsyncFreestanding => {
+            match placement {
+                Placement::Freestanding => {
                     if let Some(local_name) = &renamed_local_name {
                         // Guest declarations are nested in an ambient `declare module`
                         // block, while host declarations sit at the top level of a
@@ -2043,21 +2112,23 @@ impl<'a> TsInterface<'a> {
                         iface.src.push_str(&format!("export function {out_name}"));
                     }
                 }
-                FunctionKind::Constructor(_) => {
+                Placement::Constructor => {
                     iface.has_constructor = true;
                     iface.src.push_str("constructor");
                 }
-                FunctionKind::Static(_) | FunctionKind::AsyncStatic(_) => {
-                    iface.src.push_str(&format!(
-                        "static {}",
-                        class_member_name(&static_member_name(func.item_name()))
-                    ));
+                Placement::Static | Placement::Method => {
+                    let name = if placement == Placement::Static {
+                        iface.src.push_str("static ");
+                        static_member_name(func.item_name())
+                    } else {
+                        out_name.clone()
+                    };
+                    if let Some(accessor) = accessor {
+                        iface.src.push_str(accessor.keyword());
+                        iface.src.push_str(" ");
+                    }
+                    iface.src.push_str(&class_member_name(&name));
                 }
-                FunctionKind::Method(_) | FunctionKind::AsyncMethod(_) => {
-                    iface.src.push_str(&class_member_name(&escaped_name));
-                }
-                #[allow(unreachable_patterns)] // Only 0.262 has accessors.
-                _ => unreachable!("accessors are rejected before generation"),
             }
         } else {
             iface.src.push_str(&escaped_name);
@@ -2065,10 +2136,7 @@ impl<'a> TsInterface<'a> {
 
         iface.src.push_str("(");
 
-        let param_start = usize::from(matches!(
-            func.kind,
-            FunctionKind::Method(_) | FunctionKind::AsyncMethod(_)
-        ));
+        let param_start = usize::from(placement == Placement::Method);
 
         for (i, p) in func.params[param_start..].iter().enumerate() {
             if i > 0 {
@@ -2089,6 +2157,10 @@ impl<'a> TsInterface<'a> {
         iface.src.push_str(")");
         if matches!(func.kind, FunctionKind::Constructor(_)) {
             iface.src.push_str("\n");
+            return;
+        }
+        if accessor == Some(Accessor::Set) && func.kind.resource().is_some() {
+            iface.src.push_str(";\n");
             return;
         }
         iface.src.push_str(": ");
@@ -2570,9 +2642,17 @@ impl<'a> TsInterface<'a> {
 fn interface_export_aliases(resolve: &Resolve, world: &World) -> BTreeMap<String, String> {
     let export_names: BTreeSet<String> = world
         .exports
-        .keys()
-        .map(|key| match key {
-            WorldKey::Name(name) => name.to_lower_camel_case(),
+        .iter()
+        .map(|(key, item)| match key {
+            WorldKey::Name(name) => {
+                if let WorldItem::Function(func) = item
+                    && let Some(accessor) = accessor(&func.kind)
+                {
+                    accessor.world_name(func.item_name())
+                } else {
+                    name.to_lower_camel_case()
+                }
+            }
             WorldKey::Interface(interface) => resolve.id_of(*interface).unwrap_or_default(),
         })
         .collect();

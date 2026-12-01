@@ -2573,6 +2573,16 @@ impl Bindgen for FunctionBindgen<'_> {
                     (self.callee.into(), operands.join(", "))
                 };
 
+                let host_call = match (func.kind.resource(), super::accessor(&func.kind)) {
+                    (Some(_), Some(crate::names::Accessor::Get)) => callee_fn_js,
+                    // Assignment evaluates to the assigned value. A successful WIT
+                    // setter returns unit, including the ok payload of a fallible setter.
+                    (Some(_), Some(crate::names::Accessor::Set)) => {
+                        format!("void ({callee_fn_js} = {callee_args_js})")
+                    }
+                    _ => format!("{callee_fn_js}({callee_args_js})"),
+                };
+
                 if task_managed {
                     uwriteln!(self.src, "const hostProvided = true;");
                 }
@@ -2757,7 +2767,7 @@ impl Bindgen for FunctionBindgen<'_> {
                               taskID: task.id(),
                               threadID,
                               fn: () => {track_host_operation}() => {{
-                                  const hostRet = {callee_fn_js}({callee_args_js});
+                                  const hostRet = {host_call};
                                   subtask?.setHostPendingResult(hostRet);
                                   return hostRet;
                               }}, {component_idx_expr}),
@@ -2770,7 +2780,7 @@ impl Bindgen for FunctionBindgen<'_> {
                               componentIdx: task.componentIdx(),
                               taskID: task.id(),
                               threadID,
-                              fn: () => {track_host_operation}() => {callee_fn_js}({callee_args_js}), {component_idx_expr}),
+                              fn: () => {track_host_operation}() => {host_call}, {component_idx_expr}),
                           }})
                         "#,
                     )
@@ -2781,9 +2791,9 @@ impl Bindgen for FunctionBindgen<'_> {
                     let track_host_operation = self.intrinsic_call_prefix(Intrinsic::Component(
                         ComponentIntrinsic::TrackHostOperation,
                     ));
-                    format!("{track_host_operation}() => {callee_fn_js}({callee_args_js}))")
+                    format!("{track_host_operation}() => {host_call})")
                 } else {
-                    format!("{call_prefix}{callee_fn_js}({callee_args_js})")
+                    format!("{call_prefix}{host_call}")
                 };
                 // The instance whose state is checked once the host function has
                 // returned, if this function checks it at all.
