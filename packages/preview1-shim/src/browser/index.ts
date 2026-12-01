@@ -3,7 +3,7 @@ import { Errno, GuestMemory, StringVector, WasiError } from './abi.js';
 import { DescriptorTable, type WASIOptions } from './descriptors.js';
 import { fdImports } from './fds.js';
 import { pathImports } from './paths.js';
-import { clockTime, poll } from './poll.js';
+import { clockTime, monotonic, poll } from './poll.js';
 
 export type { WASIImports } from '../common/imports.js';
 export type { WASIOptions } from './descriptors.js';
@@ -59,6 +59,7 @@ export class WASI {
             }),
         );
         const memory = this.memory;
+        const epoch = monotonic();
         const table = new DescriptorTable(options);
         this.table = table;
         const socket = (fd: number) => {
@@ -75,18 +76,18 @@ export class WASI {
                 environ_sizes_get: (count: number, size: number) => env.sizes(memory, count, size),
                 environ_get: (table: number, data: number) => env.write(memory, table, data),
                 clock_time_get(id: number, _precision: bigint, out: number) {
-                    memory.view.setBigUint64(memory.range(out, 8), clockTime(id), true);
+                    memory.view.setBigUint64(memory.range(out, 8), clockTime(id, epoch), true);
                     return Errno.Success;
                 },
                 clock_res_get(id: number, out: number) {
-                    if (id !== 0 && id !== 1) {
+                    if (id >>> 0 > 3) {
                         return Errno.Inval;
                     }
                     memory.view.setBigUint64(memory.range(out, 8), 1_000_000n, true);
                     return Errno.Success;
                 },
                 poll_oneoff: (input: number, out: number, count: number, used: number) =>
-                    poll(memory, table, input, out, count, used),
+                    poll(memory, table, epoch, input, out, count, used),
                 random_get(ptr: number, len: number) {
                     const bytes = memory.slice(ptr, len);
                     if (!globalThis.crypto?.getRandomValues) {
