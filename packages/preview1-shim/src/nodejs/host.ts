@@ -166,14 +166,24 @@ abstract class HostNode implements Node {
     readonly backend = backend;
     abstract readonly type: Filetype;
 
-    constructor(readonly path: string) {}
+    constructor(
+        readonly path: string,
+        private found?: BigIntStats,
+    ) {}
 
     protected lstat(): BigIntStats {
         return host(() => lstatSync(this.path, { bigint: true }));
     }
 
+    /** The lookup that found this entry already read its metadata. Use it once, then refresh. */
+    protected fresh(): BigIntStats | undefined {
+        const found = this.found;
+        this.found = undefined;
+        return found;
+    }
+
     stat(): Stat {
-        return toStat(this.lstat());
+        return toStat(this.fresh() ?? this.lstat());
     }
 
     setTimes(change: TimeChange): void {
@@ -213,8 +223,9 @@ class HostFile extends HostNode implements FileNode {
     constructor(
         path: string,
         readonly type: Filetype,
+        found?: BigIntStats,
     ) {
-        super(path);
+        super(path, found);
     }
 
     open(read: boolean, write: boolean, truncate: boolean): FileHandle {
@@ -316,12 +327,19 @@ class HostFileHandle implements FileHandle {
 
 function hostNode(path: string, stats: BigIntStats): Node {
     if (stats.isDirectory()) {
-        return new HostDirectory(path);
+        return new HostDirectory(path, undefined, false, stats);
     }
     if (stats.isSymbolicLink()) {
-        return new HostSymlink(path);
+        return new HostSymlink(path, stats);
     }
-    return new HostFile(path, filetype(stats));
+    return new HostFile(path, filetype(stats), stats);
+}
+
+type Identity = readonly [dev: bigint, ino: bigint];
+
+function identity(path: string): Identity {
+    const stats = host(() => statSync(path, { bigint: true }));
+    return [stats.dev, stats.ino];
 }
 
 /**
@@ -335,10 +353,11 @@ export class HostDirectory extends HostNode implements DirectoryNode {
 
     constructor(
         path: string,
-        private readonly pinned = false,
+        private readonly pinned?: Identity,
         private readonly root = false,
+        found?: BigIntStats,
     ) {
-        super(path);
+        super(path, found);
     }
 
     /** Mount a host directory as a preopen. */
@@ -347,7 +366,7 @@ export class HostDirectory extends HostNode implements DirectoryNode {
         if (!statSync(real).isDirectory()) {
             throw new TypeError(`preopen ${JSON.stringify(path)} is not a directory`);
         }
-        return new HostDirectory(real, true, true);
+        return new HostDirectory(real, identity(real), true);
     }
 
     private child(name: string): string {
@@ -359,7 +378,7 @@ export class HostDirectory extends HostNode implements DirectoryNode {
     }
 
     override stat(): Stat {
-        return toStat(host(() => statSync(this.path, { bigint: true })));
+        return toStat(this.fresh() ?? host(() => statSync(this.path, { bigint: true })));
     }
 
     lookup(name: string): Node | undefined {
@@ -368,17 +387,19 @@ export class HostDirectory extends HostNode implements DirectoryNode {
         return stats && hostNode(path, stats);
     }
 
+    /** One stat confirms the path still names the directory it named when pinned. */
     verify(): void {
-        if (this.pinned && host(() => realpathSync(this.path)) !== this.path) {
-            fail(Errno.Notcapable);
+        if (this.pinned) {
+            const [dev, ino] = identity(this.path);
+            if (dev !== this.pinned[0] || ino !== this.pinned[1]) {
+                fail(Errno.Notcapable);
+            }
         }
     }
 
     openDirectory(): DirectoryNode {
-        return new HostDirectory(
-            host(() => realpathSync(this.path)),
-            true,
-        );
+        const real = host(() => realpathSync(this.path));
+        return new HostDirectory(real, identity(real));
     }
 
     listing(): [string, bigint, Filetype][] {
