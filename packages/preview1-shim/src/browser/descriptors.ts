@@ -1,5 +1,6 @@
 import {
     checkRights,
+    decodable,
     directoryRights,
     encoder,
     Errno,
@@ -37,7 +38,7 @@ function consoleSink(print: (line: string) => void) {
     let pending = '';
     return {
         write(bytes: Uint8Array) {
-            const text = decoder.decode(bytes, { stream: true });
+            const text = decoder.decode(decodable(bytes), { stream: true });
             let start = 0;
             for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', start)) {
                 print(pending + text.slice(start, end));
@@ -54,6 +55,19 @@ function consoleSink(print: (line: string) => void) {
             pending = '';
         },
     };
+}
+
+/** Host-facing failures follow Node's fs errors: a `code` property and a message naming it. */
+const readErrors = new Map<Errno, [code: string, reason: string]>([
+    [Errno.Noent, ['ENOENT', 'no such file or directory']],
+    [Errno.Notdir, ['ENOTDIR', 'not a directory']],
+    [Errno.Isdir, ['EISDIR', 'not a regular file']],
+    [Errno.Loop, ['ELOOP', 'too many symbolic links']],
+    [Errno.Notcapable, ['ENOTCAPABLE', 'path leaves the mount']],
+]);
+
+function hostError(code: string, reason: string): Error & { code: string } {
+    return Object.assign(new Error(`${code}: ${reason}`), { code });
 }
 
 export class Device extends Inode {
@@ -124,15 +138,29 @@ export class DescriptorTable {
     }
 
     readFile(mount: string, path: string): Uint8Array {
-        const root = this.mounts.get(mount) ?? fail(Errno.Noent);
-        if (!path) {
-            fail(Errno.Noent);
+        const root = this.mounts.get(mount);
+        if (!root) {
+            throw hostError('ENOENT', `no preopen is mounted at ${JSON.stringify(mount)}`);
         }
-        const { node } = resolve(root, path, true);
-        if (!(node instanceof MemoryFile)) {
-            fail(Errno.Isdir);
+        try {
+            const { node } = resolve(root, path || fail(Errno.Noent), true);
+            if (!(node instanceof MemoryFile)) {
+                fail(Errno.Isdir);
+            }
+            return node.contents();
+        } catch (error) {
+            if (!(error instanceof WasiError)) {
+                throw error;
+            }
+            const [code, reason] = readErrors.get(error.errno) ?? [
+                'EIO',
+                `WASI errno ${error.errno}`,
+            ];
+            throw hostError(
+                code,
+                `${reason}, readFile ${JSON.stringify(mount)} ${JSON.stringify(path)}`,
+            );
         }
-        return node.contents();
     }
 
     add(descriptor: Descriptor): number {
