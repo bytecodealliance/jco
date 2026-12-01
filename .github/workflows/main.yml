@@ -599,6 +599,16 @@ jobs:
             -r packages/preview1-shim/test/testsuite/adapter.py \
             -t wasi-testsuite/tests/*/testsuite/wasm32-wasip1
 
+      - name: Run Preview 1 conformance tests on host directories
+        if: matrix.workspace == 'preview1-shim'
+        env:
+          PREVIEW1_HOST: node
+        run: |
+          "$RUNNER_TEMP/wasi-tests/bin/python" wasi-testsuite/test-runner/wasi_test_runner.py \
+            -r packages/preview1-shim/test/testsuite/adapter.py \
+            -e packages/preview1-shim/test/testsuite/node-expectations.toml \
+            -t wasi-testsuite/tests/*/testsuite/wasm32-wasip1
+
   test-jco-node-fs:
     name: Test jco-node-fs (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

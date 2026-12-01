@@ -1,10 +1,11 @@
 """Adapter for WebAssembly/wasi-testsuite's Preview 1 command suites."""
 import json
+import os
 from pathlib import Path
 
 
 def get_name():
-    return "preview1-shim"
+    return "preview1-shim-node" if os.getenv("PREVIEW1_HOST") == "node" else "preview1-shim"
 
 
 def get_version():

@@ -695,6 +695,10 @@ importers:
         version: 2.0.2
 
   packages/preview1-shim:
+    dependencies:
+      '@bytecodealliance/jco-node-fs':
+        specifier: 0.3.3
+        version: 0.3.3
     devDependencies:
       '@types/node':
         specifier: ^24.12.4

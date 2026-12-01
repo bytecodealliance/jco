@@ -38,6 +38,9 @@
         "test": "pnpm run build && node --test test/*.test.mjs",
         "prepack": "pnpm run build"
     },
+    "dependencies": {
+        "@bytecodealliance/jco-node-fs": "0.3.3"
+    },
     "devDependencies": {
         "@types/node": "^24.12.4",
         "puppeteer": "catalog:",
