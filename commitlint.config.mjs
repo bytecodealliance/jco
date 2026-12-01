@@ -40,6 +40,7 @@ const config = {
                 'node-fs',
                 'bare-jco',
                 'bindgen',
+                'p1-shim',
                 'p2-shim',
                 'p3-shim',
                 'transpile',

@@ -1,0 +1,48 @@
+{
+    "name": "@bytecodealliance/preview1-shim",
+    "version": "0.1.0",
+    "description": "WASI Preview1 shim for JS environments",
+    "homepage": "https://github.com/bytecodealliance/jco/tree/main/packages/preview1-shim#readme",
+    "license": "(Apache-2.0 WITH LLVM-exception)",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/bytecodealliance/jco.git",
+        "directory": "packages/preview1-shim"
+    },
+    "files": [
+        "dist"
+    ],
+    "type": "module",
+    "exports": {
+        ".": {
+            "node": {
+                "types": "./dist/nodejs/index.d.ts",
+                "default": "./dist/nodejs/index.js"
+            },
+            "default": {
+                "types": "./dist/browser/index.d.ts",
+                "default": "./dist/browser/index.js"
+            }
+        },
+        "./browser": {
+            "types": "./dist/browser/index.d.ts",
+            "default": "./dist/browser/index.js"
+        }
+    },
+    "scripts": {
+        "build": "tsc --project tsconfig.json",
+        "build:watch": "tsc --watch",
+        "types:check": "tsc --noEmit && tsc --project tsconfig.browser.json",
+        "fmt": "oxfmt",
+        "fmt:check": "oxfmt --check",
+        "lint": "oxlint",
+        "lint:fix": "oxlint --fix",
+        "test": "pnpm run build && node --test test/*.test.mjs",
+        "prepack": "pnpm run build"
+    },
+    "devDependencies": {
+        "@types/node": "^24.12.4",
+        "puppeteer": "catalog:",
+        "typescript": "catalog:"
+    }
+}
