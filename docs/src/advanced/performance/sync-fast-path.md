@@ -4,8 +4,9 @@ By default, every call of a component function creates Component Model task stat
 thread for an export, and a subtask and a host task for an import. Asynchronous functions need that
 state. A component whose functions are all synchronous pays for it without using it.
 
-`jco transpile --perf-sync-fast-path` (`perfSyncFastPath` in the JS API) generates the synchronous
-exports and imports of such a component without that state. The option is off by default.
+`jco transpile` generates the synchronous exports and imports of such a component without that
+state. This is on by default; `--no-perf-sync-fast-path` (`perfSyncFastPath: false` in the JS API)
+creates the state for every call.
 
 ## When it applies
 
@@ -22,13 +23,13 @@ that is skipped:
 - no import or export is asynchronous through `--async-mode jspi`;
 - `--call-tracking`, `--js` and the optimized import bindings are not in use.
 
-Any other component is generated exactly as without the option, and nothing is printed by
+Any other component is generated exactly as with the option off, and nothing is printed by
 default.
 
-When the option was set but did not apply, the transpile result says which of the rules above
-ruled it out. The JS API exposes `syncFastPathBlocker`. In Rust, `transpile_with_diagnostics`
+When the fast path was not disabled but did not apply, the transpile result says which of the
+rules above ruled it out. The JS API exposes `syncFastPathBlocker`. In Rust, `transpile_with_diagnostics`
 returns the output and a `TranspileDiagnostics` value with a `sync_fast_path_blocker` field.
-The field is unset when the option applied or was not set. With `JCO_DEBUG` set,
+The field is unset when the fast path applied or was disabled. With `JCO_DEBUG` set,
 `jco transpile` and `@bytecodealliance/jco-transpile` also log it with `console.debug`, for
 example `component [calls] does not use the sync fast path (perfSyncFastPath): call tracking is
 enabled`.
@@ -58,14 +59,14 @@ The tests of the option run the same sequences of calls with and without it and 
 return value, thrown error, reported trap and host callback.
 
 One difference is known. When a host function throws `null` or `undefined` and the guest catches
-it, the export fails by default with an internal error that says its task is already resolved;
-on the fast path it fails with the thrown value.
+it, the export fails with `--no-perf-sync-fast-path` with an internal error that says its task is
+already resolved; on the fast path it fails with the thrown value.
 
 ## Measured effect
 
 Nanoseconds per call, bindings with the runtime bundled in, Node.js 26.13 on Linux x86-64:
 
-| case | default | `--perf-sync-fast-path` | speedup |
+| case | `--no-perf-sync-fast-path` | fast path | speedup |
 | --- | ---: | ---: | ---: |
 | export `u32 -> u32` | 711 | 18 | 40x |
 | export `f64 -> f64` | 735 | 33 | 22x |
@@ -84,8 +85,8 @@ The numbers come from `packages/jco-transpile/bench/perf`, which interleaves fre
 each variant; the table keeps the fastest of four observations per case:
 
 ```sh
-node gen.mjs base embedded
-node gen.mjs fast embedded --perf-sync-fast-path
+node gen.mjs base embedded --no-perf-sync-fast-path
+node gen.mjs fast embedded
 node compare.mjs --runs=4 base fast
 ```
 
