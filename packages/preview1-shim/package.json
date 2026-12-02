@@ -35,7 +35,7 @@
         "fmt:check": "oxfmt --check",
         "lint": "oxlint",
         "lint:fix": "oxlint --fix",
-        "test": "pnpm run build && node --test test/*.test.mjs",
+        "test": "pnpm run build && vitest run -c test/vitest.ts",
         "prepack": "pnpm run build"
     },
     "dependencies": {
@@ -44,6 +44,7 @@
     "devDependencies": {
         "@types/node": "^24.12.4",
         "puppeteer": "catalog:",
-        "typescript": "catalog:"
+        "typescript": "catalog:",
+        "vitest": "catalog:"
     }
 }

@@ -1,6 +1,6 @@
-import { WASI } from '../../dist/browser/index.js';
+import { WASIShim } from '../../dist/browser/index.js';
 
-const wasi = new WASI();
+const wasi = new WASIShim();
 const { instance } = await WebAssembly.instantiateStreaming(
     fetch(new URL('./shared.wasm', import.meta.url)),
     wasi.getImportObject(),

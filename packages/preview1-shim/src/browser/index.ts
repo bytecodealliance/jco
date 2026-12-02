@@ -2,7 +2,12 @@ import { decodable } from '../common/abi.js';
 import { bytesInput, type DeviceIO } from '../common/descriptors.js';
 import type { Directory } from '../common/memory.js';
 import { monotonic } from '../common/poll.js';
-import { type Platform, WASIBase, type WASIOptions as Options } from '../common/wasi.js';
+import {
+    type Platform,
+    type SandboxConfig as Sandbox,
+    WASIShimBase,
+    type WASIShimConfig as Config,
+} from '../common/wasi.js';
 
 export type { WASIImports } from '../common/imports.js';
 export type { Directory } from '../common/memory.js';
@@ -29,7 +34,8 @@ export {
     type OpfsFileHandle,
     OpfsFilesystemAdapter,
 } from './opfs.js';
-export type WASIOptions = Options<Directory>;
+export type WASIShimConfig = Config<Directory>;
+export type SandboxConfig = Sandbox<Directory>;
 
 /** Console methods print whole lines, while a single UTF-8 sequence can span WASI writes. */
 function consoleSink(print: (line: string) => void): DeviceIO {
@@ -81,8 +87,8 @@ export const memoryPlatform: Platform<Directory> = {
 };
 
 /** A WASI Preview 1 host with an in-memory filesystem. It behaves the same on every platform. */
-export class WASI extends WASIBase<Directory> {
-    constructor(options: WASIOptions = {}) {
-        super(options, memoryPlatform);
+export class WASIShim extends WASIShimBase<Directory> {
+    constructor(config: WASIShimConfig = {}) {
+        super(config, memoryPlatform);
     }
 }

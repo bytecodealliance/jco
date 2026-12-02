@@ -8,14 +8,22 @@ import { pathImports } from './paths.js';
 import { clockTime, type CpuClock, poll } from './poll.js';
 import type { DirectoryNode } from './vfs.js';
 
-export interface WASIOptions<Mount> {
+/** What the guest can see of its environment. Everything defaults to empty. */
+export interface SandboxConfig<Mount> {
+    /** Command-line arguments, including the program name. */
     args?: readonly string[];
+    /** Environment variables visible to the guest. */
     env?: Readonly<Record<string, string>>;
     /** Map guest mount names to directories. */
     preopens?: Readonly<Record<string, Mount>>;
+}
+
+export interface WASIShimConfig<Mount> {
+    /** Arguments, environment variables and preopens for the guest. */
+    sandbox?: SandboxConfig<Mount>;
     /**
      * More preopens, from application-chosen storage such as `OpfsFilesystemAdapter` or a
-     * custom `FilesystemAdapter`. Names must not repeat those in `preopens`.
+     * custom `FilesystemAdapter`. Names must not repeat those in `sandbox.preopens`.
      */
     filesystem?: FilesystemConfig;
     /** A finite byte stream. Reads after the last byte succeed with zero bytes. */
@@ -67,15 +75,16 @@ function bindImports<T extends Record<string, (...args: never[]) => number>>(
 }
 
 /** One synchronous WASI Preview 1 environment, bound to one command or reactor. */
-export class WASIBase<Mount> {
+export class WASIShimBase<Mount> {
     private readonly memory = new GuestMemory();
     private readonly table: DescriptorTable;
     readonly wasiImport: WASIImports;
 
-    constructor(options: WASIOptions<Mount>, platform: Platform<Mount>) {
-        const args = new StringVector(options.args ?? []);
+    constructor(config: WASIShimConfig<Mount>, platform: Platform<Mount>) {
+        const sandbox = config.sandbox ?? {};
+        const args = new StringVector(sandbox.args ?? []);
         const env = new StringVector(
-            Object.entries(options.env ?? {}).map(([key, value]) => {
+            Object.entries(sandbox.env ?? {}).map(([key, value]) => {
                 if (key.includes('=')) {
                     throw new TypeError('environment key contains =');
                 }
@@ -97,10 +106,10 @@ export class WASIBase<Mount> {
             }
             mounts.push([name, root()]);
         };
-        for (const [name, value] of Object.entries(options.preopens ?? {})) {
+        for (const [name, value] of Object.entries(sandbox.preopens ?? {})) {
             mount(name, () => platform.mount(value, files, name));
         }
-        const { adapter, preopens: stored = {} } = options.filesystem ?? {};
+        const { adapter, preopens: stored = {} } = config.filesystem ?? {};
         for (const [name, capability] of Object.entries(stored)) {
             mount(name, () => adapter!.getRoot(capability));
         }
@@ -108,10 +117,10 @@ export class WASIBase<Mount> {
             [
                 new Device(
                     files.id(),
-                    options.stdin ? bytesInput(new Uint8Array(options.stdin)) : platform.stdin(),
+                    config.stdin ? bytesInput(new Uint8Array(config.stdin)) : platform.stdin(),
                 ),
-                output(1, options.stdout),
-                output(2, options.stderr),
+                output(1, config.stdout),
+                output(2, config.stderr),
             ],
             mounts,
         );
