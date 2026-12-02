@@ -60,13 +60,21 @@ jobs:
       - name: Install node modules
         run: pnpm install
 
+      # The embedded runtime must match the runtime package, except on a crate
+      # release pull request, which may deliberately ship an older runtime.
       - name: Build and test Component Model runtime
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           pnpm --filter '@bytecodealliance/jco-cm-runtime' run build
           pnpm --filter '@bytecodealliance/jco-cm-runtime' run types:check
           pnpm --filter '@bytecodealliance/jco-cm-runtime' run test
           pnpm --filter '@bytecodealliance/jco-cm-runtime' run test:checked
-          pnpm --filter '@bytecodealliance/jco-transpile' run check:embedded-runtime --advisory
+          if [[ "$HEAD_REF" == prep-release-js-component-bindgen-v* ]]; then
+            pnpm --filter '@bytecodealliance/jco-transpile' run check:embedded-runtime --advisory
+          else
+            pnpm --filter '@bytecodealliance/jco-transpile' run check:embedded-runtime
+          fi
 
       - name: Test bindgen runtime configurations
         run: |

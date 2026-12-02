@@ -137,20 +137,20 @@ The crate ships the runtime it bundles under `runtime/`:
 Both are generated from `packages/jco-cm-runtime` and committed,
 so the crate builds without a JavaScript toolchain.
 
-Which runtime the crate embeds is an explicit decision, separate from changes
-to either this crate or the runtime package:
+The files are kept current with the runtime package:
 
-- builds never regenerate the files, so work on `packages/jco-cm-runtime`
-  does not reach bundled bindings until the files are updated;
+- builds never regenerate the files, so a change to `packages/jco-cm-runtime`
+  updates them in the same pull request;
 - `cargo xtask update-embedded-runtime` updates them from the current runtime
   package, and the result is committed like any other change;
 - the `update-embedded-runtime` workflow does the same on demand
   and opens a pull request with the result;
 - `cargo xtask update-embedded-runtime --check` reports whether they differ.
 
-Because the files may deliberately lag behind the runtime package,
-CI only warns when they differ,
-and comments on the crate's release pull request.
+CI fails a pull request whose files differ from the runtime package.
+A crate release may still deliberately ship an older runtime,
+so on the crate's release pull request CI only warns when they differ,
+and comments on it.
 Rolldown runs only when the files are updated.
 
 # License
