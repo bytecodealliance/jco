@@ -203,6 +203,8 @@ pub struct TranspileConfig {
     /// Intrinsics are generated inline when this is `None` (the default),
     /// unless the `embedded-cm-runtime` Cargo feature is enabled: the runtime
     /// shipped with this crate is then bundled into the generated bindings.
+    /// Generating inline intrinsics is deprecated, and the next major release
+    /// always bundles the runtime.
     /// Requires the `external-runtime` Cargo feature.
     #[cfg(feature = "external-runtime")]
     pub cm_runtime_es_module: Option<String>,

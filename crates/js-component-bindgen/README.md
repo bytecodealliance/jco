@@ -30,7 +30,13 @@
 $ cargo add js-component-bindgen
 ```
 
-Generated JavaScript includes its runtime intrinsics inline by default. To
+Generated JavaScript includes its runtime intrinsics inline by default.
+Generating inline intrinsics is deprecated: enable the `embedded-cm-runtime`
+Cargo feature, which jco itself uses, to bundle jco's runtime instead.
+The next major release bundles the runtime unconditionally and removes the
+inline intrinsics; see [Bundling the jco runtime](#bundling-the-jco-runtime).
+
+To
 select an external runtime, enable the opt-in `external-runtime` Cargo feature,
 call `transpile_with_config`, and set `TranspileConfig::cm_runtime_es_module` to
 `@bytecodealliance/jco-cm-runtime` or another package/directory base. Generated bindings
@@ -117,7 +123,8 @@ so each instance can take the `debug` option that turns its logging on or off.
 Bundling uses Oxc directly in Rust, so it also runs inside the bindgen Wasm
 component used by jco's JavaScript API and CLI, which enables the feature.
 The feature brings in the Oxc dependencies and the runtime's source text;
-without it the crate generates inline intrinsics as before.
+without it the crate generates inline intrinsics as before,
+which is deprecated and removed in the next major release.
 Selecting an external provider works the same way with or without it.
 
 The crate ships the runtime it bundles under `runtime/`:
