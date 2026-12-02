@@ -93,6 +93,7 @@ impl bindings::Guest for JsComponentBindgenComponent {
                 })
                 .collect(),
             sync_fast_path_blocker: diagnostics.sync_fast_path_blocker,
+            jspi_requirement: diagnostics.jspi_requirement,
         })
     }
 

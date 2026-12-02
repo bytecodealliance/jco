@@ -85,6 +85,9 @@ pub struct Transpiled {
 pub struct TranspileDiagnostics {
     /// Why the component was ineligible when [`TranspileConfig::perf_sync_fast_path`] was requested.
     pub sync_fast_path_blocker: Option<String>,
+    /// Why instantiating the bindings needs JavaScript Promise Integration
+    /// (`WebAssembly.Suspending`), naming the first builtin found that does.
+    pub jspi_requirement: Option<String>,
 }
 
 pub struct ComponentInfo {
@@ -366,6 +369,7 @@ pub fn transpile_with_diagnostics(
         exports,
         inferred_async_exports,
         sync_fast_path_blocker,
+        jspi_requirement,
     } = transpile_bindgen(
         &name,
         &component,
@@ -426,6 +430,7 @@ pub fn transpile_with_diagnostics(
         },
         TranspileDiagnostics {
             sync_fast_path_blocker,
+            jspi_requirement,
         },
     ))
 }
