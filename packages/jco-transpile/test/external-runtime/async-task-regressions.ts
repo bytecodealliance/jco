@@ -79,6 +79,8 @@ async function withProbe(check: (probe: Probe) => void) {
             name: 'task-regression',
             instantiation: 'sync',
             cmRuntimeEsModule: defaultRuntimeUrl.href,
+            // The probe drives the lowering that creates a task for every call
+            perfSyncFastPath: false,
         });
         let replacements = 0;
         const source = new TextDecoder()

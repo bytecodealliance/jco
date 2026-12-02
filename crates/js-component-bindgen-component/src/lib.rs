@@ -364,7 +364,7 @@ impl From<GenerateOptions> for TranspileConfig {
             .maybe_cm_runtime_es_module(options.cm_runtime_es_module)
             .maybe_cm_runtime_sync_imports(options.cm_runtime_sync_imports)
             .runtime_profile(options.runtime_profile.map(Into::into).unwrap_or_default())
-            .perf_sync_fast_path(options.perf_sync_fast_path.unwrap_or(false))
+            .perf_sync_fast_path(options.perf_sync_fast_path.unwrap_or(true))
             .build()
     }
 }
