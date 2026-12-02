@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-93aaead0.js";
+            window.path_to_searchindex_js = "../searchindex-49157bfc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-fb9c048e.js"></script>
@@ -185,6 +185,10 @@
 Node.js and browser environments. These helpers are useful when a custom host
 needs to preserve output before exiting or disposing its component. For instance-wide
 execution and cleanup, see <a href="./stopping-running-instances.html">Stopping running instances</a>.</p>
+<p>For guests created with a <a href="../wasi/preview3-shim.html#running-multiple-guests">per-instance <code>WASIShim</code></a>,
+use <code>shim.flush()</code> for that instance’s output and <code>shim.shutdown()</code> after stopping
+the guest. Shutdown closes its active output readers, drains its destinations and
+releases its filesystem. The module-level helpers below act on the shared CLI exports.</p>
 <h2 id="flush-queued-destination-writes"><a class="header" href="#flush-queued-destination-writes">Flush queued destination writes</a></h2>
 <p>Await <code>stdout._flush()</code> or <code>stderr._flush()</code> to wait for writes currently queued
 on that output destination. <code>cli._flush()</code> waits for both destinations:</p>

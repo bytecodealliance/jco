@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-93aaead0.js";
+            window.path_to_searchindex_js = "../searchindex-49157bfc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-fb9c048e.js"></script>
@@ -208,6 +208,7 @@ build otherwise, unless noted:</p>
 <tr><td><code>@bytecodealliance/preview3-shim/sockets</code></td><td><code>wasi:sockets</code> TCP, UDP, and name lookup</td></tr>
 <tr><td><code>@bytecodealliance/preview3-shim/stream</code></td><td>Node.js only: <code>stream()</code>, <code>StreamReader</code>, and <code>StreamWriter</code></td></tr>
 <tr><td><code>@bytecodealliance/preview3-shim/future</code></td><td>Node.js only: <code>future()</code>, <code>FutureReader</code>, and <code>FutureWriter</code></td></tr>
+<tr><td><code>@bytecodealliance/preview3-shim/instantiation</code></td><td>Per-instance CLI and filesystem imports via <code>WASIShim</code></td></tr>
 <tr><td><code>@bytecodealliance/preview3-shim/interfaces/*</code></td><td>TypeScript declarations for each WASI interface</td></tr>
 </tbody>
 </table>
@@ -226,23 +227,44 @@ _setPreopens({ "/data": "/tmp/guest-data" }); // Node.js: guest path to host pat
 const component = await import("./dist/transpiled/component.js");
 await component.run.run();
 </code></pre>
-<p>With <code>--instantiation async</code>, assemble the import object from the shim namespaces yourself,
-keyed by the versioned interface names the component imports:</p>
-<pre><code class="language-js">import { cli, clocks, filesystem, random } from "@bytecodealliance/preview3-shim";
+<h3 id="running-multiple-guests"><a class="header" href="#running-multiple-guests">Running multiple guests</a></h3>
+<p>Generate a factory with <code>--instantiation async --no-wasi-shim</code>. Each call to
+<code>new WASIShim()</code> creates a separate set of CLI and filesystem imports. For example,
+two Node.js guests can each see a different host directory at the guest path <code>/data</code>:</p>
+<pre><code class="language-js">import { WASIShim } from "@bytecodealliance/preview3-shim/instantiation";
 import { instantiate } from "./dist/transpiled/component.js";
 
-const component = await instantiate(loader, {
-    "wasi:cli/environment@0.3.0": cli.environment,
-    "wasi:cli/stdout@0.3.0": cli.stdout,
-    "wasi:clocks/monotonic-clock@0.3.0": clocks.monotonicClock,
-    "wasi:filesystem/preopens@0.3.0": filesystem.preopens,
-    "wasi:filesystem/types@0.3.0": filesystem.types,
-    "wasi:random/random@0.3.0": random.random,
-});
+async function runReport(directory, stdout) {
+    const shim = new WASIShim({
+        sandbox: { args: ["report"], preopens: { "/data": directory } },
+        stdout,
+    });
+    try {
+        const guest = await instantiate(undefined, shim.getImportObject());
+        try {
+            await guest.run.run();
+        } finally {
+            guest._util.stop();
+        }
+    } finally {
+        await shim.shutdown();
+    }
+}
+
+await Promise.all([runReport("./first", firstOutput), runReport("./second", secondOutput)]);
 </code></pre>
-<p>See <a href="../advanced/manual-wasm-instantiation-with-wasi-overrides.html">Manual Wasm instantiation with WASI overrides</a>
-for the instantiation flow; the Preview 3 shim has no <code>WASIShim</code> equivalent yet, so there is no
-per-instance sandbox and the setters above apply to every component in the process.</p>
+<p>Here <code>firstOutput</code> and <code>secondOutput</code> are caller-owned Node.js writable streams.
+Each shim supplies <code>wasi:cli/{environment,stdin,stdout,stderr}</code> and
+<code>wasi:filesystem/{types,preopens}</code>. Add any other imports the guest needs to its
+import object. Arguments, environment, stdin and preopens default to empty.
+Use <code>sandbox.env</code> for environment variables and <code>initialCwd</code> for the initial
+working directory. Browsers accept stream handlers and a
+<code>browserFilesystem: { adapter, preopens }</code> with adapter-specific capabilities.
+Use a separate adapter for each independently disposable filesystem.</p>
+<p><code>getImportObject()</code> uses unversioned interface names. Pass
+<code>{ asVersion: "0.3.0" }</code> when the generated bindings expect versioned names.
+For mixed Preview 2 and Preview 3 guests, map overlapping interfaces to distinct
+names when transpiling. See <a href="../advanced/manual-wasm-instantiation-with-wasi-overrides.html">Manual Wasm instantiation with WASI overrides</a>.</p>
 <h2 id="working-with-asynchronous-values"><a class="header" href="#working-with-asynchronous-values">Working with asynchronous values</a></h2>
 <p>Preview 3 hosts exchange streams, futures, and async calls with the guest. A host import that
 returns a <code>stream&lt;u8&gt;</code> provides any <code>ReadableStream</code> or async iterable; one that returns a
