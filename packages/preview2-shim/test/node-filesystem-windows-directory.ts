@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { expect, test } from "vitest";
 
-import { _createPreopenDescriptor } from "../src/nodejs/filesystem.js";
+import { _createPreopenDescriptor } from "../dist/nodejs/filesystem.js";
 
 test.skipIf(process.platform !== "win32")(
     "opens a real Windows WIT directory for reading",
