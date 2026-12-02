@@ -514,6 +514,8 @@ pub struct TranspileBindgenResult {
     pub inferred_async_exports: HashSet<String>,
     /// Why the sync fast path is not used, if it was requested
     pub sync_fast_path_blocker: Option<String>,
+    /// Why instantiating the bindings needs JavaScript Promise Integration, if it does
+    pub jspi_requirement: Option<String>,
 }
 
 /// A sync-only leaf has no guest-visible subtask handle, task-local intrinsic,
@@ -740,6 +742,7 @@ pub fn transpile_bindgen(
         lift_lower_fn_names: HashMap::new(),
         lift_lower_fn_defs: Vec::new(),
         export_task_descriptors: Vec::new(),
+        jspi_requirement: None,
     };
     instantiator
         .sizes
@@ -797,11 +800,13 @@ pub fn transpile_bindgen(
 
     let imports = instantiator.bindgen.esm_bindgen.import_specifiers();
     let inferred_async_exports = instantiator.async_analysis.inferred_exports.clone();
+    let jspi_requirement = instantiator.jspi_requirement.take();
     Ok(TranspileBindgenResult {
         imports,
         exports,
         inferred_async_exports,
         sync_fast_path_blocker: unused_sync_fast_path_reason,
+        jspi_requirement,
     })
 }
 
@@ -1480,6 +1485,9 @@ pub(crate) struct Instantiator<'a, 'b> {
 
     /// Static descriptors of guest exports whose tasks the runtime starts, by name.
     export_task_descriptors: Vec<(String, String)>,
+
+    /// The first builtin found whose bindings need JavaScript Promise Integration.
+    jspi_requirement: Option<String>,
 }
 
 impl<'a> ManagesIntrinsics for Instantiator<'a, '_> {
@@ -1896,6 +1904,7 @@ impl<'a> Instantiator<'a, '_> {
             .iter()
             .filter(|(_, t)| Instantiator::is_early_trampoline(t))
         {
+            self.note_jspi_requirement(i, trampoline);
             self.trampoline(i, trampoline);
         }
 
@@ -1914,6 +1923,7 @@ impl<'a> Instantiator<'a, '_> {
             .iter()
             .filter(|(_, t)| !Instantiator::is_early_trampoline(t))
         {
+            self.note_jspi_requirement(i, trampoline);
             self.trampoline(i, trampoline);
         }
         Ok(())
@@ -2405,6 +2415,33 @@ impl<'a> Instantiator<'a, '_> {
                 | Trampoline::ThreadYieldThenResume { .. }
                 | Trampoline::ThreadYieldThenPromote { .. }
         )
+    }
+
+    /// Record the first builtin whose trampoline constructs a `WebAssembly.Suspending`
+    /// import when the component is instantiated.
+    ///
+    /// Such bindings fail to instantiate on an engine without JavaScript Promise
+    /// Integration, whichever async mode they were generated with. Imports that the
+    /// host marks async at instantiation are not counted, as they only suspend then.
+    fn note_jspi_requirement(&mut self, index: TrampolineIndex, trampoline: &Trampoline) {
+        if self.jspi_requirement.is_some() {
+            return;
+        }
+        let requires_jspi = match trampoline {
+            Trampoline::LowerImport {
+                lower_ty, options, ..
+            } => !self.component.options[*options].async_ && self.types[*lower_ty].async_,
+            _ => self.trampoline_may_suspend(index, trampoline),
+        };
+        if requires_jspi {
+            let builtin = trampoline.symbol_name();
+            self.jspi_requirement = Some(match trampoline {
+                Trampoline::LowerImport { .. } => {
+                    format!("`{builtin}` calls an async function synchronously")
+                }
+                _ => format!("`{builtin}` may suspend its caller"),
+            });
+        }
     }
 
     /// Whether a generated trampoline is exposed to core Wasm as a JSPI-suspending import.

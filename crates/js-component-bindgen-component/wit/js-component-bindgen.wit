@@ -337,6 +337,9 @@ world js-component-bindgen {
     /// Why the sync fast path is not used, set only when perf-sync-fast-path
     /// was set and the component is not eligible.
     sync-fast-path-blocker: option<string>,
+    /// Why instantiating the bindings needs JavaScript Promise Integration
+    /// (`WebAssembly.Suspending`), naming the first builtin found that does.
+    jspi-requirement: option<string>,
   }
 
   /// Generate the file structure for the transpiled of a component
