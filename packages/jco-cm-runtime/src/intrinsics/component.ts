@@ -441,6 +441,9 @@ export function guardTrap<A extends unknown[], T, R>(
     convertsRangeErrors = false,
 ) {
     return function (this: R, ...args: A) {
+        // One greppable line per guarded built-in call, naming its instance:
+        // `[c0] waitableSetWait`.
+        DEBUG: debugLog(`[c${componentIdx ?? 'host'}] ${fn.name.replace(/^(bound )+/, '')}`, args);
         try {
             return fn.apply(this, args);
         } catch (err) {
