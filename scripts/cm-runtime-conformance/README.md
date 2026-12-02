@@ -22,3 +22,7 @@ that accepts `{ load, runtime }`. Register family functions or future cross-fami
 groups in `TEST_GROUPS` in `index.mjs`; the CLI needs no additional test logic.
 Tests should create their own state and use public runtime exports. The caller
 can also import `runRuntimeConformance` and supply `{ base, groups }` directly.
+
+The standard package also runs the optional `sync`, `sync-task` and
+`sync-export` groups. Request these groups explicitly for an alias or custom
+provider implementing those entries.

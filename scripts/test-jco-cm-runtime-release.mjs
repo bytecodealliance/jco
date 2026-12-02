@@ -17,7 +17,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         console.log(`Usage: node test-jco-cm-runtime-release.mjs [--runtime-base <package-or-directory>] [--group <name>]...
 
 Runtime base defaults to ${DEFAULT_RUNTIME_BASE}.
-Available groups: ${DEFAULT_GROUPS.join(', ')}. All groups run by default.
+Available groups: ${DEFAULT_GROUPS.join(', ')}. The standard package runs all groups. Custom providers run the baseline groups by default.
 Relative directory bases resolve from the working directory.`);
     } else {
         const result = await runRuntimeConformance({ base: values['runtime-base'], groups: values.group });

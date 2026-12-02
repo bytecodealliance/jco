@@ -142,3 +142,13 @@ node bench/external-runtime/reanalyze.mjs path/to/result.json path/to/analysis.j
 
 Reanalysis accepts current schema 3 results and older schema 2 results that used
 `checkpointKey` for the input fingerprint.
+
+### Export count
+
+After building jco-transpile and the runtime, run
+`node packages/jco-transpile/bench/external-runtime/export-count.mjs` from the repository root.
+The probe generates one and 32 distinct unsigned scalar exports for the current,
+compatible and opt-in taskless paths, checks wrapping results, and reports minified
+binding bytes, bundled bytes, gzip bytes and warm nanoseconds per call. Compare
+the 32-export and one-export rows within a target to measure marginal binding
+size. Run on an idle machine for timing comparisons.
