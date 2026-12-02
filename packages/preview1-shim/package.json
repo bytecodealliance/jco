@@ -1,6 +1,6 @@
 {
     "name": "@bytecodealliance/preview1-shim",
-    "version": "0.1.0",
+    "version": "0.0.0",
     "description": "WASI Preview1 shim for JS environments",
     "homepage": "https://github.com/bytecodealliance/jco/tree/main/packages/preview1-shim#readme",
     "license": "(Apache-2.0 WITH LLVM-exception)",
