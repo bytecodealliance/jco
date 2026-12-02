@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { WASI as Default } from '@bytecodealliance/preview1-shim';
+import { WASI as Default, InMemoryFilesystemAdapter } from '@bytecodealliance/preview1-shim';
+import { KeyValueAdapter } from './fixtures/key-value-adapter.mjs';
 import { WASI } from '@bytecodealliance/preview1-shim/browser';
 import { WASI as Native } from '@bytecodealliance/preview1-shim/node';
 
@@ -451,4 +452,88 @@ test('host files written by a guest are readable from the host and from readFile
     // Links and renames cannot move entries between the host and memory.
     assert.equal(abi.path_rename(4, ...put('file', 64), 3, ...put('moved', 96)), 75);
     assert.equal(abi.path_link(3, 0, ...put('out.txt', 64), 4, ...put('linked', 96)), 75);
+});
+
+/** Write bytes to a fixed scratch offset and return the pointer and length an import expects. */
+function scratch(bytes, offset) {
+    return (text) => {
+        const data = new TextEncoder().encode(text);
+        bytes.set(data, offset);
+        return [offset, data.length];
+    };
+}
+
+/** Create or truncate `path` below `fd`, write `text`, and close it. */
+function writeGuestFile({ abi, view, bytes }, fd, path, text) {
+    const at = scratch(bytes, 64);
+    const errno = abi.path_open(fd, 0, ...at(path), 9, 64n | (1n << 21n), 0n, 0, 0);
+    if (errno) {
+        return errno;
+    }
+    const file = view.getUint32(0, true);
+    const data = new TextEncoder().encode(text);
+    bytes.set(data, 256);
+    view.setUint32(8, 256, true);
+    view.setUint32(12, data.length, true);
+    assert.equal(abi.fd_write(file, 8, 1, 16), 0);
+    return abi.fd_close(file);
+}
+
+test('a custom adapter backs preopens with application storage', async () => {
+    const adapter = new KeyValueAdapter();
+    const store = adapter.create('notes', { 'a.txt': 'alpha' });
+    const runtime = await guest({
+        preopens: { '/mem': {} },
+        filesystem: { adapter, preopens: { '/kv': 'notes' } },
+    });
+    const { abi, wasi, bytes } = runtime;
+    const at = scratch(bytes, 64);
+    const to = scratch(bytes, 128);
+
+    assert.equal(new TextDecoder().decode(wasi.readFile('/kv', 'a.txt')), 'alpha');
+    assert.equal(writeGuestFile(runtime, 4, 'b.txt', 'beta'), 0);
+    assert.equal(new TextDecoder().decode(store.files.get('b.txt')), 'beta');
+    assert.equal(abi.path_rename(4, ...at('b.txt'), 4, ...to('c.txt')), 0);
+    assert.deepEqual([...store.files.keys()], ['a.txt', 'c.txt']);
+    assert.equal(abi.path_unlink_file(4, ...at('a.txt')), 0);
+    assert.deepEqual([...store.files.keys()], ['c.txt']);
+
+    // The adapter's own errors reach the guest, and the shim's checks apply before it is called.
+    assert.equal(abi.path_create_directory(4, ...at('d')), 63);
+    assert.equal(abi.path_rename(4, ...at('c.txt'), 3, ...to('c.txt')), 75);
+    assert.equal(abi.path_open(4, 0, ...at('../a.txt'), 0, 2n, 0n, 0, 0), 76);
+    assert.equal(abi.path_open(4, 0, ...at('missing'), 0, 2n, 0n, 0, 0), 44);
+});
+
+test('the in-memory adapter shares a mounted tree between WASI objects', async () => {
+    let changes = 0;
+    const adapter = new InMemoryFilesystemAdapter({ onChange: () => changes++ });
+    const tree = { 'in.txt': 'input' };
+    const first = await guest({ filesystem: { adapter, preopens: { '/data': tree } } });
+    assert.equal(writeGuestFile(first, 3, 'out.txt', 'from the first guest'), 0);
+    assert.ok(changes > 0);
+
+    const second = new Default({ filesystem: { adapter, preopens: { '/shared': tree } } });
+    assert.equal(
+        new TextDecoder().decode(second.readFile('/shared', 'out.txt')),
+        'from the first guest',
+    );
+    // The tree object itself is a template and is not modified.
+    assert.deepEqual(Object.keys(tree), ['in.txt']);
+    // Each `preopens` option still gets its own copy.
+    assert.throws(() => new Default({ preopens: { '/d': tree } }).readFile('/d', 'out.txt'), {
+        code: 'ENOENT',
+    });
+});
+
+test('a mount name may not appear in both preopens and filesystem', () => {
+    const adapter = new InMemoryFilesystemAdapter();
+    assert.throws(
+        () =>
+            new Default({
+                preopens: { '/a': {} },
+                filesystem: { adapter, preopens: { '/a': {} } },
+            }),
+        { name: 'TypeError', message: /configured twice/ },
+    );
 });
