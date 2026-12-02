@@ -17,6 +17,10 @@ impl Files {
         }
     }
 
+    pub fn get(&self, name: &str) -> Option<&[u8]> {
+        self.files.get(name).map(Vec::as_slice)
+    }
+
     pub fn get_size(&mut self, name: &str) -> Option<usize> {
         self.files.get(name).map(|data| data.len())
     }
