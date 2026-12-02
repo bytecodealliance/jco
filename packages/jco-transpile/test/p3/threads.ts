@@ -83,7 +83,7 @@ suite.skipIf(typeof WebAssembly.Suspending !== 'function')('Threads (WASI P3)', 
         assert.notInclude(source, '_getGlobalCurrentThreadMeta(task.componentIdx()).threadID');
         assert.match(
             source,
-            /(?:const|let) \{\s*task\s*\} = createNewCurrentImplicitThread\((?:_jcoTaskCreateContext, )?\{/,
+            /(?:const|let) \{\s*task\s*\} = createNewCurrentImplicitThread\((?:_jcoTaskCreateContext, )?\{|const task = _startExportTask\(_jcoExportTaskContext, _jcoExportTask\d+\);/,
         );
         assert.match(source, /(?:const|let) threadID = task\.defaultThread\(\)\.id\(\);/);
         assert.match(

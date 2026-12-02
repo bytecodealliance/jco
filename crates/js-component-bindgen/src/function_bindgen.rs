@@ -54,7 +54,7 @@ fn callback_fn_property(get_callback_fn_expr: &str) -> String {
 }
 
 /// Whether a JavaScript expression is a lone identifier, which costs nothing to repeat.
-fn is_js_identifier(expression: &str) -> bool {
+pub(crate) fn is_js_identifier(expression: &str) -> bool {
     let mut chars = expression.chars();
     chars
         .next()
@@ -201,6 +201,19 @@ pub struct FunctionBindgen<'a> {
     /// Associate a generated host invocation with its private runtime task.
     #[builder(default)]
     pub track_call: bool,
+
+    /// Name of the instance-level descriptor of this guest export, when the
+    /// runtime starts and enters its task (see [`Self::export_task_descriptor`]).
+    pub(crate) export_task_name: Option<String>,
+
+    /// The static descriptor of this guest export, for the instance to declare
+    /// once under [`Self::export_task_name`].
+    pub(crate) export_task_descriptor: Option<String>,
+
+    /// Whether the runtime entered this synchronous export's task and installed
+    /// its registers, which the body must restore when it finishes.
+    #[builder(default)]
+    pub(crate) export_task_entered: bool,
 
     /// Mapping of resources for types that have corresponding definitions locally
     pub resource_map: &'a ResourceMap,
@@ -879,13 +892,6 @@ impl FunctionBindgen<'_> {
         let preserve_future_result = self.wrap_async_future_result;
         let fn_name = self.callee;
         let err_handling = self.err.to_js_string();
-        let debug_log_fn = self.labeled_debug_log();
-        let get_component_state = self.intrinsic_call_prefix(Intrinsic::Component(
-            ComponentIntrinsic::GetOrCreateAsyncState,
-        ));
-        let start_current_task_fn = self.intrinsic_call_prefix(Intrinsic::AsyncTask(
-            AsyncTaskIntrinsic::CreateNewCurrentImplicitThread,
-        ));
         let (component_idx_expr, get_callback_fn_expr, callback_fn_name) =
             if let Some(state) = &self.component_state {
                 let ComponentStateJsExprs {
@@ -906,6 +912,30 @@ impl FunctionBindgen<'_> {
             StringEncoding::UTF16 => "'utf16'",
             StringEncoding::CompactUTF16 => "'compact-utf16'",
         };
+        if let Some(name) = self.export_task_name.clone()
+            && !self.track_call
+        {
+            // The instance declares the descriptor before its callbacks, so it
+            // names the callback rather than referring to it.
+            let callback_fn_name = if callback_fn_name == "null" {
+                callback_fn_name
+            } else {
+                format!("'{callback_fn_name}'")
+            };
+            self.start_wasm_export_task_from_descriptor(
+                &name,
+                &format!(
+                    "componentIdx: {component_idx_expr}, isAsync: {is_async}, isManualAsync: {is_manual_async}, preserveFutureResult: {preserve_future_result}, entryFnName: '{fn_name}', {get_callback_fn_property} callbackFnName: {callback_fn_name}, errHandling: '{err_handling}', callingWasmExport: true, stringEncoding: {string_encoding}, indexOnEntry: true"
+                ),
+            );
+            return;
+        }
+        let get_component_state = self.intrinsic_call_prefix(Intrinsic::Component(
+            ComponentIntrinsic::GetOrCreateAsyncState,
+        ));
+        let start_current_task_fn = self.intrinsic_call_prefix(Intrinsic::AsyncTask(
+            AsyncTaskIntrinsic::CreateNewCurrentImplicitThread,
+        ));
         uwriteln!(
             self.src,
             r#"
@@ -947,6 +977,20 @@ impl FunctionBindgen<'_> {
             let tracking = self.intrinsic(Intrinsic::Component(ComponentIntrinsic::CallTracking));
             uwriteln!(self.src, "{tracking}.attach(_trackedCall, task);");
         }
+        self.enter_wasm_export_task();
+    }
+
+    /// Enter a created export task, and record what its body needs.
+    fn enter_wasm_export_task(&mut self) {
+        let debug_log_fn = self.labeled_debug_log();
+        let get_component_state = self.intrinsic_call_prefix(Intrinsic::Component(
+            ComponentIntrinsic::GetOrCreateAsyncState,
+        ));
+        let component_idx_expr = self
+            .component_state
+            .as_ref()
+            .map(|state| state.get_js_exprs().component_idx)
+            .unwrap_or_else(|| "1".into());
         if self.is_async || self.requires_async_porcelain {
             uwriteln!(
                 self.src,
@@ -986,31 +1030,7 @@ impl FunctionBindgen<'_> {
             uwriteln!(self.src, "{register}.value = task.mayBlock() ? 1 : 0;");
         }
 
-        if self.callee_resource_dynamic {
-            let resource_borrows =
-                self.intrinsic(Intrinsic::Resource(ResourceIntrinsic::ResourceCallBorrows));
-            let handle_tables = self.intrinsic(Intrinsic::HandleTables);
-            let scope_id = self.intrinsic(Intrinsic::ScopeId);
-            uwriteln!(
-                self.src,
-                r#"
-                  {scope_id}++;
-                  task.registerOnResolveHandler(() => {{
-                      {scope_id}--;
-                      for (const {{ rid, handle }} of {resource_borrows}) {{
-                          const storedScopeId = {handle_tables}[rid][handle * 2]
-                          if (storedScopeId === {scope_id}) {{
-                              throw new TypeError('borrows not dropped for resource call');
-                          }}
-                      }}
-                      {resource_borrows} = [];
-                  }}
-
-                  }});
-                "#
-            );
-            uwriteln!(self.src, "{scope_id}++;");
-        }
+        self.callee_resource_scope();
 
         // These memory references belong to task.return and cross-component
         // calls. The ordinary canonical adapter accesses its memory directly.
@@ -1033,12 +1053,117 @@ impl FunctionBindgen<'_> {
         }
     }
 
+    /// Open the resource borrow scope of a call to a resource's dynamic callee.
+    fn callee_resource_scope(&mut self) {
+        if !self.callee_resource_dynamic {
+            return;
+        }
+        let resource_borrows =
+            self.intrinsic(Intrinsic::Resource(ResourceIntrinsic::ResourceCallBorrows));
+        let handle_tables = self.intrinsic(Intrinsic::HandleTables);
+        let scope_id = self.intrinsic(Intrinsic::ScopeId);
+        uwriteln!(
+            self.src,
+            r#"
+              {scope_id}++;
+              task.registerOnResolveHandler(() => {{
+                  {scope_id}--;
+                  for (const {{ rid, handle }} of {resource_borrows}) {{
+                      const storedScopeId = {handle_tables}[rid][handle * 2]
+                      if (storedScopeId === {scope_id}) {{
+                          throw new TypeError('borrows not dropped for resource call');
+                      }}
+                  }}
+                  {resource_borrows} = [];
+              }}
+
+              }});
+            "#
+        );
+        uwriteln!(self.src, "{scope_id}++;");
+    }
+
+    /// Start the export's task through the runtime, from a static descriptor
+    /// that the instance declares once.
+    ///
+    /// A synchronous export also enters its task, records its memory and installs
+    /// it as the current task in the same runtime call. An async export enters its
+    /// task as usual once it has been created.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - name of the instance-level descriptor
+    /// * `task_options` - properties of the descriptor that create the task
+    fn start_wasm_export_task_from_descriptor(&mut self, name: &str, task_options: &str) {
+        let mut descriptor = task_options.to_string();
+        // A checked synchronous leaf uses the task's synchronous defaults. Only
+        // task.return checks the lifted result type, and this leaf cannot import it.
+        if !self.standard_sync_leaf {
+            descriptor.push_str(&format!(
+                ", calleeIsAsync: {}, funcTypeIsAsync: {}",
+                self.canonical_abi_async, self.func_type_async
+            ));
+            if let Some(idx) = self.return_result_type_idx {
+                descriptor.push_str(&format!(", returnResultTypeIdx: {idx}"));
+            }
+        }
+        let is_async = self.is_async || self.requires_async_porcelain;
+        // These memory references belong to task.return and cross-component
+        // calls. The ordinary canonical adapter accesses its memory directly.
+        if !is_async
+            && !self.standard_sync_leaf
+            && let Some(state) = &self.component_state
+        {
+            let ComponentStateJsExprs {
+                memory_idx,
+                get_memory_fn,
+                ..
+            } = state.get_js_exprs();
+            if memory_idx == "null" {
+                descriptor.push_str(", getMemory: null");
+            } else {
+                descriptor.push_str(&format!(
+                    ", returnMemoryIdx: {memory_idx}, getMemory: {get_memory_fn}"
+                ));
+            }
+        }
+        self.export_task_descriptor = Some(format!("{{ {descriptor} }}"));
+
+        if is_async {
+            let start = self.intrinsic_call(
+                Intrinsic::AsyncTask(AsyncTaskIntrinsic::StartExportTask),
+                name,
+            );
+            uwriteln!(
+                self.src,
+                "const hostProvided = false;\nconst task = {start};"
+            );
+            self.enter_wasm_export_task();
+            return;
+        }
+
+        let enter = self.intrinsic_call(
+            Intrinsic::AsyncTask(AsyncTaskIntrinsic::EnterSyncExportTask),
+            name,
+        );
+        uwriteln!(
+            self.src,
+            "const hostProvided = false;\nconst _jcoExportCall = {enter};\nconst {{ task, threadID }} = _jcoExportCall;"
+        );
+        self.export_task_entered = true;
+        self.callee_resource_scope();
+    }
+
     /// Run the full canonical adapter body with the export task installed as
     /// the component's current task. This includes argument lowering and
     /// result lifting, both of which may call guest core functions.
     pub(crate) fn begin_wasm_export_body(&mut self) {
         self.validate_task_management();
         if !self.task_managed() {
+            return;
+        }
+        if self.export_task_entered {
+            uwriteln!(self.src, "try {{");
             return;
         }
         let is_async = self.is_async || self.requires_async_porcelain;
@@ -1107,6 +1232,21 @@ impl FunctionBindgen<'_> {
     pub(crate) fn end_wasm_export_body(&mut self) {
         self.validate_task_management();
         if !self.task_managed() {
+            return;
+        }
+        if self.export_task_entered {
+            let fail = self.intrinsic_call(
+                Intrinsic::AsyncTask(AsyncTaskIntrinsic::FailExportTask),
+                "_jcoExportCall, err",
+            );
+            let exit = self.intrinsic_call(
+                Intrinsic::AsyncTask(AsyncTaskIntrinsic::ExitExportTask),
+                "_jcoExportCall",
+            );
+            uwriteln!(
+                self.src,
+                "}} catch (err) {{\nthrow {fail};\n}} finally {{\n{exit};\n}}"
+            );
             return;
         }
         uwriteln!(
