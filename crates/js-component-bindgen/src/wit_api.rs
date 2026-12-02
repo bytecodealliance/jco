@@ -33,6 +33,7 @@ pub fn generate_types_with_config(
     let external_runtime = false;
     let opts = &mut config.opts;
     normalize_namespace_object_options(opts)?;
+    super::validate_accessors(&resolve)?;
     let mut files = files::Files::default();
 
     ts_bindgen(

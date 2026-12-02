@@ -35,6 +35,11 @@ pub(crate) fn accessor(_: &wit_parser::FunctionKind) -> Option<crate::names::Acc
     None
 }
 
+/// wit-parser 0.259 does not parse accessors, so there is nothing to validate.
+pub(crate) fn validate_accessors(_: &wit_parser::Resolve) -> anyhow::Result<()> {
+    Ok(())
+}
+
 pub(crate) fn placement(kind: &wit_parser::FunctionKind) -> crate::names::Placement {
     use crate::names::Placement;
     use wit_parser::FunctionKind::*;
