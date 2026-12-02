@@ -249,6 +249,12 @@ interface TranspilationResult {
      * and the component is not eligible. Logged when `JCO_DEBUG` is set.
      */
     syncFastPathBlocker?: string;
+    /**
+     * Why instantiating the bindings needs JavaScript Promise Integration
+     * (`WebAssembly.Suspending`), naming the first builtin found that does. The
+     * bindings then fail to instantiate on an engine without it, whatever `asyncMode` is.
+     */
+    jspiRequirement?: string;
 }
 
 const SUPPORTED_P3_VERSIONS = ['0.3.0-rc-2026-03-15', '0.3.0'];
@@ -436,6 +442,7 @@ export async function transpileBytes(
     const imports = generated.imports;
     const exports = generated.exports;
     const syncFastPathBlocker = generated.syncFastPathBlocker;
+    const jspiRequirement = generated.jspiRequirement;
     if (syncFastPathBlocker !== undefined && process.env.JCO_DEBUG) {
         console.debug(
             `component [${generateOpts.name}] does not use the sync fast path (perfSyncFastPath): ${syncFastPathBlocker}`,
@@ -520,5 +527,6 @@ export async function transpileBytes(
         imports,
         exports,
         ...(syncFastPathBlocker !== undefined && { syncFastPathBlocker }),
+        ...(jspiRequirement !== undefined && { jspiRequirement }),
     };
 }
