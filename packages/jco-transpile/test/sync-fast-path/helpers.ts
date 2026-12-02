@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 import { afterAll, assert, beforeAll, describe, expect, test } from 'vitest';
 
-import { transpileBytes, unlinkedRuntimeBase, writeFiles } from '../transpilation.js';
+import { runtimeOptions, transpileBytes, unlinkedRuntimeBase, writeFiles } from '../transpilation.js';
 import type { TranspilationOptions } from '../../src/transpile.js';
 import { parse } from '../../src/wasm-tools.js';
 import { COMPONENT_FIXTURES_DIR } from '../common.js';
@@ -268,8 +268,12 @@ export function compareWithoutFastPath(name: string, scenarios: Scenarios) {
 
         test('removes the task of a synchronous call', () => {
             assert.include(off.source, 'createNewCurrentImplicitThread');
-            assert.notStrictEqual(on.source, off.source);
-            assert.isBelow(on.source.length, off.source.length);
+            assert.notInclude(on.source, 'createNewCurrentImplicitThread');
+
+            // The current runtime can move the task-based adapter into the shared package.
+            if (runtimeOptions(options).cmRuntimeTarget !== 'current') {
+                assert.isBelow(on.source.length, off.source.length);
+            }
         });
 
         test.each(Object.keys(scenarios))('behaves as without the option: %s', async (scenario) => {
