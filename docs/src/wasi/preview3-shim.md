@@ -28,6 +28,7 @@ build otherwise, unless noted:
 | `@bytecodealliance/preview3-shim/sockets`      | `wasi:sockets` TCP, UDP, and name lookup                            |
 | `@bytecodealliance/preview3-shim/stream`       | Node.js only: `stream()`, `StreamReader`, and `StreamWriter`        |
 | `@bytecodealliance/preview3-shim/future`       | Node.js only: `future()`, `FutureReader`, and `FutureWriter`        |
+| `@bytecodealliance/preview3-shim/instantiation` | Per-instance CLI and filesystem imports via `WASIShim`                |
 | `@bytecodealliance/preview3-shim/interfaces/*` | TypeScript declarations for each WASI interface                     |
 
 ## Instantiation and configuration
@@ -48,26 +49,49 @@ const component = await import("./dist/transpiled/component.js");
 await component.run.run();
 ```
 
-With `--instantiation async`, assemble the import object from the shim namespaces yourself,
-keyed by the versioned interface names the component imports:
+### Running multiple guests
+
+Generate a factory with `--instantiation async --no-wasi-shim`. Each call to
+`new WASIShim()` creates a separate set of CLI and filesystem imports. For example,
+two Node.js guests can each see a different host directory at the guest path `/data`:
 
 ```js
-import { cli, clocks, filesystem, random } from "@bytecodealliance/preview3-shim";
+import { WASIShim } from "@bytecodealliance/preview3-shim/instantiation";
 import { instantiate } from "./dist/transpiled/component.js";
 
-const component = await instantiate(loader, {
-    "wasi:cli/environment@0.3.0": cli.environment,
-    "wasi:cli/stdout@0.3.0": cli.stdout,
-    "wasi:clocks/monotonic-clock@0.3.0": clocks.monotonicClock,
-    "wasi:filesystem/preopens@0.3.0": filesystem.preopens,
-    "wasi:filesystem/types@0.3.0": filesystem.types,
-    "wasi:random/random@0.3.0": random.random,
-});
+async function runReport(directory, stdout) {
+    const shim = new WASIShim({
+        sandbox: { args: ["report"], preopens: { "/data": directory } },
+        stdout,
+    });
+    try {
+        const guest = await instantiate(undefined, shim.getImportObject());
+        try {
+            await guest.run.run();
+        } finally {
+            guest._util.stop();
+        }
+    } finally {
+        await shim.shutdown();
+    }
+}
+
+await Promise.all([runReport("./first", firstOutput), runReport("./second", secondOutput)]);
 ```
 
-See [Manual Wasm instantiation with WASI overrides](../advanced/manual-wasm-instantiation-with-wasi-overrides.md)
-for the instantiation flow; the Preview 3 shim has no `WASIShim` equivalent yet, so there is no
-per-instance sandbox and the setters above apply to every component in the process.
+Here `firstOutput` and `secondOutput` are caller-owned Node.js writable streams.
+Each shim supplies `wasi:cli/{environment,stdin,stdout,stderr}` and
+`wasi:filesystem/{types,preopens}`. Add any other imports the guest needs to its
+import object. Arguments, environment, stdin and preopens default to empty.
+Use `sandbox.env` for environment variables and `initialCwd` for the initial
+working directory. Browsers accept stream handlers and a
+`browserFilesystem: { adapter, preopens }` with adapter-specific capabilities.
+Use a separate adapter for each independently disposable filesystem.
+
+`getImportObject()` uses unversioned interface names. Pass
+`{ asVersion: "0.3.0" }` when the generated bindings expect versioned names.
+For mixed Preview 2 and Preview 3 guests, map overlapping interfaces to distinct
+names when transpiling. See [Manual Wasm instantiation with WASI overrides](../advanced/manual-wasm-instantiation-with-wasi-overrides.md).
 
 ## Working with asynchronous values
 

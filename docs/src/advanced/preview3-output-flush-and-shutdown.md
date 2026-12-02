@@ -5,6 +5,11 @@ Node.js and browser environments. These helpers are useful when a custom host
 needs to preserve output before exiting or disposing its component. For instance-wide
 execution and cleanup, see [Stopping running instances](./stopping-running-instances.md).
 
+For guests created with a [per-instance `WASIShim`](../wasi/preview3-shim.md#running-multiple-guests),
+use `shim.flush()` for that instance's output and `shim.shutdown()` after stopping
+the guest. Shutdown closes its active output readers, drains its destinations and
+releases its filesystem. The module-level helpers below act on the shared CLI exports.
+
 ## Flush queued destination writes
 
 Await `stdout._flush()` or `stderr._flush()` to wait for writes currently queued
