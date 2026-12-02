@@ -38,7 +38,9 @@ export async function prepareBindingPlan(
     plan: BindingPlan,
     loadModule: (name: string) => WebAssembly.Module | Promise<WebAssembly.Module>,
 ): Promise<() => Promise<ComponentExports>> {
-    if (plan.version !== 1) throw new TypeError(`Unsupported binding plan version ${plan.version}`);
+    if (plan.version !== 1) {
+        throw new TypeError(`Unsupported binding plan version ${plan.version}`);
+    }
     const { modules, instances, liftS32 } = structuredClone(plan);
     const compiled = await Promise.all(modules.map(async (name) => loadModule(name)));
     const descriptors = compiled.map((core) => ({
@@ -50,16 +52,22 @@ export async function prepareBindingPlan(
 
     const steps = instances.map(({ module, args }) => {
         const descriptor = descriptors[module];
-        if (!Number.isSafeInteger(module) || !descriptor) throw new TypeError(`Unknown core module ${module}`);
+        if (!Number.isSafeInteger(module) || !descriptor) {
+            throw new TypeError(`Unknown core module ${module}`);
+        }
         const { core, imports } = descriptor;
-        if (imports.length !== args.length) throw new TypeError(`Wrong core import count for ${modules[module]}`);
+        if (imports.length !== args.length) {
+            throw new TypeError(`Wrong core import count for ${modules[module]}`);
+        }
 
         const seen = new Map<string, Set<string>>();
         const bindings = imports.map(({ module: namespace, name, kind }, index) => {
             const source = args[index];
             requireExport(source, available, kind);
             const names = seen.get(namespace) ?? new Set<string>();
-            if (names.has(name)) throw new TypeError(`Duplicate core import ${namespace}.${name}`);
+            if (names.has(name)) {
+                throw new TypeError(`Duplicate core import ${namespace}.${name}`);
+            }
             names.add(name);
             seen.set(namespace, names);
             return { namespace, name, source };
@@ -69,7 +77,9 @@ export async function prepareBindingPlan(
     });
     const names = new Set<string>();
     for (const { name, source } of liftS32) {
-        if (names.has(name)) throw new TypeError(`Duplicate component export ${name}`);
+        if (names.has(name)) {
+            throw new TypeError(`Duplicate component export ${name}`);
+        }
         names.add(name);
         requireExport(source, available, 'function');
     }
@@ -89,9 +99,13 @@ export async function prepareBindingPlan(
         let trapped = false;
         for (const { name, source } of liftS32) {
             const fn = coreInstances[source.instance].exports[source.name];
-            if (typeof fn !== 'function') throw new TypeError(`Expected a callable core export for ${name}`);
+            if (typeof fn !== 'function') {
+                throw new TypeError(`Expected a callable core export for ${name}`);
+            }
             exports[name] = () => {
-                if (trapped) throw new WebAssembly.RuntimeError('component instance has trapped');
+                if (trapped) {
+                    throw new WebAssembly.RuntimeError('component instance has trapped');
+                }
                 try {
                     return fn();
                 } catch (error) {
@@ -127,8 +141,9 @@ export async function prepareStreamingBindingPlan(
     options: StreamingOptions = {},
 ): Promise<() => Promise<ComponentExports>> {
     const input = await source;
-    if ('body' in input && (!input.ok || !input.body))
+    if ('body' in input && (!input.ok || !input.body)) {
         throw new Error(`Cannot read component response (${input.status})`);
+    }
     const stream = 'body' in input ? input.body! : input;
     const reader = stream.getReader();
     const compiled = new Map<string, Promise<WebAssembly.Module>>();
@@ -138,13 +153,19 @@ export async function prepareStreamingBindingPlan(
     let failure: { reason: unknown } | undefined;
 
     function cancel(reason: unknown) {
-        if (failure) return;
+        if (failure) {
+            return;
+        }
         failure = { reason };
         void reader.cancel(reason).catch(() => {});
-        if (active) void active.writer.abort(reason).catch(() => {});
+        if (active) {
+            void active.writer.abort(reason).catch(() => {});
+        }
     }
     function checkFailure() {
-        if (failure) throw failure.reason;
+        if (failure) {
+            throw failure.reason;
+        }
     }
     const abort = () => cancel(options.signal?.reason);
 
@@ -156,9 +177,13 @@ export async function prepareStreamingBindingPlan(
         const end = chunkStart + bytes.length;
         const ranges = decoder!.push(bytes);
         async function writeUntil(limit: number) {
-            if (!active) return;
+            if (!active) {
+                return;
+            }
             const stop = Math.min(limit, active.end);
-            if (stop > offset) await active.writer.write(bytes.subarray(offset - chunkStart, stop - chunkStart));
+            if (stop > offset) {
+                await active.writer.write(bytes.subarray(offset - chunkStart, stop - chunkStart));
+            }
             offset = stop;
             if (stop === active.end) {
                 await active.writer.close();
@@ -190,18 +215,26 @@ export async function prepareStreamingBindingPlan(
         for (;;) {
             const { value, done } = await reader.read();
             checkFailure();
-            if (done) break;
+            if (done) {
+                break;
+            }
             for (let pos = 0; pos < value.length; pos += 65536) {
                 await consume(value.subarray(pos, pos + 65536));
                 checkFailure();
             }
         }
         const plan = decoder.finish();
-        if (active || plan.modules.length !== compiled.size) throw new Error('Incomplete core modules');
-        if (plan.version !== 1) throw new Error(`Unsupported binding plan version ${plan.version}`);
+        if (active || plan.modules.length !== compiled.size) {
+            throw new Error('Incomplete core modules');
+        }
+        if (plan.version !== 1) {
+            throw new Error(`Unsupported binding plan version ${plan.version}`);
+        }
         const factory = await prepareBindingPlan({ ...plan, version: 1 }, (name) => {
             const module = compiled.get(name);
-            if (!module) throw new Error(`Missing streamed module ${name}`);
+            if (!module) {
+                throw new Error(`Missing streamed module ${name}`);
+            }
             return module;
         });
         options.signal?.throwIfAborted();
@@ -212,6 +245,8 @@ export async function prepareStreamingBindingPlan(
     } finally {
         options.signal?.removeEventListener('abort', abort);
         reader.releaseLock();
-        if (decoder) decoder[Symbol.dispose || (Symbol.for('dispose') as typeof Symbol.dispose)]();
+        if (decoder) {
+            decoder[Symbol.dispose || (Symbol.for('dispose') as typeof Symbol.dispose)]();
+        }
     }
 }

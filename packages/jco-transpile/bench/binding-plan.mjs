@@ -18,7 +18,9 @@ const chunkDelay = Number(process.env.CHUNK_DELAY_MS ?? 2);
 const fixtures = ['counter', 'code'];
 const modes = ['aot', 'plan', 'buffered', 'stream'];
 const jsco = process.env.JSCO_ENTRY;
-if (jsco) modes.push('jsco');
+if (jsco) {
+    modes.push('jsco');
+}
 const files = new Map();
 
 /** Build each benchmark entry with the same browser bundler and minifier. */
@@ -143,15 +145,18 @@ async function prepare() {
         const plan = join(dir, 'plan.json');
         await writeFile(plan, JSON.stringify(JSON.parse(await readFile(plan, 'utf8'))));
         for (const file of await readdir(dir)) {
-            if (file.endsWith('.wasm') || ['plan.json', 'aot.js'].includes(file))
+            if (file.endsWith('.wasm') || ['plan.json', 'aot.js'].includes(file)) {
                 await asset('/' + name + '/' + file, join(dir, file));
+            }
         }
     }
 }
 
 /** Pace each gzipped HTTP response independently to make download and compile overlap observable. */
 async function serve(request, response) {
-    if (request.url === '/') return response.end('<!doctype html>');
+    if (request.url === '/') {
+        return response.end('<!doctype html>');
+    }
     const file = files.get(request.url);
     if (!file) {
         response.writeHead(404);
@@ -170,7 +175,9 @@ async function serve(request, response) {
         'content-length': file.body.length,
     });
     for (let offset = 0; offset < file.body.length && !response.destroyed; offset += 8192) {
-        if (offset) await delay(chunkDelay);
+        if (offset) {
+            await delay(chunkDelay);
+        }
         response.write(file.body.subarray(offset, offset + 8192));
     }
     response.end();
@@ -187,7 +194,9 @@ async function measure(browser, address, fixture, mode, warm) {
                 const base = new URL('/' + fixture + '/', location.href);
                 const entry =
                     mode === 'aot' ? base + 'aot.js' : mode === 'buffered' ? '/stream.js' : '/' + mode + '.js';
-                if (warm) await import(entry);
+                if (warm) {
+                    await import(entry);
+                }
                 const start = performance.now();
                 let firstCompile;
                 const compile = (response) => {
@@ -272,7 +281,11 @@ try {
         }),
     );
 } finally {
-    if (browser) await browser.close();
-    if (server) await new Promise((resolve) => server.close(resolve));
+    if (browser) {
+        await browser.close();
+    }
+    if (server) {
+        await new Promise((resolve) => server.close(resolve));
+    }
     await rm(directory, { recursive: true, force: true });
 }

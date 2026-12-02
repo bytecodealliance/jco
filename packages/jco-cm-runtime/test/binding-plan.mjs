@@ -95,7 +95,9 @@ test('streamed WIT decoder validates before execution and hands cores to native 
     const bytes = await readFile(component);
     const session = createDecoder();
     const ranges = [];
-    for (const byte of bytes) ranges.push(...session.push(Uint8Array.of(byte)));
+    for (const byte of bytes) {
+        ranges.push(...session.push(Uint8Array.of(byte)));
+    }
     assert.deepEqual(session.finish(), JSON.parse(await readFile(join(dir, 'plan.json'))));
     assert.throws(() => session.finish());
     session[Symbol.dispose]();
@@ -168,7 +170,9 @@ test('streamed WIT decoder validates before execution and hands cores to native 
             },
         });
         await started.promise;
-        if (mode === 'abort') signal.abort(reason);
+        if (mode === 'abort') {
+            signal.abort(reason);
+        }
         await assert.rejects(result, (error) => error === reason);
         assert.equal(cancelled, reason);
         assert.equal(stalled.locked, false);
