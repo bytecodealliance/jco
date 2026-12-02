@@ -10,16 +10,17 @@ All of these are off by default, except where noted.
 
 ### Sync fast path
 
-Skips the per-call task state for components whose functions are all synchronous.
+On by default. Skips the per-call task state for components whose functions are all synchronous.
 See [Sync fast path](./sync-fast-path.md).
 
 ```sh
-jco transpile component.wasm -o out --perf-sync-fast-path
+# opt out
+jco transpile component.wasm -o out --no-perf-sync-fast-path
 ```
 
 ```js
-const result = await transpile(bytes, { perfSyncFastPath: true });
-// Set only when the option could not apply, e.g. "call tracking is enabled"
+const result = await transpile(bytes);
+// Set only when the fast path could not apply, e.g. "call tracking is enabled"
 console.log(result.syncFastPathBlocker);
 ```
 
