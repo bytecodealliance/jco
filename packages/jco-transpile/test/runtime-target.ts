@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'vitest';
+import { expect, test } from 'vitest';
 import { nodeExec } from './helpers.js';
 import { defaultRuntimeUrl, transpileBytes, writeFiles } from './transpilation.js';
 
@@ -40,7 +40,10 @@ test('current and baseline providers link independently and preserve export life
                 instantiation: 'async',
                 cmRuntimeEsModule: target === 'current' ? defaultRuntimeUrl.href : 'baseline-runtime',
                 cmRuntimeTarget: target,
+                perfSyncFastPath: false,
             });
+            const source = new TextDecoder().decode(files[target + '.js']);
+            expect(source.includes('/intrinsics/sync-export')).toBe(target === 'current');
             await writeFiles(files, { baseDir: dir });
         }
         const script = join(dir, 'test.mjs');
