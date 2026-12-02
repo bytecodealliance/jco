@@ -130,6 +130,14 @@ The package re-exports the same functions as `intrinsics/async-task`. This lets
 a browser load the adapter without downloading the scheduler's driver. Custom
 runtime providers continue to supply these functions through `intrinsics/async-task`.
 
+With the standard runtime, each guest export is described once per instance by
+a static descriptor, and its calls start their task with `startExportTask`.
+A synchronous export enters its task, records its memory and installs it as the
+current task in one `enterSyncExportTask` call, and finishes with `failExportTask`
+and `exitExportTask`. These operations are optional members of `AsyncTaskModule`:
+bindgen requests them only from the standard runtime, so custom providers need
+not implement them.
+
 The standard checked runtime also supports calling a flat numeric export of an
 isolated, import-free core module without allocating a task. Bindgen emits the
 same canonical numeric conversions on both paths. The guest cannot call the

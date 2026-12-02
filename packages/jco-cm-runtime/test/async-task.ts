@@ -1110,3 +1110,53 @@ test.concurrent('retiring an external task notifies the instance idle tracker', 
         store.cleanup();
     }
 });
+
+test.concurrent('a synchronous export task is entered from its descriptor and restores the registers', () => {
+    const s = setup();
+    try {
+        const registers = s.taskLookup.registers;
+        const context = { lookup: s.lookup, creation: s.creation, registers, mayBlock: { value: 1 } };
+        const descriptor = {
+            componentIdx: 0,
+            isAsync: false,
+            entryFnName: 'run',
+            callingWasmExport: true,
+            indexOnEntry: true,
+            calleeIsAsync: false,
+            funcTypeIsAsync: false,
+            getMemory: null,
+        };
+        const outer = named.enterSyncExportTask(context, descriptor);
+        expect(registers.current).toEqual({ taskID: outer.task.id(), threadID: outer.threadID, componentIdx: 0 });
+        expect(context.mayBlock.value).toBe(0);
+        expect(outer.task.getLiftMemory()).toBeNull();
+
+        // A nested call restores the outer call's registers when it exits.
+        const inner = named.enterSyncExportTask(context, descriptor);
+        expect(registers.current?.taskID).toBe(inner.task.id());
+        const error = new Error('boom');
+        expect(named.failExportTask(context, inner, error)).toBe(error);
+        expect(inner.task.isExited()).toBe(true);
+        named.exitExportTask(context, inner);
+        expect(registers.current?.taskID).toBe(outer.task.id());
+
+        finish(outer.task);
+        named.exitExportTask(context, outer);
+        expect(registers.current).toBeNull();
+        expect(registers[0]).toBeNull();
+    } finally {
+        s.cleanup();
+    }
+});
+
+test.concurrent('an export task is not started for a trapped instance', () => {
+    const s = setup();
+    try {
+        const context = { lookup: s.lookup, creation: s.creation, registers: s.taskLookup.registers };
+        expect(s.state(0).markTrapped(new s.core.RuntimeError('unreachable'))).not.toBe(false);
+        expect(() => named.startExportTask(context, { componentIdx: 0, isAsync: true })).toThrow();
+        expect(s.asyncTask.currentTaskIds).toEqual([]);
+    } finally {
+        s.cleanup();
+    }
+});
