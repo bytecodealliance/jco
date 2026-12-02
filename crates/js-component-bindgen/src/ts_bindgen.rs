@@ -315,6 +315,8 @@ struct TsInterface<'a> {
     needs_ty_option: bool,
     needs_ty_result: bool,
     needs_module_end: bool,
+    /// Length of the module's opening, after which its declarations start.
+    module_header_len: usize,
     local_names: LocalNames,
     resources: BTreeMap<String, (GeneratedTypeMeta, TsInterface<'a>)>,
     references: BTreeSet<String>,
@@ -1572,6 +1574,7 @@ impl<'a> TsInterface<'a> {
             needs_ty_option: false,
             needs_ty_result: false,
             needs_module_end: false,
+            module_header_len: 0,
             references: Default::default(),
         }
     }
@@ -1592,12 +1595,14 @@ impl<'a> TsInterface<'a> {
     /// Open the module that holds the declarations for a host.
     fn begin_host_module(&mut self, id_name: &str) {
         uwriteln!(self.src, "/** @module Interface {id_name} **/");
+        self.module_header_len = self.src.len();
     }
 
     /// Open the ambient module that holds the declarations for a guest.
     fn begin_guest_module(&mut self, module_name: &str) {
         uwriteln!(self.src, "declare module '{module_name}' {{");
         self.needs_module_end = true;
+        self.module_header_len = self.src.len();
     }
 
     fn finish(mut self) -> (Source, BTreeSet<String>) {
@@ -1677,7 +1682,7 @@ impl<'a> TsInterface<'a> {
             uwriteln!(self.src, "readonly payload: {payload_ty};");
             uwriteln!(self.src, "}}");
         }
-        if self.src.is_empty() {
+        if self.src.len() == self.module_header_len {
             // If there are no types, we still need to emit an empty module
             // to satisfy the TypeScript compiler.
             uwriteln!(self.src, "export {{}};");
