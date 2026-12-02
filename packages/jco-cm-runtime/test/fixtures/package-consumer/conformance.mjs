@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { runRuntimeConformance } from './smoke.mjs';
-import { DEFAULT_GROUPS } from './cm-runtime-conformance/index.mjs';
+import { BASELINE_GROUPS, DEFAULT_GROUPS } from './cm-runtime-conformance/index.mjs';
 
 for (const base of [
     'test-runtime-alias',
@@ -9,7 +9,11 @@ for (const base of [
     new URL('./node_modules/test-runtime-alias/dist/', import.meta.url),
 ]) {
     const result = await runRuntimeConformance({ base });
-    assert.deepEqual(result.groups, DEFAULT_GROUPS);
+    assert.deepEqual(result.groups, BASELINE_GROUPS);
+}
+
+for (const base of ['test-runtime-alias', 'test-runtime-alias/debug']) {
+    await runRuntimeConformance({ base, groups: DEFAULT_GROUPS });
 }
 
 const resource = await runRuntimeConformance({ base: 'test-runtime-alias', groups: ['resource', 'resource'] });

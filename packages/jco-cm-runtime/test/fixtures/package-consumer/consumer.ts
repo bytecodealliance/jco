@@ -1,3 +1,4 @@
+import * as syncExport from '@bytecodealliance/jco-cm-runtime/intrinsics/sync-export';
 import * as syncTask from '@bytecodealliance/jco-cm-runtime/intrinsics/sync-task';
 import * as sync from '@bytecodealliance/jco-cm-runtime/intrinsics/sync';
 import expectedExports from './contract-exports.js';
@@ -41,6 +42,7 @@ const publicModules: Record<string, Record<string, unknown>> = {
     FutureModule: future,
     StreamModule: stream,
     SyncImportsModule: sync,
+    SyncExportModule: syncExport,
 };
 
 const constants = new Set([

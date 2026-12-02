@@ -106,6 +106,7 @@ suite('runtime package', () => {
                     'FutureModule',
                     'StreamModule',
                     'SyncImportsModule',
+                    'SyncExportModule',
                 ].map((name) => {
                     const body = new RegExp(`export interface ${name} \\{([\\s\\S]*?)^\\}`, 'm').exec(contract)?.[1];
                     expect(body, `${name} must remain a public standalone interface`).toBeDefined();
@@ -133,6 +134,7 @@ suite('runtime package', () => {
                 './intrinsics/stream',
                 './intrinsics/string',
                 './intrinsics/sync',
+                './intrinsics/sync-export',
                 './intrinsics/sync-task',
                 './intrinsics/waitable',
                 './intrinsics/webidl',

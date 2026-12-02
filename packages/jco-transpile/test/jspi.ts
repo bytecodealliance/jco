@@ -13,12 +13,12 @@ import { getTmpDir, setupAsyncTest } from './helpers.js';
 import { AsyncFunction, COMPONENT_FIXTURES_DIR, LOCAL_TEST_COMPONENTS_DIR } from './common.js';
 
 suite('JSPI requirement diagnostics', () => {
-    test.concurrent('names the first built-in that needs JSPI to instantiate', async () => {
+    test.concurrent('names the boundary that needs JSPI', async () => {
         const { jspiRequirement } = await transpile(
             join(COMPONENT_FIXTURES_DIR, 'p3/general/async-borrowing-caller.wasm'),
             { name: 'async-borrowing-caller' },
         );
-        assert.strictEqual(jspiRequirement, '`subtask-cancel` may suspend its caller');
+        assert.strictEqual(jspiRequirement, 'stream-cancel-read');
     });
 
     test.concurrent('reports nothing for bindings that do not need JSPI', async () => {

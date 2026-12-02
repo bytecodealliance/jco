@@ -1,3 +1,6 @@
+import { testComponentIntrinsics } from './component.mjs';
+import { testStreamIntrinsics } from './stream.mjs';
+import { testSyncIntrinsics, testSyncTaskIntrinsics, testSyncExportIntrinsics } from './sync.mjs';
 import { testFutureIntrinsics } from './future.mjs';
 import { testLowerIntrinsics } from './lower.mjs';
 import { testLiftIntrinsics } from './lift.mjs';
@@ -32,10 +35,20 @@ const TEST_GROUPS = new Map([
     ['string', testStringIntrinsics],
     ['js-helper', testJsHelperIntrinsics],
     ['conversion', testConversionIntrinsics],
+    ['component', testComponentIntrinsics],
+    ['stream', testStreamIntrinsics],
 ]);
+export const BASELINE_GROUPS = Object.freeze([...TEST_GROUPS.keys()]);
+
+TEST_GROUPS.set('sync', testSyncIntrinsics);
+TEST_GROUPS.set('sync-task', testSyncTaskIntrinsics);
+TEST_GROUPS.set('sync-export', testSyncExportIntrinsics);
 export const DEFAULT_GROUPS = Object.freeze([...TEST_GROUPS.keys()]);
 
-export async function runRuntimeConformance({ base = DEFAULT_RUNTIME_BASE, groups = DEFAULT_GROUPS } = {}) {
+export async function runRuntimeConformance({
+    base = DEFAULT_RUNTIME_BASE,
+    groups = base === DEFAULT_RUNTIME_BASE ? DEFAULT_GROUPS : BASELINE_GROUPS,
+} = {}) {
     const selected = [...new Set(groups)];
     if (selected.length === 0) {
         throw new TypeError('at least one conformance group must be selected');
