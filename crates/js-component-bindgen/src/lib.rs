@@ -596,6 +596,74 @@ mod tests {
 
     #[cfg(feature = "wit-parser-262")]
     #[test]
+    fn types_reject_a_setter_that_does_not_match_its_getter() {
+        let mut resolve = Resolve::default();
+        let package = resolve
+            .push_str(
+                "accessors.wit",
+                r#"
+            package test:accessors;
+            interface api {
+                value: get() -> u32;
+                value: set(v: string);
+            }
+            world example { export api; }
+        "#,
+            )
+            .unwrap();
+        let world = resolve.select_world(&[package], Some("example")).unwrap();
+        let error =
+            generate_types("example", resolve, world, TranspileOpts::default()).unwrap_err();
+        let error = format!("{error:#}");
+        assert!(
+            error.contains("invalid accessors in WIT package `test:accessors`"),
+            "{error}"
+        );
+        assert!(error.contains("[set]value"), "{error}");
+    }
+
+    #[cfg(feature = "wit-parser-262")]
+    #[test]
+    fn types_keep_functions_named_get_and_set() {
+        let mut resolve = Resolve::default();
+        let package = resolve
+            .push_str(
+                "functions.wit",
+                r#"
+            package test:functions;
+            interface api {
+                get: func() -> u32;
+                set: func(v: u32);
+                resource store {
+                    get: func() -> u32;
+                    set: func(v: u32);
+                }
+            }
+            world example { export api; }
+        "#,
+            )
+            .unwrap();
+        let world = resolve.select_world(&[package], Some("example")).unwrap();
+        let files = generate_types("example", resolve, world, TranspileOpts::default()).unwrap();
+        let declarations = files
+            .iter()
+            .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for signature in [
+            "export function get(): number;",
+            "export function set(v: number): void;",
+            "get(): number;",
+            "set(v: number): void;",
+        ] {
+            assert!(declarations.contains(signature), "{declarations}");
+        }
+        assert!(!declarations.contains("get get"), "{declarations}");
+        assert!(!declarations.contains("let get"), "{declarations}");
+    }
+
+    #[cfg(feature = "wit-parser-262")]
+    #[test]
     fn types_make_properties_readonly_without_their_gated_setter() {
         let mut resolve = Resolve::default();
         resolve.features.insert("writes".to_string());

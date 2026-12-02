@@ -34,6 +34,46 @@ pub(crate) fn accessor(kind: &wit_parser::FunctionKind) -> Option<crate::names::
     })
 }
 
+/// Validate getter and setter pairs by the component model's rules.
+///
+/// wit-parser checks that every setter has a getter, but not that the setter's
+/// parameter type matches the getter's property type. Components are validated
+/// when they are transpiled, so this matters for declarations generated from WIT.
+pub(crate) fn validate_accessors(resolve: &wit_parser::Resolve) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+    use wit_parser::{AccessorKind, WorldItem};
+
+    for (id, package) in resolve.packages.iter() {
+        let interface_functions = package
+            .interfaces
+            .values()
+            .flat_map(|&interface| resolve.interfaces[interface].functions.values());
+        let world_functions = package.worlds.values().flat_map(|&world| {
+            let world = &resolve.worlds[world];
+            world
+                .imports
+                .values()
+                .chain(world.exports.values())
+                .filter_map(|item| match item {
+                    WorldItem::Function(function) => Some(function),
+                    _ => None,
+                })
+        });
+        let has_setter = interface_functions
+            .chain(world_functions)
+            .any(|function| function.kind.accessor() == Some(AccessorKind::Setter));
+        if !has_setter {
+            continue;
+        }
+        let bytes = wit_component::encode(resolve, id, true)
+            .with_context(|| format!("encoding WIT package `{}`", package.name))?;
+        wasmparser::Validator::new_with_features(wasmparser::WasmFeatures::all())
+            .validate_all(&bytes)
+            .with_context(|| format!("invalid accessors in WIT package `{}`", package.name))?;
+    }
+    Ok(())
+}
+
 pub(crate) fn placement(kind: &wit_parser::FunctionKind) -> crate::names::Placement {
     use crate::names::Placement;
     use wit_parser::FunctionKind::*;
