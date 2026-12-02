@@ -29,6 +29,7 @@ coop-threads = []
 external-runtime = []
 # Bundle the Component Model runtime under `runtime/` into generated bindings
 # that select no external provider, in place of the inline intrinsics.
+# Building without this feature, and so generating inline intrinsics, is deprecated.
 # TODO(breaking): bundle the runtime unconditionally at the next major release,
 # and remove this feature along with the inline intrinsics.
 embedded-cm-runtime = [
