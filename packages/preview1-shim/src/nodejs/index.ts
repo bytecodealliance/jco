@@ -6,6 +6,29 @@ import { HostDirectory, processInput, processOutput } from './host.js';
 export type { WASIImports } from '../common/imports.js';
 export type { Directory } from '../common/memory.js';
 
+export {
+    type FilesystemAdapter,
+    type FilesystemConfig,
+    InMemoryFilesystemAdapter,
+} from '../common/adapters.js';
+export { Errno, Filetype, WasiError } from '../common/abi.js';
+export type {
+    DirectoryNode,
+    FileHandle,
+    FileNode,
+    Node as FilesystemNode,
+    Stat,
+    SymlinkNode,
+    TimeChange,
+} from '../common/vfs.js';
+export {
+    loadOpfsCapability,
+    type OpfsCapability,
+    type OpfsDirectoryHandle,
+    type OpfsFileHandle,
+    OpfsFilesystemAdapter,
+} from '../browser/opfs.js';
+
 /** A preopen is either an in-memory directory tree or the path of a host directory. */
 export type WASIOptions = Options<Directory | string>;
 

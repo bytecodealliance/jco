@@ -6,6 +6,29 @@ import { type Platform, WASIBase, type WASIOptions as Options } from '../common/
 
 export type { WASIImports } from '../common/imports.js';
 export type { Directory } from '../common/memory.js';
+
+export {
+    type FilesystemAdapter,
+    type FilesystemConfig,
+    InMemoryFilesystemAdapter,
+} from '../common/adapters.js';
+export { Errno, Filetype, WasiError } from '../common/abi.js';
+export type {
+    DirectoryNode,
+    FileHandle,
+    FileNode,
+    Node as FilesystemNode,
+    Stat,
+    SymlinkNode,
+    TimeChange,
+} from '../common/vfs.js';
+export {
+    loadOpfsCapability,
+    type OpfsCapability,
+    type OpfsDirectoryHandle,
+    type OpfsFileHandle,
+    OpfsFilesystemAdapter,
+} from './opfs.js';
 export type WASIOptions = Options<Directory>;
 
 /** Console methods print whole lines, while a single UTF-8 sequence can span WASI writes. */

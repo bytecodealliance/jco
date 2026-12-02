@@ -1,4 +1,5 @@
 import { Errno, GuestMemory, StringVector, WasiError } from './abi.js';
+import type { FilesystemConfig } from './adapters.js';
 import { bytesInput, Device, type DeviceIO, DescriptorTable } from './descriptors.js';
 import { fdImports } from './fds.js';
 import type { WASIImports } from './imports.js';
@@ -12,6 +13,11 @@ export interface WASIOptions<Mount> {
     env?: Readonly<Record<string, string>>;
     /** Map guest mount names to directories. */
     preopens?: Readonly<Record<string, Mount>>;
+    /**
+     * More preopens, from application-chosen storage such as `OpfsFilesystemAdapter` or a
+     * custom `FilesystemAdapter`. Names must not repeat those in `preopens`.
+     */
+    filesystem?: FilesystemConfig;
     /** A finite byte stream. Reads after the last byte succeed with zero bytes. */
     stdin?: Uint8Array;
     /** Receives a borrowed view synchronously. Copy to retain it after returning. */
@@ -81,12 +87,23 @@ export class WASIBase<Mount> {
         const files = new MemoryFilesystem();
         const output = (fd: 1 | 2, write?: (bytes: Uint8Array) => void) =>
             new Device(files.id(), write ? { write } : platform.output(fd));
-        const mounts = Object.entries(options.preopens ?? {}).map(([name, value]) => {
+        const mounts: [string, DirectoryNode][] = [];
+        const mount = (name: string, root: () => DirectoryNode) => {
             if (name.includes('\0')) {
                 throw new TypeError('preopen name contains NUL');
             }
-            return [name, platform.mount(value, files, name)] as [string, DirectoryNode];
-        });
+            if (mounts.some(([existing]) => existing === name)) {
+                throw new TypeError(`preopen ${JSON.stringify(name)} is configured twice`);
+            }
+            mounts.push([name, root()]);
+        };
+        for (const [name, value] of Object.entries(options.preopens ?? {})) {
+            mount(name, () => platform.mount(value, files, name));
+        }
+        const { adapter, preopens: stored = {} } = options.filesystem ?? {};
+        for (const [name, capability] of Object.entries(stored)) {
+            mount(name, () => adapter!.getRoot(capability));
+        }
         const table = new DescriptorTable(
             [
                 new Device(

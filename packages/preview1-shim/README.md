@@ -85,6 +85,49 @@ const exitCode = wasi.start(instance);
 Renames and file advice use `@bytecodealliance/jco-node-fs`, shared with the Preview 2 and 3 shims.
 Without a prebuilt binary for the platform, renames fall back to `fs.renameSync` and advice is ignored.
 
+## Storage adapters
+
+The `filesystem` option adds preopens from storage the application chooses,
+with the same adapter model as the Preview 2 and 3 shims.
+An adapter's `getRoot(capability)` returns the directory to mount for each preopen.
+Its names must not repeat those in `preopens`.
+Both entries export the adapters below.
+
+- `InMemoryFilesystemAdapter` copies a directory tree when first mounted.
+  Mounting the same tree object again, from any `WASI` object, shares that live copy.
+  `onChange` runs after each change.
+- `OpfsFilesystemAdapter` keeps preopens in the browser's Origin Private File System.
+  `loadOpfsCapability(handle)` loads a directory into memory first,
+  so guest calls stay synchronous.
+  Changes are written back once the guest returns to the event loop.
+  `flush()` writes immediately; `dispose()` writes a final time and stops automatic writes.
+  File contents, directories and symlinks persist; times and hard links do not.
+  Symlinks are kept in `.__wasi_symlinks__.json` at the root, as the Preview 2 shim does.
+
+```js
+import { loadOpfsCapability, OpfsFilesystemAdapter, WASI } from '@bytecodealliance/preview1-shim';
+
+const adapter = new OpfsFilesystemAdapter();
+const directory = await (
+    await navigator.storage.getDirectory()
+).getDirectoryHandle('app', {
+    create: true,
+});
+const wasi = new WASI({
+    filesystem: { adapter, preopens: { '/data': await loadOpfsCapability(directory) } },
+});
+```
+
+For other storage, implement `FilesystemAdapter` and return your own `DirectoryNode`.
+The shim resolves every path, enforces rights and confinement, and checks error precedence,
+so each `DirectoryNode` method handles one entry of that directory,
+and each `FileNode` opens a `FileHandle` for reads and writes at an offset.
+Throw `new WasiError(Errno.Perm)` and the like to report errors to the guest.
+Nodes from different adapters, as told by their `backend`, cannot be linked or renamed into each other.
+The [key-value test adapter](./test/fixtures/key-value-adapter.mjs) is a complete example:
+flat directories whose files live in a `Map`.
+It is test code, not a supported package.
+
 ## Host support
 
 | Area                      | Behavior                                                                                                                                                                                                                                                                                                              |

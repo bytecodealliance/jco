@@ -44,8 +44,10 @@ abstract class Inode implements Node {
         };
     }
 
+    /** Record a change to contents or entries. */
     touch(): void {
         this.mtime = this.ctime = realtime();
+        this.backend.onChange?.();
     }
 
     setTimes({ atime, mtime }: TimeChange): void {
@@ -65,7 +67,7 @@ abstract class Inode implements Node {
     }
 }
 
-class MemorySymlink extends Inode implements SymlinkNode {
+export class MemorySymlink extends Inode implements SymlinkNode {
     readonly type = Filetype.Symlink;
 
     constructor(
@@ -274,6 +276,9 @@ export class MemoryDirectory extends Inode implements DirectoryNode {
 /** One in-memory filesystem per WASI instance. Every preopened tree shares its inode numbers. */
 export class MemoryFilesystem {
     private nextId = 1n;
+
+    /** Called after any change to file contents or directory entries. */
+    constructor(readonly onChange?: () => void) {}
 
     id(): bigint {
         return this.nextId++;
