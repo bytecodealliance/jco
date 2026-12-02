@@ -33,7 +33,7 @@ function update(status, extra = {}) {
 // straightforward to see which shim state is configured and which browser behavior is asserted.
 const actions = {
   async "isolated-hosts"({ instantiate }) {
-    const { createWasiHost } = await import("@bytecodealliance/preview3-shim/instantiation");
+    const { WASIShim } = await import("@bytecodealliance/preview3-shim/instantiation");
     const p2 = {
       "p2-cli": await import("@bytecodealliance/preview2-shim/cli"),
       "p2-io": await import("@bytecodealliance/preview2-shim/io"),
@@ -41,21 +41,25 @@ const actions = {
       "p2-clocks": await import("@bytecodealliance/preview2-shim/clocks"),
     };
     const output = ["", ""];
-    const hosts = output.map((_, i) =>
-      createWasiHost({
-        args: [String(i)],
-        env: { ID: String(i) },
-        cwd: "/",
-        filesystem: {
-          preopens: { ["/" + i]: { dir: {} } },
-          adapter: new filesystem.InMemoryFilesystemAdapter(),
-        },
-        stdout: {
-          write(bytes) {
-            output[i] += new TextDecoder().decode(bytes);
+    const hosts = output.map(
+      (_, i) =>
+        new WASIShim({
+          sandbox: {
+            args: [String(i)],
+            env: { ID: String(i) },
+            preopens: { ["/" + i]: { dir: {} } },
           },
-        },
-      }),
+          initialCwd: "/",
+          browserFilesystem: {
+            preopens: {},
+            adapter: new filesystem.InMemoryFilesystemAdapter(),
+          },
+          stdout: {
+            write(bytes) {
+              output[i] += new TextDecoder().decode(bytes);
+            },
+          },
+        }),
     );
     const guests = [];
     try {
