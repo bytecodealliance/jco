@@ -9,7 +9,7 @@ import type { DirectoryNode } from './vfs.js';
 
 /**
  * Supplies preopened directories from application-chosen storage. `getRoot` runs once per
- * preopen when a `WASI` object is created. Guest calls then go to the returned directory
+ * preopen when a `WASIShim` is created. Guest calls then go to the returned directory
  * synchronously, so storage that is only reachable asynchronously must be loaded beforehand.
  * The adapter owns its roots: the application flushes and disposes it.
  */
@@ -26,8 +26,8 @@ export interface FilesystemConfig<Capability = unknown> {
 
 /**
  * Keeps directory trees in memory. Each tree is copied when first mounted. Mounting the same
- * tree object again, from this or another `WASI` object, shares the live copy, so guests can
- * see each other's changes. Unlike the `preopens` option, which copies every time.
+ * tree object again, from this or another `WASIShim`, shares the live copy, so guests can
+ * see each other's changes. Unlike `sandbox.preopens`, which copies every time.
  */
 export class InMemoryFilesystemAdapter implements FilesystemAdapter<Directory> {
     readonly #filesystem: MemoryFilesystem;

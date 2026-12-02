@@ -19,15 +19,17 @@ function readTree(path) {
 
 // The Node host mounts the runner's directory itself. The default host copies it into memory.
 const hostFilesystem = process.env.PREVIEW1_HOST === 'node';
-const { WASI } = await import(
+const { WASIShim } = await import(
     hostFilesystem ? '@bytecodealliance/preview1-shim/node' : '@bytecodealliance/preview1-shim'
 );
 const [path, json] = process.argv.slice(2);
 const { args, env, root } = JSON.parse(json);
-const wasi = new WASI({
-    args,
-    env,
-    preopens: root ? { '/': hostFilesystem ? root : readTree(root) } : {},
+const wasi = new WASIShim({
+    sandbox: {
+        args,
+        env,
+        preopens: root ? { '/': hostFilesystem ? root : readTree(root) } : {},
+    },
     stdout: (bytes) => process.stdout.write(Buffer.from(bytes)),
     stderr: (bytes) => process.stderr.write(Buffer.from(bytes)),
 });
