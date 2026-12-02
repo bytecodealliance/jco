@@ -751,6 +751,7 @@ pub fn transpile_bindgen(
         sync_fast_path,
         lift_lower_fn_names: HashMap::new(),
         lift_lower_fn_defs: Vec::new(),
+        pinned_lift_lower_fns: HashSet::new(),
         export_task_descriptors: Vec::new(),
     };
     instantiator
@@ -1557,6 +1558,9 @@ pub(crate) struct Instantiator<'a, 'b> {
     lift_lower_fn_names: HashMap<String, usize>,
     /// Getter names and expressions in the order they were first requested.
     lift_lower_fn_defs: Vec<(String, String)>,
+    /// Getters that per-call code uses, such as stream and future element
+    /// metadata. They are always emitted so that a call never rebuilds them.
+    pinned_lift_lower_fns: HashSet<String>,
 
     /// Static descriptors of guest exports whose tasks the runtime starts, by name.
     export_task_descriptors: Vec<(String, String)>,
@@ -1599,6 +1603,19 @@ impl<'a> Instantiator<'a, '_> {
         format!("{}()", self.lift_lower_fn_defs[index].0)
     }
 
+    /// Share a lift or lower expression that per-call code embeds, whatever its size.
+    ///
+    /// Stream and future element metadata is built when a stream or future is
+    /// created or transferred, so an inlined expression would be rebuilt then.
+    fn pinned_lift_lower_fn(&mut self, expr: String) -> String {
+        if let Some(name) = expr.strip_suffix("()")
+            && self.lift_lower_fn_defs.iter().any(|(def, _)| def == name)
+        {
+            self.pinned_lift_lower_fns.insert(name.to_string());
+        }
+        expr
+    }
+
     /// Emit the definitions shared by the instance's functions ahead of them.
     ///
     /// Export task descriptors only refer to later bindings from within functions.
@@ -1632,7 +1649,10 @@ impl<'a> Instantiator<'a, '_> {
                 ])
                 .collect();
             let calls: usize = texts.iter().map(|text| text.matches(&call).count()).sum();
-            if calls == 0 || getter.1.len() * (calls - 1) > HOISTED_LIFT_LOWER_MIN_SAVING {
+            if calls == 0
+                || self.pinned_lift_lower_fns.contains(&getter.0)
+                || getter.1.len() * (calls - 1) > HOISTED_LIFT_LOWER_MIN_SAVING
+            {
                 continue;
             }
             let inline = format!("({})", getter.1);
@@ -1705,8 +1725,14 @@ impl<'a> Instantiator<'a, '_> {
                     cabi.flat_count
                         .map(|count| count.to_string())
                         .unwrap_or_else(|| "null".into()),
-                    gen_flat_lift_fn_js_expr(self, &ty, &None),
-                    gen_flat_lower_fn_js_expr(self, &ty, &None),
+                    {
+                        let expr = gen_flat_lift_fn_js_expr(self, &ty, &None);
+                        self.pinned_lift_lower_fn(expr)
+                    },
+                    {
+                        let expr = gen_flat_lower_fn_js_expr(self, &ty, &None);
+                        self.pinned_lift_lower_fn(expr)
+                    },
                     false,
                     matches!(
                         ty,
@@ -5767,16 +5793,22 @@ impl<'a> Instantiator<'a, '_> {
                                     //
                                     // We need to *augment* the normal built in
                                     // `instantiator.resource_{exports,imports}` with things that we're resolving now.
-                                    lift_js_expr: gen_flat_lift_fn_js_expr(
-                                        self,
-                                        &iface_ty,
-                                        &Some(resource_map),
-                                    ),
-                                    lower_js_expr: gen_flat_lower_fn_js_expr(
-                                        self,
-                                        &iface_ty,
-                                        &Some(resource_map),
-                                    ),
+                                    lift_js_expr: {
+                                        let expr = gen_flat_lift_fn_js_expr(
+                                            self,
+                                            &iface_ty,
+                                            &Some(resource_map),
+                                        );
+                                        self.pinned_lift_lower_fn(expr)
+                                    },
+                                    lower_js_expr: {
+                                        let expr = gen_flat_lower_fn_js_expr(
+                                            self,
+                                            &iface_ty,
+                                            &Some(resource_map),
+                                        );
+                                        self.pinned_lift_lower_fn(expr)
+                                    },
                                     size32: abi.size32,
                                     align32: abi.align32,
                                     flat_count: abi.flat_count,
@@ -5804,16 +5836,22 @@ impl<'a> Instantiator<'a, '_> {
                             PayloadTypeMetadata {
                                 ty,
                                 iface_ty,
-                                lift_js_expr: gen_flat_lift_fn_js_expr(
-                                    self,
-                                    &iface_ty,
-                                    &Some(resource_map),
-                                ),
-                                lower_js_expr: gen_flat_lower_fn_js_expr(
-                                    self,
-                                    &iface_ty,
-                                    &Some(resource_map),
-                                ),
+                                lift_js_expr: {
+                                    let expr = gen_flat_lift_fn_js_expr(
+                                        self,
+                                        &iface_ty,
+                                        &Some(resource_map),
+                                    );
+                                    self.pinned_lift_lower_fn(expr)
+                                },
+                                lower_js_expr: {
+                                    let expr = gen_flat_lower_fn_js_expr(
+                                        self,
+                                        &iface_ty,
+                                        &Some(resource_map),
+                                    );
+                                    self.pinned_lift_lower_fn(expr)
+                                },
                                 size32: abi.size32,
                                 align32: abi.align32,
                                 flat_count: abi.flat_count,
