@@ -4,6 +4,21 @@ import { runBrowserCase } from "./common.js";
 
 const cases = [
   {
+    title: "two Rust commands with separate Preview 3 hosts",
+    fixture: "cli/p3-cli-hello-stdout-post-return.wasm",
+    action: "isolated-hosts",
+    options: {
+      instantiation: "async",
+      wasiShim: false,
+      map: {
+        "wasi:cli/*@0.2.12": "p2-cli#*",
+        "wasi:io/*@0.2.12": "p2-io#*",
+        "wasi:filesystem/*@0.2.12": "p2-filesystem#*",
+        "wasi:clocks/*@0.2.12": "p2-clocks#*",
+      },
+    },
+  },
+  {
     title: "CLI stdout and post-return",
     fixture: "cli/p3-cli-hello-stdout-post-return.wasm",
     output: "hello, world",

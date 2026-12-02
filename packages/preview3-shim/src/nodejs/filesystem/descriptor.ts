@@ -170,6 +170,7 @@ class SharedFileHandle {
 }
 
 class Descriptor {
+  #preopens = preopenEntries;
   /**
    * Owner of the Node.js file handle for file operations (FileHandle from
    * fs.promises.open), which keeps it open for in-flight operations. Null
@@ -226,8 +227,9 @@ class Descriptor {
     return desc;
   }
 
-  static _createPreopen(hostPreopen) {
+  static _createPreopen(hostPreopen, registry = preopenEntries) {
     const desc = new Descriptor();
+    desc.#preopens = registry;
     desc.#isDirectory = true;
     desc.#mode = {
       read: true,
@@ -692,7 +694,7 @@ class Descriptor {
    * @throws {FSError} `payload.tag` contains mapped WASI error code.
    */
   async openAt(pf, path, of, df) {
-    if (!preopenEntries.length) {
+    if (!this.#preopens.length) {
       throw new FSError("access");
     }
 
@@ -777,6 +779,7 @@ class Descriptor {
       const stats = await handle.stat({ bigint: true });
       const isDir = stats.isDirectory();
       const desc = descriptorCreate(handle, mode, fullPath, isDir, fileIdentity(stats));
+      desc.#preopens = this.#preopens;
 
       if (fullPath.endsWith("/") && !isDir) {
         desc[symbolDispose]();
@@ -1372,3 +1375,24 @@ export function _setPreopens(entries) {
 export function _addPreopen(virtualPath, hostPreopen) {
   preopenEntries.push([descriptorCreatePreopen(hostPreopen), virtualPath]);
 }
+
+/** Create a preopen registry owned by one host. Child descriptors retain that registry. */
+export function createFilesystem(entries: Readonly<Record<string, string>>) {
+  const registry: [Descriptor, string][] = [];
+  for (const [guest, host] of Object.entries(entries)) {
+    registry.push([descriptorCreatePreopen(host, registry), guest]);
+  }
+  return {
+    types,
+    preopens: {
+      getDirectories: () =>
+        registry.map(([descriptor, path]): [Descriptor, string] => [descriptor, path]),
+    },
+    dispose() {
+      registry.length = 0;
+    },
+  };
+}
+
+// Name the descriptor in declarations returned by the per-host factory.
+export type { Descriptor };

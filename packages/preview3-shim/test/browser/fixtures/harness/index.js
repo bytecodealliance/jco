@@ -32,6 +32,60 @@ function update(status, extra = {}) {
 // Each action owns one host-side scenario. Keeping these separate from bootstrapping makes it
 // straightforward to see which shim state is configured and which browser behavior is asserted.
 const actions = {
+  async "isolated-hosts"({ instantiate }) {
+    const { createWasiHost } = await import("@bytecodealliance/preview3-shim/instantiation");
+    const p2 = {
+      "p2-cli": await import("@bytecodealliance/preview2-shim/cli"),
+      "p2-io": await import("@bytecodealliance/preview2-shim/io"),
+      "p2-filesystem": await import("@bytecodealliance/preview2-shim/filesystem"),
+      "p2-clocks": await import("@bytecodealliance/preview2-shim/clocks"),
+    };
+    const output = ["", ""];
+    const hosts = output.map((_, i) =>
+      createWasiHost({
+        args: [String(i)],
+        env: { ID: String(i) },
+        cwd: "/",
+        filesystem: {
+          preopens: { ["/" + i]: { dir: {} } },
+          adapter: new filesystem.InMemoryFilesystemAdapter(),
+        },
+        stdout: {
+          write(bytes) {
+            output[i] += new TextDecoder().decode(bytes);
+          },
+        },
+      }),
+    );
+    const guests = [];
+    try {
+      for (const [i, host] of hosts.entries()) {
+        const imports = host.getImportObject();
+        assert(
+          imports["wasi:cli/environment"].getEnvironment()[0][1] === String(i),
+          "host environment",
+        );
+        assert(imports["wasi:cli/environment"].getArguments()[0] === String(i), "host arguments");
+        assert(
+          imports["wasi:filesystem/preopens"].getDirectories()[0][1] === "/" + i,
+          "host preopen",
+        );
+        guests.push(await instantiate(undefined, { ...p2, ...imports }));
+      }
+      await runComponent(guests[0]);
+      guests[0]._util?.stop();
+      await hosts[0].shutdown();
+      await runComponent(guests[1]);
+      await hosts[1].flush();
+      assert(
+        output.every((text) => text.trim() === "hello, world"),
+        JSON.stringify(output),
+      );
+    } finally {
+      for (const guest of guests) guest._util?.stop();
+      await Promise.all(hosts.map((host) => host.shutdown()));
+    }
+  },
   // Verify a component-model stream returned by a component behaves like a browser async stream.
   async "closed-stream"(component) {
     const stream = component["local:local/closed-stream"].get();
