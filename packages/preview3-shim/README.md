@@ -53,6 +53,48 @@ or implement a new guest stream-completion protocol. Producers must
 stop writing before shutdown begins; new transfers started afterward are not
 covered by that shutdown call.
 
+### Per-instance CLI and filesystem
+
+Generate a component factory with `jco transpile --instantiation async --no-wasi-shim`.
+Create one `WASIShim` per guest and pass its imports to the factory. Each shim
+provides the Preview 3 environment, stdin, stdout, stderr, filesystem types and
+preopens. Supply any additional interfaces alongside them.
+
+```js
+import { WASIShim } from "@bytecodealliance/preview3-shim/instantiation";
+import { instantiate } from "./guest.js";
+
+const shim = new WASIShim({
+  sandbox: { args: ["report"], env: { FORMAT: "text" } },
+  initialCwd: "/",
+});
+try {
+  const guest = await instantiate(undefined, shim.getImportObject());
+  try {
+    await guest.run.run();
+    await shim.flush();
+  } finally {
+    guest._util.stop();
+  }
+} finally {
+  await shim.shutdown();
+}
+```
+
+Arguments, environment, stdin and preopens start empty. On Node, pass a
+`Readable` as `stdin`, and a `Writable` as `stdout` or `stderr`. The default
+output destinations are the process streams. Map guest paths to host directories
+with `sandbox.preopens`. In browsers, pass Preview 2 stream handlers and a
+`browserFilesystem: { adapter, preopens }`. An explicit `sandbox.preopens`
+overrides the adapter's preopen mapping. Use a separate adapter per guest
+when each guest owns its storage lifetime.
+
+Each shim tracks its own output readers. After stopping a guest, await its
+shim's `shutdown()` to drain output and dispose its filesystem. The caller
+owns the output destinations. For versioned import names, call
+`getImportObject({ asVersion: "0.3.0" })`. For mixed Preview 2 and Preview 3
+components, give overlapping interfaces distinct module mappings.
+
 ### Contribution
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
@@ -63,36 +105,3 @@ shall be licensed as above, without any additional terms or conditions.
 
 This project is licensed under the Apache 2.0 license with the LLVM exception.
 See [LICENSE](LICENSE) for more details.
-
-### Per-instance CLI and filesystem host
-
-Generate a factory with `--instantiation async --no-wasi-shim`. Supply its
-imports from a separate host for each guest. A host includes environment,
-stdin, stdout, stderr, filesystem types and preopens. Supply any other WIT
-interfaces in the same import object. The defaults give each guest empty
-arguments and environment, an empty stdin and no preopens.
-
-```js
-import { createWasiHost } from "@bytecodealliance/preview3-shim/instantiation";
-import { instantiate } from "./guest.js";
-
-const host = createWasiHost({ args: ["report"], env: { FORMAT: "text" }, cwd: "/" });
-const guest = await instantiate(undefined, host.getImportObject());
-try {
-  await guest.run.run();
-  await host.flush();
-} finally {
-  try {
-    guest._util.stop();
-  } finally {
-    await host.shutdown();
-  }
-}
-```
-
-Node accepts `Readable` stdin and `Writable` stdout/stderr streams, plus
-`preopens: { "/guest": "/host/path" }`. Browser hosts accept Preview 2 stream
-handlers and `filesystem: { adapter, preopens }` with browser capabilities.
-Each host tracks its own active transfers. Destinations are caller-owned.
-When a guest also imports Preview 2, give its interfaces distinct module
-mappings so their methods can coexist with Preview 3.
