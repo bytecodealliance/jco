@@ -1,3 +1,4 @@
+import { WASIShim, type WASIShimConfig } from "@bytecodealliance/preview3-shim/instantiation";
 import { cli } from "@bytecodealliance/preview3-shim";
 import {
   _flush,
@@ -32,3 +33,11 @@ void LIFECYCLE;
 // Existing handlers remain valid; buffered sinks can optionally acknowledge a drain.
 _setStdout({ write(_bytes) {} });
 _setStderr({ write(_bytes) {} }, async () => {});
+
+const config: WASIShimConfig = { sandbox: { args: ["run"] }, stdout: { write(_bytes) {} } };
+const shim = new WASIShim(config);
+const imports = shim.getImportObject();
+imports["wasi:cli/stdout"].writeViaStream(DATA);
+imports["wasi:cli/environment"].getArguments() satisfies string[];
+// @ts-expect-error Unversioned imports use bare interface names.
+imports["wasi:cli/environment@0.3.0"];
