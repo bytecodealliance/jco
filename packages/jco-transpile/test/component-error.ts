@@ -9,6 +9,13 @@ import { caught, getTmpDir, loadTranspiledComponent, typeCheck } from './helpers
 import { transpileBytes, writeFiles } from './transpilation.js';
 import { parse } from '../src/wasm-tools.js';
 
+const hasJspi = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
+const resultFixture = join(
+    COMPONENT_FIXTURES_DIR,
+    'post-return-traps',
+    hasJspi ? 'result-async.wat' : 'result-sync.wat',
+);
+
 interface ComponentError extends Error {
     readonly payload: unknown;
 }
@@ -47,7 +54,7 @@ async function checkTypes(dir: string, instantiation: 'async' | 'sync' | undefin
 for (const instantiation of [undefined, 'sync', 'async'] as const) {
     for (const minify of [false, true]) {
         test.concurrent(`isComponentError identifies declared errors (instantiation=${instantiation}, minify=${minify})`, async () => {
-            const wat = await readFile(join(COMPONENT_FIXTURES_DIR, 'post-return-traps/result-async.wat'), 'utf8');
+            const wat = await readFile(resultFixture, 'utf8');
             const loaded = await loadTranspiledComponent(await parse(wat), {
                 instantiation,
                 noComponentErrorWrapping: false,
@@ -81,7 +88,7 @@ for (const instantiation of [undefined, 'sync', 'async'] as const) {
                     assert.isFalse(isComponentError(other));
                 }
 
-                if (typeof WebAssembly.Suspending === 'function') {
+                if (hasJspi) {
                     assert.strictEqual(await instance.run(0, 0), 42);
                     assert.isTrue(isComponentError(await caught(() => instance.run(1, 0))));
                 }
@@ -110,7 +117,7 @@ for (const instantiation of [undefined, 'sync', 'async'] as const) {
 }
 
 test.concurrent('raw errors and components without results do not expose isComponentError', async () => {
-    const wat = await readFile(join(COMPONENT_FIXTURES_DIR, 'post-return-traps/result-async.wat'), 'utf8');
+    const wat = await readFile(resultFixture, 'utf8');
     for (const [component, noComponentErrorWrapping] of [
         [await parse(wat), true],
         [await parse('(component)'), false],
