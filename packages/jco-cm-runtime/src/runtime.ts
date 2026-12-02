@@ -1743,6 +1743,49 @@ export interface TaskCreateContext<T extends AsyncTask = AsyncTask> {
     readonly taskIds: bigint[];
     readonly componentIdxs: number[];
 }
+/**
+ * Static description of a guest export, shared by every call to it.
+ *
+ * Bindings create one descriptor per export and pass it to the export task
+ * operations on each call, so a call allocates no options object.
+ */
+export interface ExportTaskDescriptor extends CreateTaskOptions {
+    /** Whether the export is lifted with the async Canonical ABI. */
+    readonly calleeIsAsync?: boolean;
+    /** Whether the export's function type is async. */
+    readonly funcTypeIsAsync?: boolean;
+    /** Index of the export's result type, checked by `task.return`. */
+    readonly returnResultTypeIdx?: number;
+    /** Index of the memory that `task.return` lifts from, if any. */
+    readonly returnMemoryIdx?: number | null;
+    /**
+     * The memory of the export's canonical options. `null` records that the
+     * options have no memory; leave it out for a task that records none.
+     */
+    readonly getMemory?: (() => RuntimeMemory | null | undefined) | null;
+}
+/** Capabilities for starting, entering and leaving the task of a guest export. */
+export interface ExportTaskContext<T extends AsyncTask = AsyncTask> {
+    readonly lookup: ComponentStateLookupContext;
+    readonly creation: TaskCreateContext<T>;
+    readonly registers: TaskRegisters;
+    /** The blocking-permission register, when anything reads it. */
+    readonly mayBlock?: TaskMayBlockGlobal;
+}
+/** A synchronous export call in progress, returned on entry and passed back on exit. */
+export interface ExportTaskFrame<T extends AsyncTask = AsyncTask> {
+    readonly task: T;
+    readonly threadID: number;
+    readonly componentIdx: number;
+    readonly previous: TaskMeta | null;
+    readonly previousCurrent: TaskMeta | null;
+}
+/**
+ * Export task operations of the standard runtime.
+ *
+ * Bindings use these only with `@bytecodealliance/jco-cm-runtime` or the runtime
+ * bundled into bindings; alternative providers keep the API-v1 operations.
+ */
 /** Finds the current task and the state of its component instance. */
 export interface TaskStateLookupContext extends TaskLookupContext {
     readonly lookup: ComponentStateLookupContext;
@@ -1949,6 +1992,27 @@ export interface AsyncTaskModule {
         syncOnly?: boolean,
     ) => number | Promise<number>;
     readonly symmetricSyncGuestCallExit: (context: TaskSymmetricExitContext) => void;
+    /**
+     * Create the task of a call into a guest export from its static descriptor.
+     * Bindings request this only from the standard runtime package, so other
+     * providers need not implement it.
+     */
+    readonly startExportTask?: <T extends AsyncTask = AsyncTask>(
+        context: ExportTaskContext<T>,
+        descriptor: ExportTaskDescriptor,
+    ) => T;
+    /**
+     * Create and enter the task of a synchronous call into a guest export, and
+     * install it as the current task. Standard runtime package only.
+     */
+    readonly enterSyncExportTask?: <T extends AsyncTask = AsyncTask>(
+        context: ExportTaskContext<T>,
+        descriptor: ExportTaskDescriptor,
+    ) => ExportTaskFrame<T>;
+    /** Restore the task registers that `enterSyncExportTask` replaced. Standard runtime package only. */
+    readonly exitExportTask?: (context: ExportTaskContext, frame: ExportTaskFrame) => void;
+    /** Settle and exit the task of a synchronous export call that threw. Standard runtime package only. */
+    readonly failExportTask?: (context: ExportTaskContext, frame: ExportTaskFrame, error: unknown) => unknown;
 }
 
 /** Per-call fused-call metadata; runtime owners are separate context operands. */

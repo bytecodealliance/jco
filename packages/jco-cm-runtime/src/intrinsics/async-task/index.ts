@@ -7,6 +7,10 @@ export {
     clearCurrentTask,
     taskReturn,
     taskCancel,
+    startExportTask,
+    enterSyncExportTask,
+    exitExportTask,
+    failExportTask,
 } from './task-operations.js';
 export {
     getCurrentThread,

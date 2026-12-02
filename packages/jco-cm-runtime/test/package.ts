@@ -109,7 +109,7 @@ suite('runtime package', () => {
                 ].map((name) => {
                     const body = new RegExp(`export interface ${name} \\{([\\s\\S]*?)^\\}`, 'm').exec(contract)?.[1];
                     expect(body, `${name} must remain a public standalone interface`).toBeDefined();
-                    const names = [...body!.matchAll(/^    readonly (\w+):/gm)].map((match) => match[1]);
+                    const names = [...body!.matchAll(/^    readonly (\w+)\??:/gm)].map((match) => match[1]);
                     expect(names.length).toBeGreaterThan(0);
                     return [name, names];
                 }),

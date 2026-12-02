@@ -13,6 +13,9 @@ import type {
     AsyncTask,
     AsyncTaskMeta,
     TaskIdentity,
+    ExportTaskContext,
+    ExportTaskDescriptor,
+    ExportTaskFrame,
 } from '../../runtime.js';
 import { readTaskRegister, registerSlot, withCurrentTaskMeta } from '../task-context.js';
 import { debugLog } from '../core/debug.js';
@@ -116,6 +119,110 @@ export function createNewCurrentImplicitThread<T extends AsyncTask = AsyncTask>(
         taskMetas.push(newTaskMeta);
     }
     return { task: newTask, taskID: newTaskID, thread, threadID: thread.id() };
+}
+
+/**
+ * Create the task of a call into a guest export, before it enters.
+ *
+ * Fails the call if the instance has trapped. Otherwise creates the task and its
+ * implicit thread and applies the export's static settings.
+ *
+ * @param context - capabilities of the store's tasks and instances
+ * @param descriptor - the export's static description, shared by its calls
+ * @returns the new task, which has not entered yet
+ */
+export function startExportTask<T extends AsyncTask = AsyncTask>(
+    context: ExportTaskContext<T>,
+    descriptor: ExportTaskDescriptor,
+): T {
+    DEBUG: debugLog('[startExportTask()] args', descriptor);
+    getOrCreateAsyncState(context.lookup, descriptor.componentIdx).throwIfTrapped();
+    const { task } = createNewCurrentImplicitThread(context.creation, descriptor);
+    if (descriptor.calleeIsAsync !== undefined) {
+        task.setCalleeIsAsync(descriptor.calleeIsAsync);
+    }
+    if (descriptor.funcTypeIsAsync !== undefined) {
+        task.setFuncTypeIsAsync(descriptor.funcTypeIsAsync);
+    }
+    if (descriptor.returnResultTypeIdx !== undefined) {
+        task.setReturnResultTypeIdx(descriptor.returnResultTypeIdx);
+    }
+    return task;
+}
+
+/**
+ * Start and enter the task of a synchronous call into a guest export.
+ *
+ * Enters the task, publishes whether it may block, records the memory that
+ * `task.return` and cross-component calls use, and installs the task as the
+ * instance's current task. Pass the returned frame to `exitExportTask` once the
+ * call has finished, whether it returned or threw.
+ *
+ * @param context - capabilities of the store's tasks and instances
+ * @param descriptor - the export's static description, shared by its calls
+ * @returns the entered call, to be passed to `exitExportTask`
+ */
+export function enterSyncExportTask<T extends AsyncTask = AsyncTask>(
+    context: ExportTaskContext<T>,
+    descriptor: ExportTaskDescriptor,
+): ExportTaskFrame<T> {
+    const task = startExportTask(context, descriptor);
+    task.enterSync();
+    const threadID = task.defaultThread().id();
+    if (context.mayBlock) {
+        context.mayBlock.value = task.mayBlock() ? 1 : 0;
+    }
+    const { getMemory } = descriptor;
+    if (getMemory !== undefined) {
+        const memory = getMemory?.();
+        if (descriptor.returnMemoryIdx !== undefined && descriptor.returnMemoryIdx !== null) {
+            task.setReturnMemoryIdx(descriptor.returnMemoryIdx);
+            task.setReturnMemory(memory);
+        }
+        task.setLiftMemory(memory ?? null);
+    }
+    const componentIdx = task.componentIdx();
+    const { registers } = context;
+    const slot = registerSlot(componentIdx);
+    const previous = registers[slot] ?? null;
+    const previousCurrent = registers.current ?? null;
+    registers.current = registers[slot] = { taskID: task.id(), threadID, componentIdx };
+    return { task, threadID, componentIdx, previous, previousCurrent };
+}
+
+/**
+ * Restore the task registers that a synchronous export call replaced on entry.
+ *
+ * @param context - capabilities of the store's tasks and instances
+ * @param frame - the call returned by `enterSyncExportTask`
+ */
+export function exitExportTask(context: ExportTaskContext, frame: ExportTaskFrame): void {
+    const { registers } = context;
+    registers[registerSlot(frame.componentIdx)] = frame.previous;
+    registers.current = frame.previousCurrent;
+}
+
+/**
+ * Settle and exit the task of a synchronous export call that threw.
+ *
+ * A task that already resolved keeps its result; the error is still rethrown
+ * to the caller.
+ *
+ * @param _context - capabilities of the store's tasks and instances
+ * @param frame - the call returned by `enterSyncExportTask`
+ * @param error - the error the call threw
+ * @returns the error, for the caller to rethrow
+ */
+export function failExportTask(_context: ExportTaskContext, frame: ExportTaskFrame, error: unknown): unknown {
+    const { task } = frame;
+    if (!task.isResolvedState()) {
+        task.setErrored(error);
+        task.reject(error);
+    }
+    if (!task.isExited()) {
+        task.exit({ skipExclusiveLockCheck: true });
+    }
+    return error;
 }
 
 // ClearCurrentTask
