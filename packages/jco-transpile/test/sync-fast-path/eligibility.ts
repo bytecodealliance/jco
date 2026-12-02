@@ -3,16 +3,19 @@ import { join } from 'node:path';
 
 import { assert, describe, test, vi } from 'vitest';
 
-import { forceSyncFastPath, transpileBytes } from '../transpilation.js';
+import { syncFastPathOverride, transpileBytes } from '../transpilation.js';
 import { parse } from '../../src/wasm-tools.js';
 import { COMPONENT_FIXTURES_DIR } from '../common.js';
 import { generate, generatePair, readFixture, remove } from './helpers.js';
 
 describe('--perf-sync-fast-path: when it applies', () => {
-    test('is off by default', async () => {
+    test('is on by default', async () => {
         const wat = await readFixture('calls');
-        // (unless the suite itself runs with the option forced on)
-        const expected = await generate('calls', wat, { instantiation: 'async', perfSyncFastPath: forceSyncFastPath });
+        // (unless the suite itself runs with the option forced either way)
+        const expected = await generate('calls', wat, {
+            instantiation: 'async',
+            perfSyncFastPath: syncFastPathOverride ?? true,
+        });
         const actual = await generate('calls', wat, { instantiation: 'async' });
         try {
             assert.strictEqual(actual.source, expected.source);

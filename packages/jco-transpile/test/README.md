@@ -11,8 +11,8 @@ pnpm --filter @bytecodealliance/jco-transpile test
 
 All test commands accept Vitest filters and options.
 
-Set `JCO_TEST_PERF_SYNC_FAST_PATH=1` to transpile with `perfSyncFastPath`
-wherever a test does not set the option itself.
+Set `JCO_TEST_PERF_SYNC_FAST_PATH=0` to transpile without `perfSyncFastPath`
+(or `1` to force it on) wherever a test does not set the option itself.
 The option must not change behavior,
 so only tests that assert on the text of generated bindings may differ.
 

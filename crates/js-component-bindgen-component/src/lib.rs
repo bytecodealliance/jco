@@ -372,7 +372,7 @@ impl From<GenerateOptions> for TranspileConfig {
                 }
             }))
             .runtime_profile(options.runtime_profile.map(Into::into).unwrap_or_default())
-            .perf_sync_fast_path(options.perf_sync_fast_path.unwrap_or(false))
+            .perf_sync_fast_path(options.perf_sync_fast_path.unwrap_or(true))
             .build()
     }
 }

@@ -26,10 +26,27 @@ export const runtimeBase = selected.base;
 export const externalRuntime = runtimeBase !== undefined;
 
 /**
- * Whether `JCO_TEST_PERF_SYNC_FAST_PATH` (`1` or `true`) asks suites to transpile
- * with `perfSyncFastPath`, which must not change what any test observes.
+ * The `perfSyncFastPath` that `JCO_TEST_PERF_SYNC_FAST_PATH` asks suites to transpile with:
+ * `true` for `1` or `true`, `false` for `0` or `false`, and undefined (the default) otherwise.
+ * The option must not change what any test observes.
  */
-export const forceSyncFastPath = ['1', 'true'].includes(env.JCO_TEST_PERF_SYNC_FAST_PATH ?? '');
+export const syncFastPathOverride = parseSyncFastPathOverride(env.JCO_TEST_PERF_SYNC_FAST_PATH);
+
+/**
+ * Read a `JCO_TEST_PERF_SYNC_FAST_PATH` value.
+ *
+ * @param value - the environment variable, if set
+ * @returns the option to force, or undefined to keep the default
+ */
+function parseSyncFastPathOverride(value: string | undefined): boolean | undefined {
+    if (value === '1' || value === 'true') {
+        return true;
+    }
+    if (value === '0' || value === 'false') {
+        return false;
+    }
+    return undefined;
+}
 
 /**
  * Apply the suite's runtime mode without changing production defaults.
@@ -40,7 +57,7 @@ export const forceSyncFastPath = ['1', 'true'].includes(env.JCO_TEST_PERF_SYNC_F
 export function runtimeOptions(options: TranspilationOptions = {}): TranspilationOptions {
     return {
         ...(runtimeBase === undefined ? {} : { cmRuntimeEsModule: runtimeBase }),
-        ...(forceSyncFastPath ? { perfSyncFastPath: true } : {}),
+        ...(syncFastPathOverride === undefined ? {} : { perfSyncFastPath: syncFastPathOverride }),
         // The workspace URL points to our checked provider. Explicit overrides may
         // point to a minimal API-v1 provider, so preserve its advertised capabilities.
         ...(runtimeMode === 'external' && !('cmRuntimeEsModule' in options)

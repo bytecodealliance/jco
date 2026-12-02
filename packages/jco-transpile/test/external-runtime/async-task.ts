@@ -234,6 +234,8 @@ test.concurrent('initialization imports retire their task with named owners', as
             name: 'init',
             map: { host: './host.js' },
             cmRuntimeEsModule: defaultRuntimeUrl.href,
+            // The probe drives the lowering that creates a task for every call
+            perfSyncFastPath: false,
         });
         files['init.js'] = new TextEncoder().encode(
             new TextDecoder().decode(files['init.js']) +

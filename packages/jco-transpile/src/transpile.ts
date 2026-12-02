@@ -175,6 +175,8 @@ export interface TranspilationOptions {
     /**
      * Call synchronous exports and imports without creating a task for each call
      *
+     * On by default; set it to `false` to create a task for every call.
+     *
      * Applies only to a component in which that cannot be observed: one component instance,
      * with no asynchronous function, lift or lower, no stream, future or error context, no
      * JSPI import or export, no built-in other than those of resources, and neither call
@@ -247,7 +249,7 @@ interface TranspilationResult {
     imports: string[];
     exports: [string, 'function' | 'instance'][];
     /**
-     * Why the sync fast path is not used, set only when `perfSyncFastPath` was requested
+     * Why the sync fast path is not used, set only when `perfSyncFastPath` was not disabled
      * and the component is not eligible. Logged when `JCO_DEBUG` is set.
      */
     syncFastPathBlocker?: string;
@@ -418,7 +420,7 @@ export async function transpileBytes(
         strict: opts.strict === true,
         perfStringsSkipCopyUtf8Validation: opts.perfStringsSkipCopyUtf8Validation === true,
         perfStringsSkipCopyUtf16Validation: opts.perfStringsSkipCopyUtf16Validation === true,
-        perfSyncFastPath: opts.perfSyncFastPath === true,
+        perfSyncFastPath: opts.perfSyncFastPath !== false,
         cmRuntimeEsModule: opts.cmRuntimeEsModule,
         cmRuntimeSyncImports: opts.cmRuntimeSyncImports,
         cmRuntimeTarget: opts.cmRuntimeTarget,
