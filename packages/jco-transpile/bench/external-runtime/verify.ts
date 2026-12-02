@@ -100,7 +100,7 @@ export async function verifyPair(
 ) {
     if (scenario.id === 'strings') {
         assert.isTrue(pair.external.graph.contexts.some((line) => line.includes('_jcoInitializeUtf8Encoder()')));
-        assert.isTrue(pair.external.graph.contexts.some((line) => line.includes('_jcoInitializeUtf8Decoder()')));
+        assert.isTrue(pair.external.graph.contexts.some((line) => line.includes('_jcoInitializeUtf16Decoder()')));
     }
     assert.deepEqual(pair.inline.wasm, pair.external.wasm);
     assert.deepEqual(pair.inline.fixtureDigests, pair.external.fixtureDigests);
