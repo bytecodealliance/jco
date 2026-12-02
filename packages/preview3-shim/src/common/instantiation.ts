@@ -48,7 +48,9 @@ export function createHost<Stdin, Stdout extends Output, Stderr extends Output, 
         async (results) => {
           await filesystem.dispose();
           for (const result of results) {
-            if (result.status === "rejected") throw result.reason;
+            if (result.status === "rejected") {
+              throw result.reason;
+            }
           }
         },
       ));

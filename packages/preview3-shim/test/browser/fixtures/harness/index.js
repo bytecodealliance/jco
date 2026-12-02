@@ -82,7 +82,9 @@ const actions = {
         JSON.stringify(output),
       );
     } finally {
-      for (const guest of guests) guest._util?.stop();
+      for (const guest of guests) {
+        guest._util?.stop();
+      }
       await Promise.all(hosts.map((host) => host.shutdown()));
     }
   },
