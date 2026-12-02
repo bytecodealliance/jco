@@ -79,6 +79,9 @@ world js-component-bindgen {
     print-error(error-message),
   }
 
+  /// Which runtime operations generated adapters can call.
+  enum runtime-target { current, compatible }
+
   /// Which removable statements a runtime bundled into the bindings keeps.
   enum runtime-profile {
     /// Remove diagnostics.
@@ -190,6 +193,8 @@ world js-component-bindgen {
     cm-runtime-es-module: option<string>,
     /// The external checked provider implements the intrinsics/sync operations.
     cm-runtime-sync-imports: option<bool>,
+    /// Operations available from the selected provider.
+    cm-runtime-target: option<runtime-target>,
 
     /// Which diagnostics and assertions the bundled Component Model runtime keeps
     /// (defaults to `checked`).
@@ -337,8 +342,8 @@ world js-component-bindgen {
     /// Why the sync fast path is not used, set only when perf-sync-fast-path
     /// was set and the component is not eligible.
     sync-fast-path-blocker: option<string>,
-    /// Why instantiating the bindings needs JavaScript Promise Integration
-    /// (`WebAssembly.Suspending`), naming the first builtin found that does.
+    /// The boundary of the bindings that needs JavaScript Promise Integration
+    /// (`WebAssembly.Suspending` and `WebAssembly.promising`), if any.
     jspi-requirement: option<string>,
   }
 

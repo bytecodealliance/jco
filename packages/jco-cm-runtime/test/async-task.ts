@@ -1111,39 +1111,26 @@ test.concurrent('retiring an external task notifies the instance idle tracker', 
     }
 });
 
-test.concurrent('a synchronous export task is entered from its descriptor and restores the registers', () => {
+test.concurrent('an async export task is started from its descriptor', () => {
     const s = setup();
     try {
-        const registers = s.taskLookup.registers;
-        const context = { lookup: s.lookup, creation: s.creation, registers, mayBlock: { value: 1 } };
+        const context = { lookup: s.lookup, creation: s.creation };
         const descriptor = {
             componentIdx: 0,
-            isAsync: false,
+            isAsync: true,
             entryFnName: 'run',
             callingWasmExport: true,
-            indexOnEntry: true,
-            calleeIsAsync: false,
-            funcTypeIsAsync: false,
-            getMemory: null,
+            calleeIsAsync: true,
+            funcTypeIsAsync: true,
+            returnResultTypeIdx: 3,
         };
-        const outer = named.enterSyncExportTask(context, descriptor);
-        expect(registers.current).toEqual({ taskID: outer.task.id(), threadID: outer.threadID, componentIdx: 0 });
-        expect(context.mayBlock.value).toBe(0);
-        expect(outer.task.getLiftMemory()).toBeNull();
+        const task = named.startExportTask(context, descriptor);
+        expect(task.isAsync()).toBe(true);
+        expect(s.asyncTask.currentTaskIds).toContain(task.id());
 
-        // A nested call restores the outer call's registers when it exits.
-        const inner = named.enterSyncExportTask(context, descriptor);
-        expect(registers.current?.taskID).toBe(inner.task.id());
-        const error = new Error('boom');
-        expect(named.failExportTask(context, inner, error)).toBe(error);
-        expect(inner.task.isExited()).toBe(true);
-        named.exitExportTask(context, inner);
-        expect(registers.current?.taskID).toBe(outer.task.id());
-
-        finish(outer.task);
-        named.exitExportTask(context, outer);
-        expect(registers.current).toBeNull();
-        expect(registers[0]).toBeNull();
+        // Every call creates its own task from the shared descriptor.
+        const next = named.startExportTask(context, descriptor);
+        expect(next.id()).not.toBe(task.id());
     } finally {
         s.cleanup();
     }
@@ -1152,7 +1139,7 @@ test.concurrent('a synchronous export task is entered from its descriptor and re
 test.concurrent('an export task is not started for a trapped instance', () => {
     const s = setup();
     try {
-        const context = { lookup: s.lookup, creation: s.creation, registers: s.taskLookup.registers };
+        const context = { lookup: s.lookup, creation: s.creation };
         expect(s.state(0).markTrapped(new s.core.RuntimeError('unreachable'))).not.toBe(false);
         expect(() => named.startExportTask(context, { componentIdx: 0, isAsync: true })).toThrow();
         expect(s.asyncTask.currentTaskIds).toEqual([]);

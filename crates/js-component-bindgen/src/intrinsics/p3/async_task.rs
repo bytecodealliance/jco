@@ -402,23 +402,6 @@ pub enum AsyncTaskIntrinsic {
     /// Only the component model runtime package provides this function.
     StartExportTask,
 
-    /// Function that creates and enters the task of a synchronous call into a
-    /// guest export from its static descriptor, and installs it as the current task.
-    ///
-    /// Only the component model runtime package provides this function.
-    EnterSyncExportTask,
-
-    /// Function that restores the task registers replaced by [`Self::EnterSyncExportTask`].
-    ///
-    /// Only the component model runtime package provides this function.
-    ExitExportTask,
-
-    /// Function that settles and exits the task of a synchronous call into a guest
-    /// export that threw.
-    ///
-    /// Only the component model runtime package provides this function.
-    FailExportTask,
-
     /// Called when exiting a sync-to-sync guest-to-guest call
     ExitSymmetricSyncGuestCall,
 
@@ -471,9 +454,6 @@ impl AsyncTaskIntrinsic {
             Self::ExitSymmetricSyncGuestCall.name(),
             Self::SymmetricSyncGuestCallStack.name(),
             Self::StartExportTask.name(),
-            Self::EnterSyncExportTask.name(),
-            Self::ExitExportTask.name(),
-            Self::FailExportTask.name(),
         ]
     }
 
@@ -521,9 +501,6 @@ impl AsyncTaskIntrinsic {
             Self::ExitSymmetricSyncGuestCall => "_symmetricSyncGuestCallExit",
             Self::SymmetricSyncGuestCallStack => "SYMMETRIC_SYNC_GUEST_CALL_STACK",
             Self::StartExportTask => "_startExportTask",
-            Self::EnterSyncExportTask => "_enterSyncExportTask",
-            Self::ExitExportTask => "_exitExportTask",
-            Self::FailExportTask => "_failExportTask",
         }
     }
 
@@ -4587,10 +4564,7 @@ impl AsyncTaskIntrinsic {
             }
 
             // Bindings request these only from the component model runtime package.
-            Self::StartExportTask
-            | Self::EnterSyncExportTask
-            | Self::ExitExportTask
-            | Self::FailExportTask => {
+            Self::StartExportTask => {
                 unreachable!(
                     "{} is provided only by the component model runtime package",
                     self.name()

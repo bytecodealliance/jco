@@ -190,6 +190,8 @@ export interface TranspilationOptions {
     cmRuntimeEsModule?: string;
     /** The selected external checked provider implements intrinsics/sync. Implicit for the standard package. */
     cmRuntimeSyncImports?: boolean;
+    /** Emit direct calls to the matching runtime, or use baseline named API-v1 operations. */
+    cmRuntimeTarget?: 'current' | 'compatible';
 
     /**
      * Which removable statements the Component Model runtime bundled into the bindings keeps.
@@ -419,6 +421,7 @@ export async function transpileBytes(
         perfSyncFastPath: opts.perfSyncFastPath === true,
         cmRuntimeEsModule: opts.cmRuntimeEsModule,
         cmRuntimeSyncImports: opts.cmRuntimeSyncImports,
+        cmRuntimeTarget: opts.cmRuntimeTarget,
         runtimeProfile: opts.runtimeProfile,
         flagsAsBigint: opts.flagsAsBigInt === true,
         variantsInlineCases: opts.variantsInlineCases === true,

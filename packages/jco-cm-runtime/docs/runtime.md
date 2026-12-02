@@ -40,6 +40,40 @@ runtime directory tree with JavaScript MIME types.
 Bindings check version 1 before use. Missing subpaths or named exports fail
 through the native ES module loader.
 
+## Selecting a provider target
+
+Choose the package version with the package manager, the deployment URL, or the
+browser import map. Choose the generated operation set with `cmRuntimeTarget`
+in JavaScript, `RuntimeTarget` in Rust, or `--cm-runtime-target` on the CLI.
+
+| Target | What generated bindings require |
+| --- | --- |
+| `current` | A matching provider build. Eligible synchronous exports statically import `createSyncExportRunner` from `intrinsics/sync-export`. Checked synchronous imports can use the sync extension. |
+| `compatible` | The baseline named API-v1 modules and operations used by this component. Bindgen expands the equivalent task lifecycle and uses the general import adapter. |
+
+Bundled output uses the matching vendored build. The standard checked package
+defaults to current adapters. Custom package names and URLs default to baseline
+operations unless an extension is selected. Selecting `current` for a pinned alias or URL authorizes the same checked
+shortcuts as the standard package, including eliding an unobservable scalar
+task. An instrumented provider that observes task creation can select the
+baseline or opt into just the sync-import extension. Explicitly requiring that extension with
+`compatible` is a configuration error.
+
+For a matched runtime installed under the alias `runtime-pinned`, pin its exact
+version in package.json and keep the lockfile. A versioned directory URL also
+works. Generate either operation set against the same installation:
+
+```sh
+jco transpile guest.wasm -o out --cm-runtime-es-module runtime-pinned --cm-runtime-target current
+jco transpile guest.wasm -o portable --cm-runtime-es-module runtime-pinned --cm-runtime-target compatible
+```
+
+Both modes use static imports and decide which adapter to call at generation
+time. Before 0.1.0 the baseline is experimental and describes this compiler's
+required operations. Providers can test them with the installed conformance
+runner. A supported range of historical runtime versions and fixtures for that
+range can be established starting at 0.1.0.
+
 ## Implementing an alternative runtime
 
 `dist/runtime.d.ts`, published at `@bytecodealliance/jco-cm-runtime/runtime`, is
@@ -130,13 +164,12 @@ The package re-exports the same functions as `intrinsics/async-task`. This lets
 a browser load the adapter without downloading the scheduler's driver. Custom
 runtime providers continue to supply these functions through `intrinsics/async-task`.
 
-With the standard runtime, each guest export is described once per instance by
-a static descriptor, and its calls start their task with `startExportTask`.
-A synchronous export enters its task, records its memory and installs it as the
-current task in one `enterSyncExportTask` call, and finishes with `failExportTask`
-and `exitExportTask`. These operations are optional members of `AsyncTaskModule`:
-bindgen requests them only from the standard runtime, so custom providers need
-not implement them.
+With the `current` target, synchronous exports run through the shared runner
+from `intrinsics/sync-export`. Each async guest export is described once per
+instance by a static descriptor, and its calls start their task with
+`startExportTask`. That operation is an optional member of `AsyncTaskModule`:
+bindgen requests it only for the `current` target, so custom providers that
+generate with `compatible` need not implement it.
 
 The standard checked runtime also supports calling a flat numeric export of an
 isolated, import-free core module without allocating a task. Bindgen emits the

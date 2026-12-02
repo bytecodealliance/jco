@@ -46,6 +46,7 @@ mod bindings {
             "js-component-bindgen/bindings-mode": [#[cfg_attr(test, derive(serde::Deserialize), serde(tag = "tag", rename_all = "kebab-case"))]],
             "js-component-bindgen/async-mode": [#[cfg_attr(test, derive(serde::Deserialize), serde(tag = "tag", content = "val", rename_all = "lowercase"))]],
             "js-component-bindgen/async-imports-exports": [#[cfg_attr(test, derive(serde::Deserialize))]],
+            "js-component-bindgen/runtime-target": [#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "lowercase"))]],
             "js-component-bindgen/runtime-profile": [#[cfg_attr(test, derive(serde::Deserialize), serde(rename_all = "lowercase"))]],
         }
     });
@@ -364,6 +365,12 @@ impl From<GenerateOptions> for TranspileConfig {
             )
             .maybe_cm_runtime_es_module(options.cm_runtime_es_module)
             .maybe_cm_runtime_sync_imports(options.cm_runtime_sync_imports)
+            .maybe_cm_runtime_target(options.cm_runtime_target.map(|target| match target {
+                bindings::RuntimeTarget::Current => js_component_bindgen::RuntimeTarget::Current,
+                bindings::RuntimeTarget::Compatible => {
+                    js_component_bindgen::RuntimeTarget::Compatible
+                }
+            }))
             .runtime_profile(options.runtime_profile.map(Into::into).unwrap_or_default())
             .perf_sync_fast_path(options.perf_sync_fast_path.unwrap_or(false))
             .build()

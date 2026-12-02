@@ -85,8 +85,9 @@ pub struct Transpiled {
 pub struct TranspileDiagnostics {
     /// Why the component was ineligible when [`TranspileConfig::perf_sync_fast_path`] was requested.
     pub sync_fast_path_blocker: Option<String>,
-    /// Why instantiating the bindings needs JavaScript Promise Integration
-    /// (`WebAssembly.Suspending`), naming the first builtin found that does.
+    /// The boundary of the bindings that needs JavaScript Promise Integration
+    /// (`WebAssembly.Suspending` and `WebAssembly.promising`), if any. The
+    /// generated bindings check for the same support when they load.
     pub jspi_requirement: Option<String>,
 }
 
@@ -152,6 +153,15 @@ pub enum RuntimeProfile {
     Debug,
 }
 
+/// Operation set available when generated bindings load their runtime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeTarget {
+    /// Generate direct calls to operations from the matching runtime build.
+    Current,
+    /// Generate calls using the original named API-v1 operations.
+    Compatible,
+}
+
 impl RuntimeProfile {
     /// The statement labels that this profile removes.
     #[cfg(feature = "embedded-cm-runtime")]
@@ -200,14 +210,15 @@ pub struct TranspileConfig {
     pub perf_sync_fast_path: bool,
     /// Package or directory base for the experimental Component Model runtime.
     /// Generated bindings import named exports from runtime and intrinsics/* subpaths.
-    /// Intrinsics are generated inline when this is `None` (the default),
-    /// unless the `embedded-cm-runtime` Cargo feature is enabled: the runtime
-    /// shipped with this crate is then bundled into the generated bindings.
-    /// Generating inline intrinsics is deprecated, and the next major release
-    /// always bundles the runtime.
+    /// With no provider, enabling `embedded-cm-runtime` bundles the runtime shipped
+    /// with this crate. Otherwise, the crate generates inline intrinsics, which
+    /// are deprecated and will be removed in the next major release.
     /// Requires the `external-runtime` Cargo feature.
     #[cfg(feature = "external-runtime")]
     pub cm_runtime_es_module: Option<String>,
+    /// Select the operation set independently of the provider's module location.
+    #[cfg(feature = "external-runtime")]
+    pub cm_runtime_target: Option<RuntimeTarget>,
     /// The external provider supports the checked intrinsics/sync contract.
     /// The standard checked runtime package enables this automatically.
     #[cfg(feature = "external-runtime")]
@@ -256,16 +267,9 @@ pub fn transpile_with_diagnostics(
         cm_runtime_es_module,
         #[cfg(feature = "external-runtime")]
         cm_runtime_sync_imports,
+        #[cfg(feature = "external-runtime")]
+        cm_runtime_target,
     } = config;
-    // A custom provider may implement only the original API-v1 operations.
-    // Request the sync entry point only for the standard checked package or
-    // when the caller confirms that its directory or provider supplies it.
-    #[cfg(feature = "external-runtime")]
-    let provider_supports_sync = cm_runtime_es_module.as_deref().is_some_and(|base| {
-        cm_runtime_sync_imports.unwrap_or_else(|| is_standard_checked_runtime(base))
-    });
-    #[cfg(not(feature = "external-runtime"))]
-    let provider_supports_sync = false;
     #[cfg(not(feature = "external-runtime"))]
     let cm_runtime_es_module: Option<String> = None;
     let external_runtime = cm_runtime_es_module.is_some();
@@ -280,6 +284,29 @@ pub fn transpile_with_diagnostics(
     #[cfg(feature = "embedded-cm-runtime")]
     let cm_runtime_es_module =
         cm_runtime_es_module.or_else(|| Some(embedded_runtime::PACKAGE.to_string()));
+    // Package location selects the historic default. An explicit target
+    // also works with pinned aliases and distribution URLs.
+    #[cfg(feature = "external-runtime")]
+    let (current_adapters, specialize_sync_imports) = match cm_runtime_es_module.as_deref() {
+        Some(base) if cm_runtime_target != Some(RuntimeTarget::Compatible) => {
+            let standard = is_standard_checked_runtime(base);
+            let current = cm_runtime_target == Some(RuntimeTarget::Current);
+            let sync = bundle_runtime
+                || cm_runtime_sync_imports.unwrap_or(
+                    standard
+                        || (current
+                            && base.trim_end_matches('/')
+                                != "@bytecodealliance/jco-cm-runtime/debug"),
+                );
+            (
+                bundle_runtime || current || (standard && cm_runtime_sync_imports != Some(false)),
+                sync && runtime_profile == RuntimeProfile::Checked,
+            )
+        }
+        _ => (false, false),
+    };
+    #[cfg(not(feature = "external-runtime"))]
+    let (current_adapters, specialize_sync_imports) = (false, false);
     let name = opts.name.clone();
     let mut files = files::Files::default();
 
@@ -382,7 +409,8 @@ pub fn transpile_with_diagnostics(
         world_id,
         opts.clone(),
         cm_runtime_es_module.as_deref(),
-        (bundle_runtime || provider_supports_sync) && runtime_profile == RuntimeProfile::Checked,
+        specialize_sync_imports,
+        current_adapters,
         call_tracking,
         type_generation.typed_error_classes,
         perf_sync_fast_path,
@@ -450,6 +478,12 @@ fn normalize_namespace_object_options(opts: &mut TranspileOpts) -> Result<()> {
 
 fn normalize_transpile_config(config: &mut TranspileConfig) -> Result<()> {
     normalize_namespace_object_options(&mut config.opts)?;
+    #[cfg(feature = "external-runtime")]
+    anyhow::ensure!(
+        config.cm_runtime_target != Some(RuntimeTarget::Compatible)
+            || config.cm_runtime_sync_imports != Some(true),
+        "compatible runtime target cannot require the optional synchronous imports extension"
+    );
     #[cfg(feature = "external-runtime")]
     if let Some(cm_runtime_es_module) = &config.cm_runtime_es_module {
         intrinsics::ext::module_specifier(cm_runtime_es_module, "runtime")?;
@@ -823,23 +857,19 @@ mod tests {
             let standard_leaf = direct && provider.is_none_or(is_standard_checked_runtime);
             assert_eq!(source.contains("CURRENT_TASK_MAY_BLOCK"), !standard_leaf);
             assert_eq!(source.contains("canCreateBorrowHandles:"), standard_leaf);
-            for setter in [
-                "setCalleeIsAsync",
-                "setFuncTypeIsAsync",
-                "setReturnResultTypeIdx",
-                "setReturnMemoryIdx",
-                "setReturnMemory",
-                "setLiftMemory",
-            ] {
-                assert_eq!(
-                    source.contains(&format!("task.{setter}(")),
-                    !standard_leaf,
-                    "{setter} with provider {provider:?} and profile {profile:?}"
-                );
+            // The embedded package includes both branches of its shared runner.
+            // Check the export's hoisted options independently of those definitions.
+            if source.contains("return _jcoRunSyncExport(_jcoExportTask0,") {
+                let (_, tail) = source.split_once("const _jcoExportTask0 = {").unwrap();
+                let (call, _) = tail.split_once('}').unwrap();
+                assert_eq!(call.contains("memoryIdx:"), !standard_leaf);
+                assert_eq!(call.contains("resultType:"), !standard_leaf);
+            } else {
+                assert_eq!(source.contains("task.setReturnMemory("), !standard_leaf);
             }
 
             assert_eq!(
-                source.contains("/intrinsics/sync"),
+                source.contains("/intrinsics/sync\"") || source.contains("/intrinsics/sync.js\""),
                 direct && provider.is_some()
             );
             assert_eq!(
@@ -925,10 +955,11 @@ mod tests {
             (func (export "f") (param "n" u32) (result u32) (canon lift (core func $i "f"))))"#,
         )
         .unwrap();
-        for (provider, profile, tracking, tracing, specialized) in [
-            (None, RuntimeProfile::Checked, false, false, true),
+        for (provider, target, profile, tracking, tracing, specialized) in [
+            (None, None, RuntimeProfile::Checked, false, false, true),
             (
                 Some("@bytecodealliance/jco-cm-runtime"),
+                None,
                 RuntimeProfile::Checked,
                 false,
                 false,
@@ -936,6 +967,7 @@ mod tests {
             ),
             (
                 Some("@bytecodealliance/jco-cm-runtime/"),
+                None,
                 RuntimeProfile::Checked,
                 false,
                 false,
@@ -943,14 +975,31 @@ mod tests {
             ),
             (
                 Some("./custom"),
+                None,
                 RuntimeProfile::Checked,
                 false,
                 false,
                 false,
             ),
-            (None, RuntimeProfile::Debug, false, false, false),
-            (None, RuntimeProfile::Checked, true, false, false),
-            (None, RuntimeProfile::Checked, false, true, false),
+            (
+                Some("runtime-pinned"),
+                Some(RuntimeTarget::Current),
+                RuntimeProfile::Checked,
+                false,
+                false,
+                true,
+            ),
+            (
+                Some("runtime-pinned"),
+                Some(RuntimeTarget::Compatible),
+                RuntimeProfile::Checked,
+                false,
+                false,
+                false,
+            ),
+            (None, None, RuntimeProfile::Debug, false, false, false),
+            (None, None, RuntimeProfile::Checked, true, false, false),
+            (None, None, RuntimeProfile::Checked, false, true, false),
         ] {
             let result = transpile_with_config(
                 &component,
@@ -962,7 +1011,9 @@ mod tests {
                         ..Default::default()
                     },
                     cm_runtime_es_module: provider.map(String::from),
-                    cm_runtime_sync_imports: Some(true),
+                    cm_runtime_target: target,
+                    cm_runtime_sync_imports: (target != Some(RuntimeTarget::Compatible))
+                        .then_some(true),
                     runtime_profile: profile,
                     call_tracking: tracking,
                     ..Default::default()

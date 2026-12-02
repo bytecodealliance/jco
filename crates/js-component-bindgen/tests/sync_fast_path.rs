@@ -200,6 +200,7 @@ fn function<'a>(source: &'a str, name: &str) -> &'a str {
     let declaration = [
         format!("function {name}("),
         format!("const {name} = function("),
+        format!("let {name} = function("),
     ]
     .iter()
     .find_map(|declaration| source.find(declaration))
@@ -238,14 +239,21 @@ fn eligible_component_skips_the_task_machinery() {
     assert_ne!(off, on);
 
     assert!(uses_task(function(&off, "run")));
-    assert!(uses_task(function(&off, "_trampoline0")));
+    if off.contains("_lowerSyncImport(") {
+        assert!(function(&off, "trampoline0").contains("_lowerSyncImport("));
+    } else {
+        assert!(uses_task(function(&off, "_trampoline0")));
+    }
 
     // An export keeps every check that a caller can observe.
     let export = function(&on, "run");
     assert!(!uses_task(export), "{export}");
     assert!(export.contains(".throwIfTrapped();"), "{export}");
     assert!(export.contains(".markTrapped(err);"), "{export}");
-    assert!(export.contains(".stopped) { throw "), "{export}");
+    assert!(
+        export.contains("throw STORE_TRAP.error") || export.contains(".stopped) { throw "),
+        "{export}"
+    );
     assert!(export.contains("_postReturnTrap("), "{export}");
 
     // An export fails with what a host function threw during its call, and
@@ -253,11 +261,12 @@ fn eligible_component_skips_the_task_machinery() {
     assert!(on.contains("let _jcoSyncCallFailure = null;"));
     assert!(!off.contains("_jcoSyncCallFailure"));
     assert!(
-        export.contains("const callerFailure = _jcoSyncCallFailure;"),
+        export.contains("callerFailure = _jcoSyncCallFailure;"),
         "{export}"
     );
     assert!(
-        export.contains("if (_jcoSyncCallFailure !== null) { throw _jcoSyncCallFailure.error; }"),
+        export.contains("if (_jcoSyncCallFailure !== null)")
+            && export.contains("throw _jcoSyncCallFailure.error;"),
         "{export}"
     );
     assert!(
@@ -267,10 +276,12 @@ fn eligible_component_skips_the_task_machinery() {
 
     // The core module imports the generated import itself, which keeps the
     // checks of the wrappers it replaces.
-    assert!(off.contains("_guardTrap(0, trampoline0, false)"));
-    assert!(off.contains("let trampoline0 = _lowerImportBackwardsCompat.bind("));
+    if !off.contains("_lowerSyncImport(") {
+        assert!(off.contains("_guardTrap(0, trampoline0, false)"));
+        assert!(off.contains("let trampoline0 = _lowerImportBackwardsCompat.bind("));
+    }
     assert!(!on.contains("_guardTrap(0, trampoline0, false)"));
-    assert!(on.contains("const trampoline0 = _trampoline0;"));
+    assert!(on.contains("trampoline0 = _trampoline0;"));
     let import = function(&on, "_trampoline0");
     assert!(!uses_task(import), "{import}");
     assert!(import.contains("_checkMayLeave("), "{import}");
@@ -278,7 +289,7 @@ fn eligible_component_skips_the_task_machinery() {
     assert!(import.contains(".throwIfInterrupted();"), "{import}");
     assert!(import.contains("throw _recordTrap("), "{import}");
     assert!(
-        compact(import).contains("_jcoSyncCallFailure={error:err};"),
+        compact(import).contains("_jcoSyncCallFailure={error:err}"),
         "{import}"
     );
 }
@@ -317,7 +328,11 @@ fn imported_runtime_provides_what_the_fast_path_calls() {
 fn eligible_component_keeps_resource_builtins_guarded() {
     let (off, on) = off_and_on(ELIGIBLE, |_| {});
     for source in [&off, &on] {
-        assert!(source.contains("_guardMayLeave("));
+        if source.contains("_lowerSyncImport(") {
+            assert!(function(source, "trampoline1").contains("cannot leave component instance"));
+        } else {
+            assert!(source.contains("_guardMayLeave("));
+        }
     }
 }
 

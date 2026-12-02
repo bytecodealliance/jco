@@ -322,10 +322,17 @@ impl<'a> Translation<'a> {
                     Operator::Call { function_index } | Operator::ReturnCall { function_index } => {
                         direct.push(FuncIndex::from_u32(function_index));
                     }
-                    Operator::CallIndirect { .. }
-                    | Operator::ReturnCallIndirect { .. }
-                    | Operator::CallRef { .. }
-                    | Operator::ReturnCallRef { .. } => indirect = true,
+                    Operator::CallIndirect { .. } | Operator::ReturnCallIndirect { .. } => {
+                        indirect = true
+                    }
+                    Operator::CallRef { .. } | Operator::ReturnCallRef { .. } => {
+                        // A typed function reference can arrive through a parameter
+                        // or global without passing through a Wasm table.
+                        if externally_mutable_tables_may_suspend {
+                            suspending.insert(translation.module.func_index(defined));
+                        }
+                        indirect = true;
+                    }
                     _ => {}
                 }
             }
