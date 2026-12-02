@@ -95,6 +95,10 @@
             "types": "./dist/intrinsics/sync.d.ts",
             "default": "./dist/intrinsics/sync.js"
         },
+        "./intrinsics/sync-export": {
+            "types": "./dist/intrinsics/sync-export.d.ts",
+            "default": "./dist/intrinsics/sync-export.js"
+        },
         "./intrinsics/sync-task": {
             "types": "./dist/intrinsics/sync-task.d.ts",
             "default": "./dist/intrinsics/sync-task.js"

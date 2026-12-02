@@ -439,6 +439,10 @@ struct JsBindgen<'a> {
 
     /// Optional external Component Model runtime provider.
     cm_runtime_es_module: Option<&'a str>,
+    current_adapters: bool,
+    uses_sync_export_runner: bool,
+    /// A generated boundary that needs engine support for stack suspension.
+    jspi_boundary: Option<String>,
     call_tracking: bool,
     typed_error_classes: bool,
     tracked_exports: u32,
@@ -449,8 +453,7 @@ struct JsBindgen<'a> {
     /// List of all core Wasm exported functions (and if is async) referenced in
     /// `src` so far.
     ///
-    /// The second boolean is true when async procelain is required *or* if the
-    /// export itself is async.
+    /// The boolean selects the JSPI activation for a core export.
     all_core_exported_funcs: Vec<(String, bool)>,
 }
 
@@ -514,7 +517,7 @@ pub struct TranspileBindgenResult {
     pub inferred_async_exports: HashSet<String>,
     /// Why the sync fast path is not used, if it was requested
     pub sync_fast_path_blocker: Option<String>,
-    /// Why instantiating the bindings needs JavaScript Promise Integration, if it does
+    /// The boundary that needs JavaScript Promise Integration, if any
     pub jspi_requirement: Option<String>,
 }
 
@@ -584,6 +587,7 @@ pub fn transpile_bindgen(
     opts: TranspileOpts,
     cm_runtime_es_module: Option<&str>,
     specialize_sync_imports: bool,
+    current_adapters: bool,
     call_tracking: bool,
     typed_error_classes: bool,
     perf_sync_fast_path: bool,
@@ -615,6 +619,9 @@ pub fn transpile_bindgen(
         host_import_modules: BTreeMap::new(),
         opts: &opts,
         cm_runtime_es_module,
+        current_adapters,
+        uses_sync_export_runner: false,
+        jspi_boundary: None,
         call_tracking,
         typed_error_classes,
         tracked_exports: 0,
@@ -626,6 +633,9 @@ pub fn transpile_bindgen(
             .into_iter()
             .collect::<Vec<_>>(),
     );
+    bindgen
+        .local_names
+        .exclude_globals(&["_jcoCreateSyncExportRunner", "_jcoRunSyncExport"]);
     bindgen.core_module_cnt = modules.len();
 
     // Generate mapping of stream tables to components that are related
@@ -742,7 +752,6 @@ pub fn transpile_bindgen(
         lift_lower_fn_names: HashMap::new(),
         lift_lower_fn_defs: Vec::new(),
         export_task_descriptors: Vec::new(),
-        jspi_requirement: None,
     };
     instantiator
         .sizes
@@ -800,7 +809,7 @@ pub fn transpile_bindgen(
 
     let imports = instantiator.bindgen.esm_bindgen.import_specifiers();
     let inferred_async_exports = instantiator.async_analysis.inferred_exports.clone();
-    let jspi_requirement = instantiator.jspi_requirement.take();
+    let jspi_requirement = instantiator.bindgen.jspi_boundary.clone();
     Ok(TranspileBindgenResult {
         imports,
         exports,
@@ -947,6 +956,32 @@ impl JsBindgen<'_> {
                 .is_none_or(crate::is_standard_checked_runtime)
     }
 
+    /// Bind the operations for all synchronous export wrappers of this store.
+    fn sync_export_runner(&mut self, sync_import_leaf: bool) -> String {
+        let create = self.intrinsic_callback_reference(Intrinsic::AsyncTask(
+            AsyncTaskIntrinsic::CreateNewCurrentImplicitThread,
+        ));
+        let lookup = self.intrinsic_callback_reference(Intrinsic::Component(
+            ComponentIntrinsic::GetOrCreateAsyncState,
+        ));
+        let with_task = self.intrinsic_callback_reference(Intrinsic::WithGlobalCurrentThreadMetaFn);
+        let runtime_error = self.intrinsic(Intrinsic::WebAssemblyRuntimeError);
+        let may_block = if sync_import_leaf && self.current_adapters {
+            String::new()
+        } else {
+            format!(
+                "mayBlock: {},",
+                self.intrinsic(Intrinsic::AsyncTask(
+                    AsyncTaskIntrinsic::CurrentTaskMayBlock
+                ))
+            )
+        };
+        let uncaught = wasmtime_environ::Trap::UncaughtException.to_string();
+        format!(
+            "const _jcoRunSyncExport = _jcoCreateSyncExportRunner({{ createTask: {create}, lookup: {lookup}, withTask: {with_task}, {may_block} Exception: typeof WebAssembly === 'undefined' ? undefined : WebAssembly.Exception, RuntimeError: {runtime_error}, uncaughtException: {uncaught:?} }});"
+        )
+    }
+
     fn finish_component(
         &mut self,
         name: &str,
@@ -976,9 +1011,9 @@ impl JsBindgen<'_> {
         let mut compilation_promises = source::Source::default();
         let mut core_exported_funcs = source::Source::default();
 
-        for (core_export_fn, is_async) in self.all_core_exported_funcs.iter() {
-            let local_name = self.local_names.get(core_export_fn);
-            if *is_async {
+        for (core_export_fn, promising) in &self.all_core_exported_funcs {
+            let local_name = self.local_names.get((core_export_fn, promising));
+            if *promising {
                 uwriteln!(
                     core_exported_funcs,
                     "{local_name} = WebAssembly.promising({core_export_fn});",
@@ -1070,6 +1105,9 @@ impl JsBindgen<'_> {
             }
         }
 
+        let sync_export_runner = self
+            .uses_sync_export_runner
+            .then(|| self.sync_export_runner(sync_import_leaf));
         let render_args = RenderIntrinsicsArgs::builder()
             .intrinsics(&mut self.all_intrinsics)
             .instantiation_occurred(self.opts.instantiation_mode.is_some())
@@ -1080,11 +1118,29 @@ impl JsBindgen<'_> {
         #[cfg(feature = "external-runtime")]
         let render_args = render_args
             .external_runtime(self.cm_runtime_es_module.is_some())
-            .standard_runtime(
-                self.cm_runtime_es_module
-                    .is_some_and(crate::is_standard_checked_runtime),
+            .standard_runtime(self.current_adapters);
+        let mut js_intrinsics = render_intrinsics(render_args.build());
+        if let Some(boundary) = &self.jspi_boundary {
+            let message = js_string_literal(&format!(
+                "WebAssembly JSPI is required for {boundary} (WebAssembly.Suspending and WebAssembly.promising)"
+            ));
+            js_intrinsics.prepend_str(&format!(
+                "if (typeof WebAssembly === 'undefined' || typeof WebAssembly.Suspending !== 'function' || typeof WebAssembly.promising !== 'function') throw new Error({message});\n"
+            ));
+        }
+        if let Some(initializer) = sync_export_runner {
+            let specifier = crate::intrinsics::ext::module_specifier(
+                self.cm_runtime_es_module.expect("shared runtime"),
+                "intrinsics/sync-export",
+            )
+            .expect("validated runtime base");
+            uwriteln!(
+                output,
+                "import {{ createSyncExportRunner as _jcoCreateSyncExportRunner }} from {};",
+                js_string_literal(&specifier)
             );
-        let js_intrinsics = render_intrinsics(render_args.build());
+            uwriteln!(js_intrinsics, "{initializer}");
+        }
         let mut util_members = format!("stop: {stop_instance}, whenIdle: {when_idle},");
         if let Some(tracking) = call_tracking {
             util_members.push_str(&format!("calls: {tracking}.publicAPI,"));
@@ -1106,6 +1162,7 @@ impl JsBindgen<'_> {
                 &self.all_intrinsics,
                 base,
                 sync_import_leaf,
+                self.current_adapters,
             );
         }
 
@@ -1476,19 +1533,22 @@ pub(crate) struct Instantiator<'a, 'b> {
     /// Lift and lower function expressions that have been given a shared name,
     /// keyed by the expression they evaluate.
     ///
-    /// Each expression is emitted once as a memoizing getter, and every use
-    /// site calls the getter, so a type's metadata is built at most once per
-    /// instance rather than at every use site and on every call.
-    lift_lower_fn_names: HashMap<String, String>,
+    /// An expression used by several functions is emitted once as a memoizing
+    /// getter that every use site calls, so a type's metadata is built at most
+    /// once per instance rather than at every use site and on every call.
+    /// Each entry is an index into `lift_lower_fn_defs`.
+    lift_lower_fn_names: HashMap<String, usize>,
     /// Getter names and expressions in the order they were first requested.
     lift_lower_fn_defs: Vec<(String, String)>,
 
     /// Static descriptors of guest exports whose tasks the runtime starts, by name.
     export_task_descriptors: Vec<(String, String)>,
-
-    /// The first builtin found whose bindings need JavaScript Promise Integration.
-    jspi_requirement: Option<String>,
 }
+
+/// Bytes of repeated lift or lower expressions that a shared getter must save
+/// before it is emitted. Compression already removes nearby repetition, so a
+/// getter for a small or rarely repeated expression only adds code.
+const HOISTED_LIFT_LOWER_MIN_SAVING: usize = 1000;
 
 impl<'a> ManagesIntrinsics for Instantiator<'a, '_> {
     fn add_intrinsic(&mut self, intrinsic: Intrinsic) {
@@ -1500,23 +1560,26 @@ impl<'a> Instantiator<'a, '_> {
     /// Give a lift or lower function expression a shared, lazily built name.
     ///
     /// Expressions that are already a plain identifier are returned as-is.
-    /// Any other expression builds metadata (and closures) when evaluated, so it
-    /// is emitted once as a memoizing getter and the returned call to that getter
-    /// is used in its place.
+    /// Any other expression builds metadata (and closures) when evaluated, so an
+    /// expression that several functions use is emitted once as a memoizing
+    /// getter, and the returned call to that getter is used in its place.
+    /// [`Self::hoisted_definitions`] puts an expression used only once back in place.
     fn shared_lift_lower_fn(&mut self, prefix: &str, expr: String) -> String {
         let expr = expr.trim();
         if is_js_identifier(expr) {
             return expr.to_string();
         }
-        if let Some(name) = self.lift_lower_fn_names.get(expr) {
-            return format!("{name}()");
-        }
-        let name = format!("{prefix}{}", self.lift_lower_fn_defs.len());
-        self.lift_lower_fn_names
-            .insert(expr.to_string(), name.clone());
-        self.lift_lower_fn_defs
-            .push((name.clone(), expr.to_string()));
-        format!("{name}()")
+        let index = match self.lift_lower_fn_names.get(expr) {
+            Some(&index) => index,
+            None => {
+                let index = self.lift_lower_fn_defs.len();
+                self.lift_lower_fn_names.insert(expr.to_string(), index);
+                self.lift_lower_fn_defs
+                    .push((format!("{prefix}{index}"), expr.to_string()));
+                index
+            }
+        };
+        format!("{}()", self.lift_lower_fn_defs[index].0)
     }
 
     /// Emit the definitions shared by the instance's functions ahead of them.
@@ -1530,7 +1593,43 @@ impl<'a> Instantiator<'a, '_> {
         for (name, descriptor) in mem::take(&mut self.export_task_descriptors) {
             uwriteln!(definitions, "const {name} = {descriptor};");
         }
-        for (name, expr) in mem::take(&mut self.lift_lower_fn_defs) {
+        // A getter pays for itself only when it replaces enough repeated code;
+        // otherwise its expression is put back at each call. A call can sit
+        // inside a later getter's expression, so later getters are resolved
+        // first. The emitted text is what counts: one requested expression can
+        // be written more than once.
+        let mut getters = mem::take(&mut self.lift_lower_fn_defs);
+        let mut hoisted = vec![true; getters.len()];
+        for index in (0..getters.len()).rev() {
+            let call = format!("{}()", getters[index].0);
+            let (_, later) = getters.split_at_mut(index);
+            let (getter, later) = later.split_first_mut().expect("getter at index");
+            let texts: Vec<&mut String> = later
+                .iter_mut()
+                .zip(&hoisted[index + 1..])
+                .filter(|(_, hoisted)| **hoisted)
+                .map(|((_, expr), _)| expr)
+                .chain([
+                    self.src.js.as_mut_string(),
+                    self.src.js_init.as_mut_string(),
+                ])
+                .collect();
+            let calls: usize = texts.iter().map(|text| text.matches(&call).count()).sum();
+            if calls == 0 || getter.1.len() * (calls - 1) > HOISTED_LIFT_LOWER_MIN_SAVING {
+                continue;
+            }
+            let inline = format!("({})", getter.1);
+            for text in texts {
+                if text.contains(&call) {
+                    *text = text.replace(&call, &inline);
+                }
+            }
+            hoisted[index] = false;
+        }
+        for ((name, expr), hoisted) in getters.into_iter().zip(hoisted) {
+            if !hoisted {
+                continue;
+            }
             uwriteln!(
                 definitions,
                 "let {name}Value;\nfunction {name}() {{ return {name}Value || ({name}Value = {expr}); }}"
@@ -1541,14 +1640,10 @@ impl<'a> Instantiator<'a, '_> {
         }
     }
 
-    /// Custom providers can observe export-task operations even when they opt
-    /// into reusing the caller's task for synchronous imports.
+    /// A matching runtime permits the standard task shortcuts. Implementing
+    /// only the sync-import extension preserves observable provider calls.
     fn is_standard_sync_leaf(&self) -> bool {
-        self.direct_sync_imports
-            && self
-                .bindgen
-                .cm_runtime_es_module
-                .is_some_and(crate::is_standard_checked_runtime)
+        self.direct_sync_imports && self.bindgen.current_adapters
     }
 
     fn stream_elem_meta_js(&mut self, table_idx: TypeStreamTableIndex) -> String {
@@ -1904,7 +1999,6 @@ impl<'a> Instantiator<'a, '_> {
             .iter()
             .filter(|(_, t)| Instantiator::is_early_trampoline(t))
         {
-            self.note_jspi_requirement(i, trampoline);
             self.trampoline(i, trampoline);
         }
 
@@ -1923,7 +2017,6 @@ impl<'a> Instantiator<'a, '_> {
             .iter()
             .filter(|(_, t)| !Instantiator::is_early_trampoline(t))
         {
-            self.note_jspi_requirement(i, trampoline);
             self.trampoline(i, trampoline);
         }
         Ok(())
@@ -2417,33 +2510,6 @@ impl<'a> Instantiator<'a, '_> {
         )
     }
 
-    /// Record the first builtin whose trampoline constructs a `WebAssembly.Suspending`
-    /// import when the component is instantiated.
-    ///
-    /// Such bindings fail to instantiate on an engine without JavaScript Promise
-    /// Integration, whichever async mode they were generated with. Imports that the
-    /// host marks async at instantiation are not counted, as they only suspend then.
-    fn note_jspi_requirement(&mut self, index: TrampolineIndex, trampoline: &Trampoline) {
-        if self.jspi_requirement.is_some() {
-            return;
-        }
-        let requires_jspi = match trampoline {
-            Trampoline::LowerImport {
-                lower_ty, options, ..
-            } => !self.component.options[*options].async_ && self.types[*lower_ty].async_,
-            _ => self.trampoline_may_suspend(index, trampoline),
-        };
-        if requires_jspi {
-            let builtin = trampoline.symbol_name();
-            self.jspi_requirement = Some(match trampoline {
-                Trampoline::LowerImport { .. } => {
-                    format!("`{builtin}` calls an async function synchronously")
-                }
-                _ => format!("`{builtin}` may suspend its caller"),
-            });
-        }
-    }
-
     /// Whether a generated trampoline is exposed to core Wasm as a JSPI-suspending import.
     fn trampoline_may_suspend(&self, index: TrampolineIndex, trampoline: &Trampoline) -> bool {
         match trampoline {
@@ -2451,16 +2517,19 @@ impl<'a> Instantiator<'a, '_> {
                 lower_ty, options, ..
             } => {
                 let options = &self.component.options[*options];
-                self.async_analysis.suspending_trampolines.contains(&index)
-                    || options.async_
-                    || self.types[*lower_ty].async_
+                // Async lowering reports a subtask status immediately, even for a
+                // deferred host completion. It never suspends this Wasm stack.
+                !options.async_
+                    && (self.async_analysis.suspending_trampolines.contains(&index)
+                        || self.types[*lower_ty].async_)
             }
             Trampoline::FutureRead { options, .. }
             | Trampoline::FutureWrite { options, .. }
             | Trampoline::StreamRead { options, .. }
             | Trampoline::StreamWrite { options, .. } => !self.component.options[*options].async_,
-            Trampoline::SubtaskCancel { async_, .. }
-            | Trampoline::StreamCancelRead { async_, .. }
+            // Even async cancellation can take the eager resumption path.
+            Trampoline::SubtaskCancel { .. } => true,
+            Trampoline::StreamCancelRead { async_, .. }
             | Trampoline::StreamCancelWrite { async_, .. }
             | Trampoline::FutureCancelRead { async_, .. }
             | Trampoline::FutureCancelWrite { async_, .. } => !async_,
@@ -2664,6 +2733,18 @@ impl<'a> Instantiator<'a, '_> {
     }
 
     fn trampoline(&mut self, i: TrampolineIndex, trampoline: &'a Trampoline) {
+        // A manually async host import chooses its adapter at instantiation.
+        // A sync lowering of an async WIT function always uses JSPI.
+        let needs_jspi = match trampoline {
+            Trampoline::LowerImport {
+                lower_ty, options, ..
+            } => !self.component.options[*options].async_ && self.types[*lower_ty].async_,
+            _ => self.trampoline_may_suspend(i, trampoline),
+        };
+        if needs_jspi {
+            // Prefer a concrete blocking operation over the enclosing export name.
+            self.bindgen.jspi_boundary = Some(trampoline.symbol_name());
+        }
         let i = i.as_u32();
         match trampoline {
             Trampoline::TaskCancel { instance } => {
@@ -4601,6 +4682,9 @@ impl<'a> Instantiator<'a, '_> {
                 // Here, we mark the task with an indicator that denotes whether the callback should be run this way.
                 //
                 if may_suspend {
+                    self.bindgen
+                        .jspi_boundary
+                        .get_or_insert_with(|| format!("callback {core_def}"));
                     uwriteln!(
                         self.src.js_init,
                         r#"
@@ -4917,14 +5001,21 @@ impl<'a> Instantiator<'a, '_> {
             );
         }
 
-        let jspi_enabled = self
-            .translation
-            .trampolines
-            .iter()
-            .any(|(index, trampoline)| self.trampoline_may_suspend(index, trampoline));
-        let suspending_functions =
-            self.modules[module_idx]
-                .suspending_functions(args, jspi_enabled, |def| self.core_def_may_suspend(def));
+        let externally_mutable_tables_may_suspend = self
+            .component
+            .options
+            .values()
+            .any(|opts| opts.callback.is_some())
+            || self
+                .translation
+                .trampolines
+                .iter()
+                .any(|(index, trampoline)| self.trampoline_may_suspend(index, trampoline));
+        let suspending_functions = self.modules[module_idx].suspending_functions(
+            args,
+            externally_mutable_tables_may_suspend,
+            |def| self.core_def_may_suspend(def),
+        );
         // A synchronous component call can import a core export which must
         // suspend internally. Only that boundary turns technical JSPI
         // suspension into a Promise-returning component export.
@@ -6393,21 +6484,33 @@ impl<'a> Instantiator<'a, '_> {
 
         // Generate function body
         let standard_sync_leaf = self.is_standard_sync_leaf();
-        // The standard runtime starts an export's task from a descriptor declared
-        // once per instance. Alternative providers keep the API-v1 operations.
-        let export_task_name = (matches!(
-            abi,
-            AbiVariant::GuestExport
-                | AbiVariant::GuestExportAsync
-                | AbiVariant::GuestExportAsyncStackful
-        ) && !self.sync_fast_path
+        let shared_sync_export = self.bindgen.current_adapters
+            && !for_import
+            && !self.sync_fast_path
+            && !is_async
+            && !requires_async_porcelain
             && tracked_export.is_none()
-            && self
-                .bindgen
-                .cm_runtime_es_module
-                .is_some_and(crate::is_standard_checked_runtime))
-        .then(|| format!("_jcoExportTask{}", self.export_task_descriptors.len()));
+            && opts.callback.is_none()
+            && !self.bindgen.opts.asmjs
+            && !self.bindgen.opts.guest
+            && !matches!(call_type, CallType::CalleeResourceDispatch);
+        self.bindgen.uses_sync_export_runner |= shared_sync_export;
+        // With current adapters, an export's task options are declared once per
+        // instance: the shared runner takes them for a synchronous export, and
+        // `startExportTask` for an async one. The baseline expands them per call.
+        let export_task_name = (self.bindgen.current_adapters
+            && matches!(
+                abi,
+                AbiVariant::GuestExport
+                    | AbiVariant::GuestExportAsync
+                    | AbiVariant::GuestExportAsyncStackful
+            )
+            && !self.sync_fast_path
+            && tracked_export.is_none()
+            && (shared_sync_export || is_async || requires_async_porcelain))
+            .then(|| format!("_jcoExportTask{}", self.export_task_descriptors.len()));
         let mut f = FunctionBindgen {
+            shared_sync_export,
             resource_map,
             guest_resource_class_names: None,
             skip_fn_call_task_management: false,
@@ -6417,7 +6520,6 @@ impl<'a> Instantiator<'a, '_> {
             track_call: tracked_export.is_some(),
             export_task_name: export_task_name.clone(),
             export_task_descriptor: None,
-            export_task_entered: false,
             clear_resource_borrows: false,
             intrinsics: &mut self.bindgen.all_intrinsics,
             external_runtime: self.bindgen.cm_runtime_es_module.is_some(),
@@ -6693,10 +6795,9 @@ impl<'a> Instantiator<'a, '_> {
                 // its traps itself. Every other trampoline is wrapped so that a trap it
                 // throws is recorded before it propagates: nothing else in the store
                 // may run after a trap, not even a call that was already queued.
-                // (`subtask.cancel` is always a conditional trampoline with a suspending
-                // slow path, however it was lowered)
-                let may_suspend = self.trampoline_may_suspend(*i, trampoline)
-                    || matches!(trampoline, Trampoline::SubtaskCancel { .. });
+                // Async lowers also record their own traps in the status-returning wrapper.
+                let already_guarded = self.trampoline_may_suspend(*i, trampoline)
+                    || matches!(trampoline, Trampoline::LowerImport { options, .. } if self.component.options[*options].async_);
                 // (host imports keep their own errors; only built-ins turn an out-of-bounds
                 // DataView access into the out-of-bounds trap)
                 let converts_range_errors = !matches!(trampoline, Trampoline::LowerImport { .. });
@@ -6705,7 +6806,7 @@ impl<'a> Instantiator<'a, '_> {
                     .map(|instance| instance.as_u32().to_string())
                     .unwrap_or_else(|| "null".into());
                 let guard_trap = |this: &mut Self, expr: String| {
-                    if may_suspend {
+                    if already_guarded {
                         expr
                     } else {
                         let guard_trap_fn = this.bindgen.intrinsic_call_prefix(
@@ -7259,25 +7360,31 @@ impl<'a> Instantiator<'a, '_> {
         };
 
         // Start building early variable declarations
+        // A callback lift returns control to the driver at each yield. Its core
+        // entry only needs a promising activation if the stack itself can suspend.
+        // A stackful lift and a manually selected JSPI export retain their activation.
+        let promising = if options.callback.is_some() {
+            selected_async || self.core_def_may_suspend(def)
+        } else {
+            is_async || requires_async_porcelain
+        };
+        if promising {
+            self.bindgen
+                .jspi_boundary
+                .get_or_insert_with(|| format!("export {}", func.name));
+        }
         let core_export_fn = self.core_def(def);
-        let callee = match self
+        let (callee, existed) = self
             .bindgen
             .local_names
-            .get_or_create(&core_export_fn, &core_export_fn)
-        {
-            (local_name, true) => local_name.to_string(),
-            (local_name, false) => {
-                let local_name = local_name.to_string();
-                uwriteln!(self.src.js, "let {local_name};");
-                self.bindgen
-                    .all_core_exported_funcs
-                    // TODO(breaking): remove requires_async_porcelain  once support
-                    // for manual async import specification is removed, as p3 has
-                    // built-in function async coloring
-                    .push((core_export_fn.clone(), is_async | requires_async_porcelain));
-                local_name
-            }
-        };
+            .get_or_create((&core_export_fn, promising), &core_export_fn);
+        let callee = callee.to_owned();
+        if !existed {
+            uwriteln!(self.src.js, "let {callee};");
+            self.bindgen
+                .all_core_exported_funcs
+                .push((core_export_fn, promising));
+        }
 
         let iface_name = if export_name.is_empty() {
             None

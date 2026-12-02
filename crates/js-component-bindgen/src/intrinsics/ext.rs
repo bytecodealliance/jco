@@ -379,9 +379,6 @@ impl RuntimeContextIntrinsic {
                         Self::Component(ComponentContextIntrinsic::StopInstance),
                         Self::Future(FutureContextIntrinsic::InitializeFutures)
                             | Self::Stream(StreamContextIntrinsic::InitializeStreams)
-                    ) | (
-                        Self::Task(TaskContextIntrinsic::ExportTask),
-                        Self::Task(TaskContextIntrinsic::InitializeCurrentTaskMayBlock)
                     )
                 )
             {
@@ -538,6 +535,7 @@ impl ExternalRuntime {
         intrinsics: &BTreeSet<Intrinsic>,
         base: &str,
         sync_import_leaf: bool,
+        current_adapters: bool,
     ) {
         let mut modules = BTreeMap::<&str, BTreeSet<(&str, &str)>>::new();
         let uses_sync_host_adapter = sync_import_leaf
@@ -586,18 +584,14 @@ impl ExternalRuntime {
             // Native ESM loads the whole async-task entry, including its driver.
             // Use the smaller re-export only when it covers the entire import.
             // An opted-in custom provider may only implement the original paths.
-            let suffix = if uses_sync_host_adapter
-                && crate::is_standard_checked_runtime(base)
+            let suffix = if sync_import_leaf
+                && current_adapters
                 && suffix == "intrinsics/async-task"
                 && names.iter().all(|(name, _)| {
                     matches!(
                         *name,
                         "createNewCurrentImplicitThread"
                             | "getCurrentTask"
-                            | "startExportTask"
-                            | "enterSyncExportTask"
-                            | "exitExportTask"
-                            | "failExportTask"
                             | "initializeAsyncTaskClass"
                             | "initializeAsyncThreadClass"
                             | "initializeCurrentComponentIdxs"
@@ -1032,7 +1026,13 @@ mod tests {
             Intrinsic::AsyncTask(AsyncTaskIntrinsic::DriverLoop),
         ]);
         let mut source = Source::default();
-        ExternalRuntime.render_imports(&mut source, &ops, "@bytecodealliance/jco-cm-runtime", true);
+        ExternalRuntime.render_imports(
+            &mut source,
+            &ops,
+            "@bytecodealliance/jco-cm-runtime",
+            true,
+            true,
+        );
         assert!(source.contains("/intrinsics/async-task"));
         assert!(!source.contains("/intrinsics/sync-task"));
     }
@@ -1047,7 +1047,7 @@ mod tests {
             (BTreeSet::from([decode]), true, false),
         ] {
             let mut source = Source::default();
-            ExternalRuntime.render_imports(&mut source, &intrinsics, "./provider", leaf);
+            ExternalRuntime.render_imports(&mut source, &intrinsics, "./provider", leaf, false);
             let source = source.to_string();
             assert_eq!(
                 source.contains("decodeSyncUtf8 as _decodeUtf8"),
@@ -1086,7 +1086,7 @@ mod tests {
         assert!(!source.contains("function rscTableGet("));
         assert!(!source.contains("_jcoRuntimeProvider"));
         let mut imports = Source::default();
-        ExternalRuntime.render_imports(&mut imports, &intrinsics, "custom-runtime", false);
+        ExternalRuntime.render_imports(&mut imports, &intrinsics, "custom-runtime", false, false);
         assert_eq!(
             imports
                 .matches("transferBorrow as resourceTransferBorrow")

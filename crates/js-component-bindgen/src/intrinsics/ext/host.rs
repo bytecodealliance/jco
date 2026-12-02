@@ -154,6 +154,7 @@ mod tests {
             &std::collections::BTreeSet::from([intrinsic]),
             "custom-runtime",
             false,
+            false,
         );
         assert!(
             imports

@@ -198,22 +198,21 @@ pub struct FunctionBindgen<'a> {
     #[builder(default)]
     pub(crate) standard_sync_leaf: bool,
 
+    /// Delegate entry, register restoration and failure cleanup to the selected package.
+    #[builder(default)]
+    pub(crate) shared_sync_export: bool,
+
     /// Associate a generated host invocation with its private runtime task.
     #[builder(default)]
     pub track_call: bool,
 
-    /// Name of the instance-level descriptor of this guest export, when the
-    /// runtime starts and enters its task (see [`Self::export_task_descriptor`]).
+    /// Name of the instance-level task options of this guest export, when the
+    /// runtime starts its task from them (see [`Self::export_task_descriptor`]).
     pub(crate) export_task_name: Option<String>,
 
-    /// The static descriptor of this guest export, for the instance to declare
+    /// The static task options of this guest export, for the instance to declare
     /// once under [`Self::export_task_name`].
     pub(crate) export_task_descriptor: Option<String>,
-
-    /// Whether the runtime entered this synchronous export's task and installed
-    /// its registers, which the body must restore when it finishes.
-    #[builder(default)]
-    pub(crate) export_task_entered: bool,
 
     /// Mapping of resources for types that have corresponding definitions locally
     pub resource_map: &'a ResourceMap,
@@ -887,6 +886,50 @@ impl FunctionBindgen<'_> {
             uwriteln!(self.src, "{component_state}.throwIfTrapped();");
             return;
         }
+        if self.shared_sync_export {
+            let state = self
+                .component_state
+                .as_ref()
+                .expect("lifted export state")
+                .get_js_exprs();
+            let encoding = match self.encoding {
+                StringEncoding::UTF8 => "utf8",
+                StringEncoding::UTF16 => "utf16",
+                StringEncoding::CompactUTF16 => "compact-utf16",
+            };
+            let err = self.err.to_js_string();
+            let mut options = format!(
+                "componentIdx: {}, entryFnName: '{}', errHandling: '{err}', stringEncoding: '{encoding}'",
+                state.component_idx, self.callee
+            );
+            if !self.standard_sync_leaf {
+                if let Some(idx) = self.return_result_type_idx {
+                    uwrite!(options, ", resultType: {idx}");
+                }
+                if state.memory_idx != "null" {
+                    uwrite!(
+                        options,
+                        ", memoryIdx: {}, getMemory: {}",
+                        state.memory_idx,
+                        state.get_memory_fn
+                    );
+                }
+            }
+            // The instance declares the options once when it can; every call
+            // then passes the same object.
+            let options = match self.export_task_name.clone() {
+                Some(name) => {
+                    self.export_task_descriptor = Some(format!("{{ {options} }}"));
+                    name
+                }
+                None => format!("{{ {options} }}"),
+            };
+            uwriteln!(
+                self.src,
+                "return _jcoRunSyncExport({options}, (task, invokeCore) => {{"
+            );
+            return;
+        }
         let is_async = self.is_async;
         let is_manual_async = self.requires_async_porcelain;
         let preserve_future_result = self.wrap_async_future_result;
@@ -914,6 +957,7 @@ impl FunctionBindgen<'_> {
         };
         if let Some(name) = self.export_task_name.clone()
             && !self.track_call
+            && (self.is_async || self.requires_async_porcelain)
         {
             // The instance declares the descriptor before its callbacks, so it
             // names the callback rather than referring to it.
@@ -1083,12 +1127,8 @@ impl FunctionBindgen<'_> {
         uwriteln!(self.src, "{scope_id}++;");
     }
 
-    /// Start the export's task through the runtime, from a static descriptor
-    /// that the instance declares once.
-    ///
-    /// A synchronous export also enters its task, records its memory and installs
-    /// it as the current task in the same runtime call. An async export enters its
-    /// task as usual once it has been created.
+    /// Start an async export's task through the runtime, from a static
+    /// descriptor that the instance declares once, then enter it as usual.
     ///
     /// # Arguments
     ///
@@ -1096,62 +1136,24 @@ impl FunctionBindgen<'_> {
     /// * `task_options` - properties of the descriptor that create the task
     fn start_wasm_export_task_from_descriptor(&mut self, name: &str, task_options: &str) {
         let mut descriptor = task_options.to_string();
-        // A checked synchronous leaf uses the task's synchronous defaults. Only
-        // task.return checks the lifted result type, and this leaf cannot import it.
-        if !self.standard_sync_leaf {
-            descriptor.push_str(&format!(
-                ", calleeIsAsync: {}, funcTypeIsAsync: {}",
-                self.canonical_abi_async, self.func_type_async
-            ));
-            if let Some(idx) = self.return_result_type_idx {
-                descriptor.push_str(&format!(", returnResultTypeIdx: {idx}"));
-            }
-        }
-        let is_async = self.is_async || self.requires_async_porcelain;
-        // These memory references belong to task.return and cross-component
-        // calls. The ordinary canonical adapter accesses its memory directly.
-        if !is_async
-            && !self.standard_sync_leaf
-            && let Some(state) = &self.component_state
-        {
-            let ComponentStateJsExprs {
-                memory_idx,
-                get_memory_fn,
-                ..
-            } = state.get_js_exprs();
-            if memory_idx == "null" {
-                descriptor.push_str(", getMemory: null");
-            } else {
-                descriptor.push_str(&format!(
-                    ", returnMemoryIdx: {memory_idx}, getMemory: {get_memory_fn}"
-                ));
-            }
+        descriptor.push_str(&format!(
+            ", calleeIsAsync: {}, funcTypeIsAsync: {}",
+            self.canonical_abi_async, self.func_type_async
+        ));
+        if let Some(idx) = self.return_result_type_idx {
+            descriptor.push_str(&format!(", returnResultTypeIdx: {idx}"));
         }
         self.export_task_descriptor = Some(format!("{{ {descriptor} }}"));
 
-        if is_async {
-            let start = self.intrinsic_call(
-                Intrinsic::AsyncTask(AsyncTaskIntrinsic::StartExportTask),
-                name,
-            );
-            uwriteln!(
-                self.src,
-                "const hostProvided = false;\nconst task = {start};"
-            );
-            self.enter_wasm_export_task();
-            return;
-        }
-
-        let enter = self.intrinsic_call(
-            Intrinsic::AsyncTask(AsyncTaskIntrinsic::EnterSyncExportTask),
+        let start = self.intrinsic_call(
+            Intrinsic::AsyncTask(AsyncTaskIntrinsic::StartExportTask),
             name,
         );
         uwriteln!(
             self.src,
-            "const hostProvided = false;\nconst _jcoExportCall = {enter};\nconst {{ task, threadID }} = _jcoExportCall;"
+            "const hostProvided = false;\nconst task = {start};"
         );
-        self.export_task_entered = true;
-        self.callee_resource_scope();
+        self.enter_wasm_export_task();
     }
 
     /// Run the full canonical adapter body with the export task installed as
@@ -1159,11 +1161,7 @@ impl FunctionBindgen<'_> {
     /// result lifting, both of which may call guest core functions.
     pub(crate) fn begin_wasm_export_body(&mut self) {
         self.validate_task_management();
-        if !self.task_managed() {
-            return;
-        }
-        if self.export_task_entered {
-            uwriteln!(self.src, "try {{");
+        if !self.task_managed() || self.shared_sync_export {
             return;
         }
         let is_async = self.is_async || self.requires_async_porcelain;
@@ -1231,22 +1229,11 @@ impl FunctionBindgen<'_> {
 
     pub(crate) fn end_wasm_export_body(&mut self) {
         self.validate_task_management();
-        if !self.task_managed() {
+        if self.shared_sync_export {
+            uwriteln!(self.src, "}});");
             return;
         }
-        if self.export_task_entered {
-            let fail = self.intrinsic_call(
-                Intrinsic::AsyncTask(AsyncTaskIntrinsic::FailExportTask),
-                "_jcoExportCall, err",
-            );
-            let exit = self.intrinsic_call(
-                Intrinsic::AsyncTask(AsyncTaskIntrinsic::ExitExportTask),
-                "_jcoExportCall",
-            );
-            uwriteln!(
-                self.src,
-                "}} catch (err) {{\nthrow {fail};\n}} finally {{\n{exit};\n}}"
-            );
+        if !self.task_managed() {
             return;
         }
         uwriteln!(
@@ -2606,7 +2593,12 @@ impl Bindgen for FunctionBindgen<'_> {
                 // it changes. The task is therefore still installed.
                 let call_wrapper =
                     self.task_intrinsic_call_prefix(Intrinsic::WithGlobalCurrentThreadMetaFn);
-                if task_managed && !(self.requires_async_porcelain || self.is_async) {
+                if task_managed && self.shared_sync_export {
+                    uwriteln!(
+                        self.src,
+                        "{vars_init}\n{assignment_lhs} invokeCore(() => {callee_invoke});"
+                    );
+                } else if task_managed && !(self.requires_async_porcelain || self.is_async) {
                     uwriteln!(
                         self.src,
                         r#"

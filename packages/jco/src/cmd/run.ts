@@ -32,6 +32,7 @@ interface RunComponentOptions extends GetSandboxSetupArgs, GetPerformanceSetupAr
     jcoTrace?: boolean;
     jcoCmRuntimeEsModule?: string;
     jcoCmRuntimeSyncImports?: boolean;
+    jcoCmRuntimeTarget?: "current" | "compatible";
     jcoRuntimeProfile?: "checked" | "debug";
 }
 
@@ -347,6 +348,7 @@ async function runComponent(
                 tracing: opts.jcoTrace,
                 cmRuntimeEsModule: opts.jcoCmRuntimeEsModule,
                 cmRuntimeSyncImports: opts.jcoCmRuntimeSyncImports,
+                cmRuntimeTarget: opts.jcoCmRuntimeTarget,
                 runtimeProfile: opts.jcoRuntimeProfile,
                 map: opts.jcoMap ? Object.fromEntries(opts.jcoMap.map((mapping) => mapping.split("="))) : undefined,
                 importBindings: opts.jcoImportBindings,

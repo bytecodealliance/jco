@@ -232,6 +232,10 @@ program
         "--cm-runtime-es-module <base>",
         "Experimental Component Model runtime package or directory base (named runtime and intrinsics/* subpaths)",
     )
+    .addOption(
+        new Option("--cm-runtime-target <target>", "operation set provided by the selected runtime")
+            .choices(["current", "compatible"]),
+    )
     .option("--cm-runtime-sync-imports", "use intrinsics/sync from the selected external checked runtime")
     .option("--no-cm-runtime-sync-imports", "use the original external runtime API-v1 operations")
     .option("--flags-as-bigint", "represent WIT flags as bigint values")
@@ -359,6 +363,10 @@ program
         "--jco-cm-runtime-es-module <base>",
         "Experimental Component Model runtime package or directory base imported by the transpiled code",
     )
+    .addOption(
+        new Option("--jco-cm-runtime-target <target>", "operation set provided by the selected runtime")
+            .choices(["current", "compatible"]),
+    )
     .option("--jco-cm-runtime-sync-imports", "use intrinsics/sync from the selected external checked runtime")
     .option("--no-jco-cm-runtime-sync-imports", "use the original external runtime API-v1 operations")
     .addOption(
@@ -418,6 +426,10 @@ program
     .option(
         "--jco-cm-runtime-es-module <base>",
         "Experimental Component Model runtime package or directory base imported by the transpiled code",
+    )
+    .addOption(
+        new Option("--jco-cm-runtime-target <target>", "operation set provided by the selected runtime")
+            .choices(["current", "compatible"]),
     )
     .option("--jco-cm-runtime-sync-imports", "use intrinsics/sync from the selected external checked runtime")
     .option("--no-jco-cm-runtime-sync-imports", "use the original external runtime API-v1 operations")

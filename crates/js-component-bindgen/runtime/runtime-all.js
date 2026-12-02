@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.3
-// generated from commit bc0a8dc55f451658ff0cfc8a1f3edda52913fc5e
+// generated from commit 6e2a03353c3a65a45e6da9a27b1ab0bf661097f9
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -1641,7 +1641,7 @@ function createNewCurrentImplicitThread(_context, args) {
 	};
 }
 /**
-* Create the task of a call into a guest export, before it enters.
+* Create the task of a call into an async guest export, before it enters.
 *
 * Fails the call if the instance has trapped. Otherwise creates the task and its
 * implicit thread and applies the export's static settings.
@@ -1658,81 +1658,6 @@ function startExportTask(context, descriptor) {
 	if (descriptor.funcTypeIsAsync !== void 0) task.setFuncTypeIsAsync(descriptor.funcTypeIsAsync);
 	if (descriptor.returnResultTypeIdx !== void 0) task.setReturnResultTypeIdx(descriptor.returnResultTypeIdx);
 	return task;
-}
-/**
-* Start and enter the task of a synchronous call into a guest export.
-*
-* Enters the task, publishes whether it may block, records the memory that
-* `task.return` and cross-component calls use, and installs the task as the
-* instance's current task. Pass the returned frame to `exitExportTask` once the
-* call has finished, whether it returned or threw.
-*
-* @param context - capabilities of the store's tasks and instances
-* @param descriptor - the export's static description, shared by its calls
-* @returns the entered call, to be passed to `exitExportTask`
-*/
-function enterSyncExportTask(context, descriptor) {
-	const task = startExportTask(context, descriptor);
-	task.enterSync();
-	const threadID = task.defaultThread().id();
-	if (context.mayBlock) context.mayBlock.value = task.mayBlock() ? 1 : 0;
-	const { getMemory } = descriptor;
-	if (getMemory !== void 0) {
-		const memory = getMemory?.();
-		if (descriptor.returnMemoryIdx !== void 0 && descriptor.returnMemoryIdx !== null) {
-			task.setReturnMemoryIdx(descriptor.returnMemoryIdx);
-			task.setReturnMemory(memory);
-		}
-		task.setLiftMemory(memory ?? null);
-	}
-	const componentIdx = task.componentIdx();
-	const { registers } = context;
-	const slot = registerSlot(componentIdx);
-	const previous = registers[slot] ?? null;
-	const previousCurrent = registers.current ?? null;
-	registers.current = registers[slot] = {
-		taskID: task.id(),
-		threadID,
-		componentIdx
-	};
-	return {
-		task,
-		threadID,
-		componentIdx,
-		previous,
-		previousCurrent
-	};
-}
-/**
-* Restore the task registers that a synchronous export call replaced on entry.
-*
-* @param context - capabilities of the store's tasks and instances
-* @param frame - the call returned by `enterSyncExportTask`
-*/
-function exitExportTask(context, frame) {
-	const { registers } = context;
-	registers[registerSlot(frame.componentIdx)] = frame.previous;
-	registers.current = frame.previousCurrent;
-}
-/**
-* Settle and exit the task of a synchronous export call that threw.
-*
-* A task that already resolved keeps its result; the error is still rethrown
-* to the caller.
-*
-* @param _context - capabilities of the store's tasks and instances
-* @param frame - the call returned by `enterSyncExportTask`
-* @param error - the error the call threw
-* @returns the error, for the caller to rethrow
-*/
-function failExportTask(_context, frame, error) {
-	const { task } = frame;
-	if (!task.isResolvedState()) {
-		task.setErrored(error);
-		task.reject(error);
-	}
-	if (!task.isExited()) task.exit({ skipExclusiveLockCheck: true });
-	return error;
 }
 function clearCurrentThread(_context, componentIdx, taskID, options = {}) {
 	DEBUG: debugLog("[clearCurrentThread()] args", {
@@ -11954,4 +11879,72 @@ function encodeSyncUtf8(context, value, realloc, memory) {
 }
 
 //#endregion
-export { CM_RUNTIME_API_VERSION as runtimeExport0, callDestructor as runtimeExport1, tableCreateBorrow as runtimeExport10, initializeSymbolResourceRep as runtimeExport100, initializeTaskRegisters as runtimeExport101, instantiateCore as runtimeExport102, lookupMemories as runtimeExport103, promiseWithResolvers as runtimeExport104, registerMemory as runtimeExport105, setCurrentTaskMeta as runtimeExport106, suspendingImport as runtimeExport107, throwInvalidBool as runtimeExport108, throwUninitialized as runtimeExport109, tableCreateOwn as runtimeExport11, typeCheckAsyncFn as runtimeExport110, typeCheckValidI32 as runtimeExport111, withCurrentTaskMeta as runtimeExport112, withCurrentTaskMetaAsync as runtimeExport113, backpressureDec as runtimeExport114, backpressureInc as runtimeExport115, checkForDeadlock as runtimeExport116, checkIdle as runtimeExport117, checkMayLeave as runtimeExport118, checkSyncCallBlocked as runtimeExport119, tableEnsureBorrowDrop as runtimeExport12, getOrCreateAsyncState as runtimeExport120, guardMayLeave as runtimeExport121, guardPostReturn as runtimeExport122, guardTrap as runtimeExport123, initializeCallTracking as runtimeExport124, initializeComponentAsyncStateClass as runtimeExport125, initializeComponentAsyncStates as runtimeExport126, initializeCoreTrapMessages as runtimeExport127, initializeInstanceFlags as runtimeExport128, initializeStoreAsyncState as runtimeExport129, tableFlag as runtimeExport13, initializeStoreTrap as runtimeExport130, normalizeCoreTrap as runtimeExport131, postReturnTrap as runtimeExport132, recordTrap as runtimeExport133, reportTrap as runtimeExport134, setAllError as runtimeExport135, stopInstance as runtimeExport136, trackHostOperation as runtimeExport137, whenIdle as runtimeExport138, initializeWaitableClass as runtimeExport139, tableGet as runtimeExport14, initializeWaitableSetClass as runtimeExport140, removeWaitableSet as runtimeExport141, waitableJoin as runtimeExport142, waitableSetDrop as runtimeExport143, waitableSetNew as runtimeExport144, waitableSetPoll as runtimeExport145, waitableSetWait as runtimeExport146, errCtxCreateLocalHandle as runtimeExport147, errCtxDebugMessage as runtimeExport148, errCtxDrop as runtimeExport149, tableOwn as runtimeExport15, errCtxGetLocalTable as runtimeExport150, errCtxGlobalRefCountAdd as runtimeExport151, errCtxNew as runtimeExport152, errCtxReserveGlobalRep as runtimeExport153, errCtxTransfer as runtimeExport154, initializeErrorContextTableRegistrations as runtimeExport155, initializeGlobalErrorContextTableClass as runtimeExport156, initializeLocalErrorContextTables as runtimeExport157, asyncBlockedCode as runtimeExport158, asyncYield as runtimeExport159, tableRemove as runtimeExport16, clearCurrentTask as runtimeExport160, clearCurrentThread as runtimeExport161, contextGet as runtimeExport162, contextSet as runtimeExport163, contextSlotAccessor as runtimeExport164, createNewCurrentImplicitThread as runtimeExport165, createNewCurrentImplicitThread as runtimeExport322, createNewCurrentTask as runtimeExport166, currentThreadOrThrow as runtimeExport167, driverLoop as runtimeExport168, enterSyncExportTask as runtimeExport169, enterSyncExportTask as runtimeExport323, transferBorrow as runtimeExport17, exitExportTask as runtimeExport170, exitExportTask as runtimeExport324, failExportTask as runtimeExport171, failExportTask as runtimeExport325, getCurrentTask as runtimeExport172, getCurrentTask as runtimeExport326, getCurrentThread as runtimeExport173, guardCannotLeave as runtimeExport174, initializeAsyncBlockingCallDepth as runtimeExport175, initializeAsyncSubtaskClass as runtimeExport176, initializeAsyncTaskClass as runtimeExport177, initializeAsyncTaskClass as runtimeExport327, initializeAsyncThreadClass as runtimeExport178, initializeAsyncThreadClass as runtimeExport328, initializeCurrentComponentIdxs as runtimeExport179, initializeCurrentComponentIdxs as runtimeExport329, transferBorrowValidLifting as runtimeExport18, initializeCurrentTaskIds as runtimeExport180, initializeCurrentTaskIds as runtimeExport330, initializeCurrentTaskMayBlock as runtimeExport181, initializeSymmetricSyncGuestCallStack as runtimeExport182, initializeTasksByComponent as runtimeExport183, initializeTasksByComponent as runtimeExport331, initializeThreadStartChecks as runtimeExport184, lowerImport as runtimeExport185, lowerImportBackwardsCompat as runtimeExport186, startExportTask as runtimeExport187, startExportTask as runtimeExport332, subtaskCancel as runtimeExport188, subtaskDrop as runtimeExport189, transferOwn as runtimeExport19, symmetricSyncGuestCallEnter as runtimeExport190, symmetricSyncGuestCallExit as runtimeExport191, taskCancel as runtimeExport192, taskReturn as runtimeExport193, threadIndex as runtimeExport194, threadNewIndirect as runtimeExport195, threadResumeLater as runtimeExport196, threadSuspend as runtimeExport197, threadSuspendThenPromote as runtimeExport198, threadSuspendThenResume as runtimeExport199, getHandleIndexSpace as runtimeExport2, f32ToI32 as runtimeExport20, threadYieldThenPromote as runtimeExport200, threadYieldThenResume as runtimeExport201, unpackCallbackResult as runtimeExport202, asyncStartCall as runtimeExport203, prepareCall as runtimeExport204, storeEventInComponentMemory as runtimeExport205, syncStartCall as runtimeExport206, decodeUtf8 as runtimeExport207, decodeUtf8 as runtimeExport317, initializeLiftVariant as runtimeExport208, liftFlatBool as runtimeExport209, f64ToI64 as runtimeExport21, liftFlatBorrow as runtimeExport210, liftFlatChar as runtimeExport211, liftFlatEnum as runtimeExport212, liftFlatErrorContext as runtimeExport213, liftFlatFlags as runtimeExport214, liftFlatFloat32 as runtimeExport215, liftFlatFloat64 as runtimeExport216, liftFlatFuture as runtimeExport217, liftFlatList as runtimeExport218, liftFlatMap as runtimeExport219, i32ToChar as runtimeExport22, liftFlatOption as runtimeExport220, liftFlatOwn as runtimeExport221, liftFlatRecord as runtimeExport222, liftFlatResult as runtimeExport223, liftFlatS16 as runtimeExport224, liftFlatS32 as runtimeExport225, liftFlatS64 as runtimeExport226, liftFlatS8 as runtimeExport227, liftFlatStream as runtimeExport228, liftFlatStringAny as runtimeExport229, i32ToF32 as runtimeExport23, liftFlatStringUTF16 as runtimeExport230, liftFlatStringUTF8 as runtimeExport231, liftFlatTuple as runtimeExport232, liftFlatU16 as runtimeExport233, liftFlatU32 as runtimeExport234, liftFlatU64 as runtimeExport235, liftFlatU8 as runtimeExport236, liftFlatVariant as runtimeExport237, lowerFlatBool as runtimeExport238, lowerFlatBorrow as runtimeExport239, i64ToF64 as runtimeExport24, lowerFlatChar as runtimeExport240, lowerFlatEnum as runtimeExport241, lowerFlatErrorContext as runtimeExport242, lowerFlatFlags as runtimeExport243, lowerFlatFloat32 as runtimeExport244, lowerFlatFloat64 as runtimeExport245, lowerFlatFuture as runtimeExport246, lowerFlatList as runtimeExport247, lowerFlatMap as runtimeExport248, lowerFlatOption as runtimeExport249, initializeBitcast32 as runtimeExport25, lowerFlatOwn as runtimeExport250, lowerFlatRecord as runtimeExport251, lowerFlatResult as runtimeExport252, lowerFlatS16 as runtimeExport253, lowerFlatS32 as runtimeExport254, lowerFlatS64 as runtimeExport255, lowerFlatS8 as runtimeExport256, lowerFlatStream as runtimeExport257, lowerFlatStringAny as runtimeExport258, lowerFlatStringUTF16 as runtimeExport259, initializeBitcast64 as runtimeExport26, lowerFlatStringUTF8 as runtimeExport260, lowerFlatTuple as runtimeExport261, lowerFlatU16 as runtimeExport262, lowerFlatU32 as runtimeExport263, lowerFlatU64 as runtimeExport264, lowerFlatU8 as runtimeExport265, lowerFlatVariant as runtimeExport266, addFutureEndToTable as runtimeExport267, createFuture as runtimeExport268, futureCancelRead as runtimeExport269, isValidNumericPrimitive as runtimeExport27, futureCancelWrite as runtimeExport270, futureDropReadable as runtimeExport271, futureDropWritable as runtimeExport272, futureNew as runtimeExport273, futureNewFromLift as runtimeExport274, futureRead as runtimeExport275, futureTransfer as runtimeExport276, futureWrite as runtimeExport277, genFutureHostInjectFn as runtimeExport278, getFutureEnd as runtimeExport279, mergeInt64 as runtimeExport28, initializeFutureEndClass as runtimeExport280, initializeFutureReadableEndClass as runtimeExport281, initializeFutureTables as runtimeExport282, initializeFutureValueClass as runtimeExport283, initializeFutureWritableEndClass as runtimeExport284, initializeFutures as runtimeExport285, initializeHostFutureClass as runtimeExport286, initializeInternalFutureClass as runtimeExport287, initializeNestedFutureSymbol as runtimeExport288, isFutureLowerableObject as runtimeExport289, requireValidNumericPrimitive as runtimeExport29, removeFutureEndFromTable as runtimeExport290, addStreamEndToTable as runtimeExport291, createStream as runtimeExport292, genReadFnFromLowerableStream as runtimeExport293, genStreamHostInjectFn as runtimeExport294, getStreamEnd as runtimeExport295, initializeExternalStreamClass as runtimeExport296, initializeHostStreamClass as runtimeExport297, initializeInternalStreamClass as runtimeExport298, initializePendingValueQueueClass as runtimeExport299, initializeCallBorrows as runtimeExport3, splitInt64 as runtimeExport30, initializeStreamEndClass as runtimeExport300, initializeStreamReadableEndClass as runtimeExport301, initializeStreamTables as runtimeExport302, initializeStreamWritableEndClass as runtimeExport303, initializeStreams as runtimeExport304, isStreamLowerableObject as runtimeExport305, removeStreamEndFromTable as runtimeExport306, streamCancelRead as runtimeExport307, streamCancelWrite as runtimeExport308, streamDropReadable as runtimeExport309, toInt16 as runtimeExport31, streamDropWritable as runtimeExport310, streamNew as runtimeExport311, streamNewFromLift as runtimeExport312, streamRead as runtimeExport313, streamTransfer as runtimeExport314, streamWrite as runtimeExport315, IndexedResourceCaptures as runtimeExport316, encodeSyncUtf8 as runtimeExport318, guardSyncRealloc as runtimeExport319, toInt32 as runtimeExport32, lowerSyncImport as runtimeExport320, tableRep as runtimeExport321, toInt64 as runtimeExport33, toInt8 as runtimeExport34, toResultString as runtimeExport35, toString as runtimeExport36, toUint16 as runtimeExport37, toUint32 as runtimeExport38, toUint64 as runtimeExport39, initializeCurrentBorrows as runtimeExport4, toUint8 as runtimeExport40, conditionalSuspendingHostImport as runtimeExport41, dataView as runtimeExport42, emptyFunc as runtimeExport43, initializeDataViewCache as runtimeExport44, maybeSyncGenerator as runtimeExport45, compactUtf16Decode as runtimeExport46, compactUtf16Encode as runtimeExport47, initializeUtf16Decoder as runtimeExport48, initializeUtf16Encoding as runtimeExport49, initializeHandleIndexSpaces as runtimeExport5, initializeUtf8Decoder as runtimeExport50, initializeUtf8Encoder as runtimeExport51, utf16Encode as runtimeExport52, utf16EncodeAsync as runtimeExport53, utf16ValidatingCopy as runtimeExport54, utf8Encode as runtimeExport55, utf8EncodeAsync as runtimeExport56, validateGuestChar as runtimeExport57, validateHostChar as runtimeExport58, globalThisIdlProxy as runtimeExport59, initializeHandleTables as runtimeExport6, initializeWebIdlProxyCache as runtimeExport60, base64Compile as runtimeExport61, clampGuest as runtimeExport62, clearCurrentTaskMeta as runtimeExport63, coinFlip as runtimeExport64, conditionalSuspending1I32ToI32 as runtimeExport65, conditionalSuspending2I32ToI32 as runtimeExport66, conditionalSuspending3I32ToI32 as runtimeExport67, conditionalSuspending3I32ToVoid as runtimeExport68, debugLog as runtimeExport69, initializeResourceScopeCounter as runtimeExport7, disposeHostValue as runtimeExport70, fetchCompile as runtimeExport71, finalizationRegistryCreate as runtimeExport72, getCurrentTaskMeta as runtimeExport73, getErrorPayload as runtimeExport74, getErrorPayloadString as runtimeExport75, i32Max as runtimeExport76, i32Min as runtimeExport77, initializeAsyncDeterminism as runtimeExport78, initializeAsyncEventCodes as runtimeExport79, initializeResourceScopeTasks as runtimeExport8, initializeAsyncFunctionConstructor as runtimeExport80, initializeBufferManager as runtimeExport81, initializeBufferManagerClass as runtimeExport82, initializeComponentErrorClass as runtimeExport83, initializeComponentMemoryMap as runtimeExport84, initializeConditionalSuspendingWasm as runtimeExport85, initializeEndianness as runtimeExport86, initializeFactTrapMessages as runtimeExport87, initializeFileCompileCache as runtimeExport88, initializeHasOwnProperty as runtimeExport89, initializeScopeId as runtimeExport9, initializeManagedBufferClass as runtimeExport90, initializeReadableStream as runtimeExport91, initializeRepTableClass as runtimeExport92, initializeRuntimeErrorConstructor as runtimeExport93, initializeSymbolAsyncIterator as runtimeExport94, initializeSymbolCabiDispose as runtimeExport95, initializeSymbolCabiLower as runtimeExport96, initializeSymbolDispose as runtimeExport97, initializeSymbolIterator as runtimeExport98, initializeSymbolResourceHandle as runtimeExport99 };
+//#region runtime/intrinsics/sync-export.js
+/** Bind a store's task operations once. Each invocation owns its borrow scope and registers. */
+const createSyncExportRunner = (context) => function runSyncExport(options, body) {
+	const { componentIdx, entryFnName, stringEncoding, errHandling, resultType, memoryIdx, getMemory } = options;
+	const state = context.lookup(componentIdx);
+	state.throwIfTrapped();
+	const { task } = context.createTask({
+		componentIdx,
+		entryFnName,
+		stringEncoding,
+		errHandling,
+		isAsync: false,
+		isManualAsync: false,
+		preserveFutureResult: false,
+		callbackFnName: null,
+		callingWasmExport: true,
+		indexOnEntry: true
+	});
+	if (context.mayBlock) {
+		task.setCalleeIsAsync(false);
+		task.setFuncTypeIsAsync(false);
+		if (resultType !== void 0) task.setReturnResultTypeIdx(resultType);
+	}
+	task.enterSync();
+	const threadID = task.defaultThread().id();
+	if (context.mayBlock) {
+		context.mayBlock.value = task.mayBlock() ? 1 : 0;
+		if (memoryIdx !== void 0 && getMemory) {
+			task.setReturnMemoryIdx(memoryIdx);
+			task.setReturnMemory(getMemory());
+		}
+		task.setLiftMemory(getMemory?.() ?? null);
+	}
+	function invoke(call) {
+		let result;
+		try {
+			result = call();
+		} catch (cause) {
+			const error = typeof context.Exception === "function" && cause instanceof context.Exception ? new context.RuntimeError(context.uncaughtException, { cause }) : cause;
+			state.markTrapped(error);
+			task.setErrored(error);
+			task.reject(error);
+			task.exit();
+			throw error;
+		}
+		task.endInitialInvocation();
+		return result;
+	}
+	return context.withTask({
+		taskID: task.id(),
+		componentIdx,
+		threadID,
+		fn() {
+			try {
+				return body(task, invoke);
+			} catch (error) {
+				if (!task.isResolvedState()) {
+					task.setErrored(error);
+					task.reject(error);
+				}
+				if (!task.isExited()) task.exit({ skipExclusiveLockCheck: true });
+				throw error;
+			}
+		}
+	});
+};
+
+//#endregion
+export { CM_RUNTIME_API_VERSION as runtimeExport0, callDestructor as runtimeExport1, tableCreateBorrow as runtimeExport10, initializeSymbolResourceRep as runtimeExport100, initializeTaskRegisters as runtimeExport101, instantiateCore as runtimeExport102, lookupMemories as runtimeExport103, promiseWithResolvers as runtimeExport104, registerMemory as runtimeExport105, setCurrentTaskMeta as runtimeExport106, suspendingImport as runtimeExport107, throwInvalidBool as runtimeExport108, throwUninitialized as runtimeExport109, tableCreateOwn as runtimeExport11, typeCheckAsyncFn as runtimeExport110, typeCheckValidI32 as runtimeExport111, withCurrentTaskMeta as runtimeExport112, withCurrentTaskMetaAsync as runtimeExport113, backpressureDec as runtimeExport114, backpressureInc as runtimeExport115, checkForDeadlock as runtimeExport116, checkIdle as runtimeExport117, checkMayLeave as runtimeExport118, checkSyncCallBlocked as runtimeExport119, tableEnsureBorrowDrop as runtimeExport12, getOrCreateAsyncState as runtimeExport120, guardMayLeave as runtimeExport121, guardPostReturn as runtimeExport122, guardTrap as runtimeExport123, initializeCallTracking as runtimeExport124, initializeComponentAsyncStateClass as runtimeExport125, initializeComponentAsyncStates as runtimeExport126, initializeCoreTrapMessages as runtimeExport127, initializeInstanceFlags as runtimeExport128, initializeStoreAsyncState as runtimeExport129, tableFlag as runtimeExport13, initializeStoreTrap as runtimeExport130, normalizeCoreTrap as runtimeExport131, postReturnTrap as runtimeExport132, recordTrap as runtimeExport133, reportTrap as runtimeExport134, setAllError as runtimeExport135, stopInstance as runtimeExport136, trackHostOperation as runtimeExport137, whenIdle as runtimeExport138, initializeWaitableClass as runtimeExport139, tableGet as runtimeExport14, initializeWaitableSetClass as runtimeExport140, removeWaitableSet as runtimeExport141, waitableJoin as runtimeExport142, waitableSetDrop as runtimeExport143, waitableSetNew as runtimeExport144, waitableSetPoll as runtimeExport145, waitableSetWait as runtimeExport146, errCtxCreateLocalHandle as runtimeExport147, errCtxDebugMessage as runtimeExport148, errCtxDrop as runtimeExport149, tableOwn as runtimeExport15, errCtxGetLocalTable as runtimeExport150, errCtxGlobalRefCountAdd as runtimeExport151, errCtxNew as runtimeExport152, errCtxReserveGlobalRep as runtimeExport153, errCtxTransfer as runtimeExport154, initializeErrorContextTableRegistrations as runtimeExport155, initializeGlobalErrorContextTableClass as runtimeExport156, initializeLocalErrorContextTables as runtimeExport157, asyncBlockedCode as runtimeExport158, asyncYield as runtimeExport159, tableRemove as runtimeExport16, clearCurrentTask as runtimeExport160, clearCurrentThread as runtimeExport161, contextGet as runtimeExport162, contextSet as runtimeExport163, contextSlotAccessor as runtimeExport164, createNewCurrentImplicitThread as runtimeExport165, createNewCurrentImplicitThread as runtimeExport320, createNewCurrentTask as runtimeExport166, currentThreadOrThrow as runtimeExport167, driverLoop as runtimeExport168, getCurrentTask as runtimeExport169, getCurrentTask as runtimeExport321, transferBorrow as runtimeExport17, getCurrentThread as runtimeExport170, guardCannotLeave as runtimeExport171, initializeAsyncBlockingCallDepth as runtimeExport172, initializeAsyncSubtaskClass as runtimeExport173, initializeAsyncTaskClass as runtimeExport174, initializeAsyncTaskClass as runtimeExport322, initializeAsyncThreadClass as runtimeExport175, initializeAsyncThreadClass as runtimeExport323, initializeCurrentComponentIdxs as runtimeExport176, initializeCurrentComponentIdxs as runtimeExport324, initializeCurrentTaskIds as runtimeExport177, initializeCurrentTaskIds as runtimeExport325, initializeCurrentTaskMayBlock as runtimeExport178, initializeSymmetricSyncGuestCallStack as runtimeExport179, transferBorrowValidLifting as runtimeExport18, initializeTasksByComponent as runtimeExport180, initializeTasksByComponent as runtimeExport326, initializeThreadStartChecks as runtimeExport181, lowerImport as runtimeExport182, lowerImportBackwardsCompat as runtimeExport183, startExportTask as runtimeExport184, subtaskCancel as runtimeExport185, subtaskDrop as runtimeExport186, symmetricSyncGuestCallEnter as runtimeExport187, symmetricSyncGuestCallExit as runtimeExport188, taskCancel as runtimeExport189, transferOwn as runtimeExport19, taskReturn as runtimeExport190, threadIndex as runtimeExport191, threadNewIndirect as runtimeExport192, threadResumeLater as runtimeExport193, threadSuspend as runtimeExport194, threadSuspendThenPromote as runtimeExport195, threadSuspendThenResume as runtimeExport196, threadYieldThenPromote as runtimeExport197, threadYieldThenResume as runtimeExport198, unpackCallbackResult as runtimeExport199, getHandleIndexSpace as runtimeExport2, f32ToI32 as runtimeExport20, asyncStartCall as runtimeExport200, prepareCall as runtimeExport201, storeEventInComponentMemory as runtimeExport202, syncStartCall as runtimeExport203, decodeUtf8 as runtimeExport204, decodeUtf8 as runtimeExport314, initializeLiftVariant as runtimeExport205, liftFlatBool as runtimeExport206, liftFlatBorrow as runtimeExport207, liftFlatChar as runtimeExport208, liftFlatEnum as runtimeExport209, f64ToI64 as runtimeExport21, liftFlatErrorContext as runtimeExport210, liftFlatFlags as runtimeExport211, liftFlatFloat32 as runtimeExport212, liftFlatFloat64 as runtimeExport213, liftFlatFuture as runtimeExport214, liftFlatList as runtimeExport215, liftFlatMap as runtimeExport216, liftFlatOption as runtimeExport217, liftFlatOwn as runtimeExport218, liftFlatRecord as runtimeExport219, i32ToChar as runtimeExport22, liftFlatResult as runtimeExport220, liftFlatS16 as runtimeExport221, liftFlatS32 as runtimeExport222, liftFlatS64 as runtimeExport223, liftFlatS8 as runtimeExport224, liftFlatStream as runtimeExport225, liftFlatStringAny as runtimeExport226, liftFlatStringUTF16 as runtimeExport227, liftFlatStringUTF8 as runtimeExport228, liftFlatTuple as runtimeExport229, i32ToF32 as runtimeExport23, liftFlatU16 as runtimeExport230, liftFlatU32 as runtimeExport231, liftFlatU64 as runtimeExport232, liftFlatU8 as runtimeExport233, liftFlatVariant as runtimeExport234, lowerFlatBool as runtimeExport235, lowerFlatBorrow as runtimeExport236, lowerFlatChar as runtimeExport237, lowerFlatEnum as runtimeExport238, lowerFlatErrorContext as runtimeExport239, i64ToF64 as runtimeExport24, lowerFlatFlags as runtimeExport240, lowerFlatFloat32 as runtimeExport241, lowerFlatFloat64 as runtimeExport242, lowerFlatFuture as runtimeExport243, lowerFlatList as runtimeExport244, lowerFlatMap as runtimeExport245, lowerFlatOption as runtimeExport246, lowerFlatOwn as runtimeExport247, lowerFlatRecord as runtimeExport248, lowerFlatResult as runtimeExport249, initializeBitcast32 as runtimeExport25, lowerFlatS16 as runtimeExport250, lowerFlatS32 as runtimeExport251, lowerFlatS64 as runtimeExport252, lowerFlatS8 as runtimeExport253, lowerFlatStream as runtimeExport254, lowerFlatStringAny as runtimeExport255, lowerFlatStringUTF16 as runtimeExport256, lowerFlatStringUTF8 as runtimeExport257, lowerFlatTuple as runtimeExport258, lowerFlatU16 as runtimeExport259, initializeBitcast64 as runtimeExport26, lowerFlatU32 as runtimeExport260, lowerFlatU64 as runtimeExport261, lowerFlatU8 as runtimeExport262, lowerFlatVariant as runtimeExport263, addFutureEndToTable as runtimeExport264, createFuture as runtimeExport265, futureCancelRead as runtimeExport266, futureCancelWrite as runtimeExport267, futureDropReadable as runtimeExport268, futureDropWritable as runtimeExport269, isValidNumericPrimitive as runtimeExport27, futureNew as runtimeExport270, futureNewFromLift as runtimeExport271, futureRead as runtimeExport272, futureTransfer as runtimeExport273, futureWrite as runtimeExport274, genFutureHostInjectFn as runtimeExport275, getFutureEnd as runtimeExport276, initializeFutureEndClass as runtimeExport277, initializeFutureReadableEndClass as runtimeExport278, initializeFutureTables as runtimeExport279, mergeInt64 as runtimeExport28, initializeFutureValueClass as runtimeExport280, initializeFutureWritableEndClass as runtimeExport281, initializeFutures as runtimeExport282, initializeHostFutureClass as runtimeExport283, initializeInternalFutureClass as runtimeExport284, initializeNestedFutureSymbol as runtimeExport285, isFutureLowerableObject as runtimeExport286, removeFutureEndFromTable as runtimeExport287, addStreamEndToTable as runtimeExport288, createStream as runtimeExport289, requireValidNumericPrimitive as runtimeExport29, genReadFnFromLowerableStream as runtimeExport290, genStreamHostInjectFn as runtimeExport291, getStreamEnd as runtimeExport292, initializeExternalStreamClass as runtimeExport293, initializeHostStreamClass as runtimeExport294, initializeInternalStreamClass as runtimeExport295, initializePendingValueQueueClass as runtimeExport296, initializeStreamEndClass as runtimeExport297, initializeStreamReadableEndClass as runtimeExport298, initializeStreamTables as runtimeExport299, initializeCallBorrows as runtimeExport3, splitInt64 as runtimeExport30, initializeStreamWritableEndClass as runtimeExport300, initializeStreams as runtimeExport301, isStreamLowerableObject as runtimeExport302, removeStreamEndFromTable as runtimeExport303, streamCancelRead as runtimeExport304, streamCancelWrite as runtimeExport305, streamDropReadable as runtimeExport306, streamDropWritable as runtimeExport307, streamNew as runtimeExport308, streamNewFromLift as runtimeExport309, toInt16 as runtimeExport31, streamRead as runtimeExport310, streamTransfer as runtimeExport311, streamWrite as runtimeExport312, IndexedResourceCaptures as runtimeExport313, encodeSyncUtf8 as runtimeExport315, guardSyncRealloc as runtimeExport316, lowerSyncImport as runtimeExport317, tableRep as runtimeExport318, createSyncExportRunner as runtimeExport319, toInt32 as runtimeExport32, toInt64 as runtimeExport33, toInt8 as runtimeExport34, toResultString as runtimeExport35, toString as runtimeExport36, toUint16 as runtimeExport37, toUint32 as runtimeExport38, toUint64 as runtimeExport39, initializeCurrentBorrows as runtimeExport4, toUint8 as runtimeExport40, conditionalSuspendingHostImport as runtimeExport41, dataView as runtimeExport42, emptyFunc as runtimeExport43, initializeDataViewCache as runtimeExport44, maybeSyncGenerator as runtimeExport45, compactUtf16Decode as runtimeExport46, compactUtf16Encode as runtimeExport47, initializeUtf16Decoder as runtimeExport48, initializeUtf16Encoding as runtimeExport49, initializeHandleIndexSpaces as runtimeExport5, initializeUtf8Decoder as runtimeExport50, initializeUtf8Encoder as runtimeExport51, utf16Encode as runtimeExport52, utf16EncodeAsync as runtimeExport53, utf16ValidatingCopy as runtimeExport54, utf8Encode as runtimeExport55, utf8EncodeAsync as runtimeExport56, validateGuestChar as runtimeExport57, validateHostChar as runtimeExport58, globalThisIdlProxy as runtimeExport59, initializeHandleTables as runtimeExport6, initializeWebIdlProxyCache as runtimeExport60, base64Compile as runtimeExport61, clampGuest as runtimeExport62, clearCurrentTaskMeta as runtimeExport63, coinFlip as runtimeExport64, conditionalSuspending1I32ToI32 as runtimeExport65, conditionalSuspending2I32ToI32 as runtimeExport66, conditionalSuspending3I32ToI32 as runtimeExport67, conditionalSuspending3I32ToVoid as runtimeExport68, debugLog as runtimeExport69, initializeResourceScopeCounter as runtimeExport7, disposeHostValue as runtimeExport70, fetchCompile as runtimeExport71, finalizationRegistryCreate as runtimeExport72, getCurrentTaskMeta as runtimeExport73, getErrorPayload as runtimeExport74, getErrorPayloadString as runtimeExport75, i32Max as runtimeExport76, i32Min as runtimeExport77, initializeAsyncDeterminism as runtimeExport78, initializeAsyncEventCodes as runtimeExport79, initializeResourceScopeTasks as runtimeExport8, initializeAsyncFunctionConstructor as runtimeExport80, initializeBufferManager as runtimeExport81, initializeBufferManagerClass as runtimeExport82, initializeComponentErrorClass as runtimeExport83, initializeComponentMemoryMap as runtimeExport84, initializeConditionalSuspendingWasm as runtimeExport85, initializeEndianness as runtimeExport86, initializeFactTrapMessages as runtimeExport87, initializeFileCompileCache as runtimeExport88, initializeHasOwnProperty as runtimeExport89, initializeScopeId as runtimeExport9, initializeManagedBufferClass as runtimeExport90, initializeReadableStream as runtimeExport91, initializeRepTableClass as runtimeExport92, initializeRuntimeErrorConstructor as runtimeExport93, initializeSymbolAsyncIterator as runtimeExport94, initializeSymbolCabiDispose as runtimeExport95, initializeSymbolCabiLower as runtimeExport96, initializeSymbolDispose as runtimeExport97, initializeSymbolIterator as runtimeExport98, initializeSymbolResourceHandle as runtimeExport99 };

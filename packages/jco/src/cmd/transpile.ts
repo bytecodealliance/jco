@@ -178,6 +178,7 @@ export interface TranspileOpts extends TypegenOptions {
     /** Optional module specifier imported by generated bindings, never loaded during transpilation. */
     cmRuntimeEsModule?: string;
     cmRuntimeSyncImports?: boolean;
+    cmRuntimeTarget?: "current" | "compatible";
     /** Whether the bundled Component Model runtime keeps its diagnostics. */
     runtimeProfile?: "checked" | "debug";
     flagsAsBigInt?: boolean;
@@ -206,10 +207,10 @@ export async function transpileCmd(componentPath: string, opts: TranspileOpts, p
 
 /**
  * Warn when the bindings need JavaScript Promise Integration although JSPI was
- * not requested, since they then fail to instantiate on engines without it.
+ * not requested, since they then fail to load on engines without it.
  *
- * @param {object} result - the transpilation result, which names the requirement
- *   when the transpiler reports one
+ * @param {object} result - the transpilation result, which names the boundary
+ *   that needs JSPI when the transpiler reports one
  * @param {TranspileOpts} opts - the transpilation options
  */
 function warnJspiRequirement(result: object, opts: TranspileOpts) {
@@ -219,7 +220,7 @@ function warnJspiRequirement(result: object, opts: TranspileOpts) {
         return;
     }
     console.warn(
-        `warning: these bindings need JavaScript Promise Integration (WebAssembly.Suspending) to instantiate: ${requirement}`,
+        `warning: these bindings need JavaScript Promise Integration (WebAssembly.Suspending and WebAssembly.promising) for ${requirement}`,
     );
 }
 

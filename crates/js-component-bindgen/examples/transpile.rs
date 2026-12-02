@@ -43,6 +43,8 @@ fn main() -> Result<()> {
     let mut cm_runtime_es_module = None;
     #[cfg(feature = "external-runtime")]
     let mut cm_runtime_sync_imports = None;
+    #[cfg(feature = "external-runtime")]
+    let mut cm_runtime_target = None;
 
     for arg in args {
         match arg.split_once('=') {
@@ -73,6 +75,14 @@ fn main() -> Result<()> {
             #[cfg(feature = "external-runtime")]
             None if arg == "--cm-runtime-sync-imports" => cm_runtime_sync_imports = Some(true),
             #[cfg(feature = "external-runtime")]
+            Some(("--cm-runtime-target", target)) => {
+                cm_runtime_target = Some(match target {
+                    "current" => js_component_bindgen::RuntimeTarget::Current,
+                    "compatible" => js_component_bindgen::RuntimeTarget::Compatible,
+                    other => bail!("unknown runtime target [{other}]"),
+                });
+            }
+            #[cfg(feature = "external-runtime")]
             Some(("--runtime", base)) => cm_runtime_es_module = Some(base.to_string()),
             _ => bail!("unknown argument [{arg}]"),
         }
@@ -96,7 +106,8 @@ fn main() -> Result<()> {
     #[cfg(feature = "external-runtime")]
     let config = config
         .maybe_cm_runtime_es_module(cm_runtime_es_module)
-        .maybe_cm_runtime_sync_imports(cm_runtime_sync_imports);
+        .maybe_cm_runtime_sync_imports(cm_runtime_sync_imports)
+        .maybe_cm_runtime_target(cm_runtime_target);
     let transpiled = transpile_with_config(&component, config.build())?;
 
     for (path, contents) in transpiled.files {
