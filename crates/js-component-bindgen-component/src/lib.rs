@@ -444,6 +444,10 @@ mod tests {
         for (flags, config) in [
             (&[][..], jco_transpile(name).build()),
             (
+                &["--no-perf-sync-fast-path"],
+                jco_transpile(name).perf_sync_fast_path(false).build(),
+            ),
+            (
                 &["--instantiation"],
                 instantiation(InstantiationMode::Async),
             ),

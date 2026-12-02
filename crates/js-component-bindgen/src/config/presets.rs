@@ -55,6 +55,7 @@ fn cli_builder(name: String, instantiation_mode: Option<InstantiationMode>) -> J
         Default::default()
     };
     TranspileConfig::builder()
+        .perf_sync_fast_path(true)
         .opts(TranspileOpts {
             name,
             base64_cutoff: 5000,
