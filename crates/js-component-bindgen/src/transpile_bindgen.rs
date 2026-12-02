@@ -988,11 +988,28 @@ impl JsBindgen<'_> {
             );
         }
 
+        // A composition can embed the same core module more than once. Each
+        // copy after the first reuses the first one's compiled module rather
+        // than being emitted and compiled again.
+        let duplicate_of = duplicate_core_modules(files, name, self.core_module_cnt);
+
         // Setup the compilation data and compilation promises
         let mut removed = BTreeSet::new();
         for i in 0..self.core_module_cnt {
             let local_name = format!("module{i}");
             let mut name_idx = core_file_name(name, i as u32);
+            if let Some(original) = duplicate_of[i] {
+                // Leave a gap that later files fill, as for an inlined module
+                files.remove(&name_idx).unwrap();
+                if self.opts.instantiation_mode.is_none() {
+                    assert!(removed.insert(i));
+                }
+                uwriteln!(
+                    compilation_promises,
+                    "const {local_name} = module{original};"
+                );
+                continue;
+            }
             if self.opts.instantiation_mode.is_some() {
                 uwriteln!(
                     compilation_promises,
@@ -7505,6 +7522,28 @@ fn core_file_name(name: &str, idx: u32) -> String {
         (idx + 1).to_string()
     };
     format!("{name}.core{i_str}.wasm")
+}
+
+/// For each core module, the index of the first earlier core module with the
+/// same bytes, if there is one.
+fn duplicate_core_modules(files: &Files, name: &str, module_count: usize) -> Vec<Option<usize>> {
+    let mut first_by_len: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut duplicate_of = Vec::with_capacity(module_count);
+    for index in 0..module_count {
+        let bytes = files
+            .get(&core_file_name(name, index as u32))
+            .expect("core module file");
+        let candidates = first_by_len.entry(bytes.len()).or_default();
+        let original = candidates
+            .iter()
+            .copied()
+            .find(|&candidate| files.get(&core_file_name(name, candidate as u32)) == Some(bytes));
+        if original.is_none() {
+            candidates.push(index);
+        }
+        duplicate_of.push(original);
+    }
+    duplicate_of
 }
 
 /// Encode a [`StringEncoding`] as a string that can be used in Javascript
