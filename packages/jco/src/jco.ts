@@ -216,8 +216,9 @@ program
     )
     .option(
         "--perf-sync-fast-path",
-        "call synchronous functions without a task per call, in components where that cannot be observed",
+        "call synchronous functions without a task per call, in components where that cannot be observed (default)",
     )
+    .option("--no-perf-sync-fast-path", "create a task for every call of a synchronous function")
     .option("--bindgen-enable-wasm-exnref", "enable bindgen output that uses Wasm exception references (exnref)")
     .option("--strict", "generate bindings with strict type checking")
     .addOption(

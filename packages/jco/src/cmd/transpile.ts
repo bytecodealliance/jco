@@ -167,6 +167,7 @@ export interface TranspileOpts extends TypegenOptions {
     multiMemory?: boolean;
     perfStringsSkipCopyUtf8Validation?: boolean;
     perfStringsSkipCopyUtf16Validation?: boolean;
+    /** Defaults to on; `false` (`--no-perf-sync-fast-path`) creates a task for every call. */
     perfSyncFastPath?: boolean;
     bindgenEnableWasmExnref?: boolean;
     experimentalIdlImports?: boolean;
@@ -228,6 +229,10 @@ function prepOpts(opts: any, program?: any) {
     // Preserve jco's existing ComponentError behavior even though the lower-level
     // jco-transpile API defaults to throwing raw top-level result error payloads.
     opts.noComponentErrorWrapping ??= opts.componentErrorWrapping === false;
+
+    // On unless `--no-perf-sync-fast-path` is given, whatever the default of the
+    // jco-transpile release in use.
+    opts.perfSyncFastPath ??= true;
 
     const varIdx = program?.parent.rawArgs.indexOf("--");
     if (varIdx !== undefined && varIdx !== -1) {
