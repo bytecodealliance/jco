@@ -82,7 +82,11 @@ try {
   await guest.run.run();
   await host.flush();
 } finally {
-  try { guest._util.stop(); } finally { await host.shutdown(); }
+  try {
+    guest._util.stop();
+  } finally {
+    await host.shutdown();
+  }
 }
 ```
 
