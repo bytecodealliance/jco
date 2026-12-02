@@ -379,6 +379,9 @@ impl RuntimeContextIntrinsic {
                         Self::Component(ComponentContextIntrinsic::StopInstance),
                         Self::Future(FutureContextIntrinsic::InitializeFutures)
                             | Self::Stream(StreamContextIntrinsic::InitializeStreams)
+                    ) | (
+                        Self::Task(TaskContextIntrinsic::ExportTask),
+                        Self::Task(TaskContextIntrinsic::InitializeCurrentTaskMayBlock)
                     )
                 )
             {
@@ -591,6 +594,10 @@ impl ExternalRuntime {
                         *name,
                         "createNewCurrentImplicitThread"
                             | "getCurrentTask"
+                            | "startExportTask"
+                            | "enterSyncExportTask"
+                            | "exitExportTask"
+                            | "failExportTask"
                             | "initializeAsyncTaskClass"
                             | "initializeAsyncThreadClass"
                             | "initializeCurrentComponentIdxs"

@@ -73,9 +73,12 @@ pub(crate) enum TaskContextIntrinsic {
     SymmetricSyncGuestCallEnter,
     /// Capabilities for the `symmetricSyncGuestCallExit` JS helper.
     SymmetricSyncGuestCallExit,
+    /// Shared capabilities for the `startExportTask`, `enterSyncExportTask`,
+    /// `exitExportTask` and `failExportTask` JS helpers.
+    ExportTask,
 }
 impl TaskContextIntrinsic {
-    const ALL: [Self; 26] = [
+    const ALL: [Self; 27] = [
         Self::GetCurrentThread,
         Self::InitializeAsyncThreadClass,
         Self::ThreadSuspend,
@@ -102,6 +105,7 @@ impl TaskContextIntrinsic {
         Self::LowerImportBackwardsCompat,
         Self::SymmetricSyncGuestCallEnter,
         Self::SymmetricSyncGuestCallExit,
+        Self::ExportTask,
     ];
     pub(crate) fn get_global_names() -> impl Iterator<Item = &'static str> {
         Self::ALL
@@ -142,6 +146,7 @@ impl TaskContextIntrinsic {
             Self::LowerImportBackwardsCompat => "_jcoTaskCompatImportContext",
             Self::SymmetricSyncGuestCallEnter => "_jcoTaskSymmetricEnterContext",
             Self::SymmetricSyncGuestCallExit => "_jcoTaskSymmetricExitContext",
+            Self::ExportTask => "_jcoExportTaskContext",
         }
     }
     pub(crate) fn initializer(self) -> Option<RuntimeInitializer> {
@@ -303,6 +308,14 @@ impl TaskContextIntrinsic {
                 Task(Self::InitializeCurrentTaskMayBlock),
                 Task(Self::InitializeSymmetricSyncGuestCallStack),
             ],
+            // A synchronous leaf has no reader of the blocking-permission
+            // register, so `collect` prunes it there.
+            Self::ExportTask => &[
+                Component(ComponentContextIntrinsic::GetOrCreateAsyncState),
+                Task(Self::CreateNewCurrentImplicitThread),
+                Core(CoreContextIntrinsic::InitializeTaskRegisters),
+                Task(Self::InitializeCurrentTaskMayBlock),
+            ],
             _ => &[],
         }
     }
@@ -396,6 +409,13 @@ impl TaskContextIntrinsic {
             }
             Self::SymmetricSyncGuestCallExit => {
                 "tasks: ASYNC_TASKS_BY_COMPONENT_IDX, registers: CURRENT_TASK_META, lookup: _jcoComponentStateLookupContext, mayBlock: CURRENT_TASK_MAY_BLOCK, stack: SYMMETRIC_SYNC_GUEST_CALL_STACK"
+            }
+            Self::ExportTask => {
+                if args.sync_import_leaf {
+                    "lookup: _jcoComponentStateLookupContext, creation: _jcoTaskCreateContext, registers: CURRENT_TASK_META"
+                } else {
+                    "lookup: _jcoComponentStateLookupContext, creation: _jcoTaskCreateContext, registers: CURRENT_TASK_META, mayBlock: CURRENT_TASK_MAY_BLOCK"
+                }
             }
         };
         if let Some(init) = self.initializer() {
@@ -674,6 +694,34 @@ pub(crate) fn import(intrinsic: AsyncTaskIntrinsic) -> Option<RuntimeImport> {
             "threadYieldThenPromote",
             Some(RuntimeContextIntrinsic::Task(
                 TaskContextIntrinsic::ThreadSuspend,
+            )),
+            RuntimeImportKind::Call,
+        ),
+        StartExportTask => (
+            "startExportTask",
+            Some(RuntimeContextIntrinsic::Task(
+                TaskContextIntrinsic::ExportTask,
+            )),
+            RuntimeImportKind::Call,
+        ),
+        EnterSyncExportTask => (
+            "enterSyncExportTask",
+            Some(RuntimeContextIntrinsic::Task(
+                TaskContextIntrinsic::ExportTask,
+            )),
+            RuntimeImportKind::Call,
+        ),
+        ExitExportTask => (
+            "exitExportTask",
+            Some(RuntimeContextIntrinsic::Task(
+                TaskContextIntrinsic::ExportTask,
+            )),
+            RuntimeImportKind::Call,
+        ),
+        FailExportTask => (
+            "failExportTask",
+            Some(RuntimeContextIntrinsic::Task(
+                TaskContextIntrinsic::ExportTask,
             )),
             RuntimeImportKind::Call,
         ),

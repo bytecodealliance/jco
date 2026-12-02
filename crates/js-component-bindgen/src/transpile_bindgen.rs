@@ -35,7 +35,7 @@ use wit_parser::{
 use crate::engine::esm_bindgen::EsmBindgen;
 use crate::engine::function_bindgen::{
     ErrHandling, FunctionBindgen, FunctionBindgenComponentState, PayloadTypeMetadata, ResourceData,
-    ResourceExtraData, ResourceMap, ResourceTable, SYNC_FAST_PATH_CALL_FAILURE,
+    ResourceExtraData, ResourceMap, ResourceTable, SYNC_FAST_PATH_CALL_FAILURE, is_js_identifier,
 };
 use crate::engine::get_thrown_type;
 use crate::files::Files;
@@ -737,6 +737,9 @@ pub fn transpile_bindgen(
             && !modules.values().any(core::Translation::can_catch_exceptions),
         async_analysis: Default::default(),
         sync_fast_path,
+        lift_lower_fn_names: HashMap::new(),
+        lift_lower_fn_defs: Vec::new(),
+        export_task_descriptors: Vec::new(),
     };
     instantiator
         .sizes
@@ -747,6 +750,7 @@ pub fn transpile_bindgen(
 
     instantiator.resource_definitions();
     instantiator.instance_flags();
+    instantiator.hoisted_definitions();
 
     instantiator.bindgen.src.js(&instantiator.src.js);
     instantiator.bindgen.src.js_init(&instantiator.src.js_init);
@@ -1463,6 +1467,19 @@ pub(crate) struct Instantiator<'a, 'b> {
     /// Whether synchronous calls are generated without the task machinery
     /// (see [`SyncFastPathBlocker`]).
     sync_fast_path: bool,
+
+    /// Lift and lower function expressions that have been given a shared name,
+    /// keyed by the expression they evaluate.
+    ///
+    /// Each expression is emitted once as a memoizing getter, and every use
+    /// site calls the getter, so a type's metadata is built at most once per
+    /// instance rather than at every use site and on every call.
+    lift_lower_fn_names: HashMap<String, String>,
+    /// Getter names and expressions in the order they were first requested.
+    lift_lower_fn_defs: Vec<(String, String)>,
+
+    /// Static descriptors of guest exports whose tasks the runtime starts, by name.
+    export_task_descriptors: Vec<(String, String)>,
 }
 
 impl<'a> ManagesIntrinsics for Instantiator<'a, '_> {
@@ -1472,6 +1489,50 @@ impl<'a> ManagesIntrinsics for Instantiator<'a, '_> {
 }
 
 impl<'a> Instantiator<'a, '_> {
+    /// Give a lift or lower function expression a shared, lazily built name.
+    ///
+    /// Expressions that are already a plain identifier are returned as-is.
+    /// Any other expression builds metadata (and closures) when evaluated, so it
+    /// is emitted once as a memoizing getter and the returned call to that getter
+    /// is used in its place.
+    fn shared_lift_lower_fn(&mut self, prefix: &str, expr: String) -> String {
+        let expr = expr.trim();
+        if is_js_identifier(expr) {
+            return expr.to_string();
+        }
+        if let Some(name) = self.lift_lower_fn_names.get(expr) {
+            return format!("{name}()");
+        }
+        let name = format!("{prefix}{}", self.lift_lower_fn_defs.len());
+        self.lift_lower_fn_names
+            .insert(expr.to_string(), name.clone());
+        self.lift_lower_fn_defs
+            .push((name.clone(), expr.to_string()));
+        format!("{name}()")
+    }
+
+    /// Emit the definitions shared by the instance's functions ahead of them.
+    ///
+    /// Export task descriptors only refer to later bindings from within functions.
+    /// The memoizing getters created by [`Self::shared_lift_lower_fn`] are function
+    /// declarations, and evaluate their expression on first use, after the tables
+    /// and classes it refers to have been initialized.
+    fn hoisted_definitions(&mut self) {
+        let mut definitions = source::Source::default();
+        for (name, descriptor) in mem::take(&mut self.export_task_descriptors) {
+            uwriteln!(definitions, "const {name} = {descriptor};");
+        }
+        for (name, expr) in mem::take(&mut self.lift_lower_fn_defs) {
+            uwriteln!(
+                definitions,
+                "let {name}Value;\nfunction {name}() {{ return {name}Value || ({name}Value = {expr}); }}"
+            );
+        }
+        if !definitions.is_empty() {
+            self.src.js.prepend_str(&definitions);
+        }
+    }
+
     /// Custom providers can observe export-task operations even when they opt
     /// into reusing the caller's task for synchronous imports.
     fn is_standard_sync_leaf(&self) -> bool {
@@ -6295,6 +6356,20 @@ impl<'a> Instantiator<'a, '_> {
 
         // Generate function body
         let standard_sync_leaf = self.is_standard_sync_leaf();
+        // The standard runtime starts an export's task from a descriptor declared
+        // once per instance. Alternative providers keep the API-v1 operations.
+        let export_task_name = (matches!(
+            abi,
+            AbiVariant::GuestExport
+                | AbiVariant::GuestExportAsync
+                | AbiVariant::GuestExportAsyncStackful
+        ) && !self.sync_fast_path
+            && tracked_export.is_none()
+            && self
+                .bindgen
+                .cm_runtime_es_module
+                .is_some_and(crate::is_standard_checked_runtime))
+        .then(|| format!("_jcoExportTask{}", self.export_task_descriptors.len()));
         let mut f = FunctionBindgen {
             resource_map,
             guest_resource_class_names: None,
@@ -6303,6 +6378,9 @@ impl<'a> Instantiator<'a, '_> {
             direct_sync_import: for_import && self.direct_sync_imports,
             standard_sync_leaf,
             track_call: tracked_export.is_some(),
+            export_task_name: export_task_name.clone(),
+            export_task_descriptor: None,
+            export_task_entered: false,
             clear_resource_borrows: false,
             intrinsics: &mut self.bindgen.all_intrinsics,
             external_runtime: self.bindgen.cm_runtime_es_module.is_some(),
@@ -6428,6 +6506,10 @@ impl<'a> Instantiator<'a, '_> {
 
         if is_guest_export {
             f.end_wasm_export_body();
+        }
+        if let (Some(name), Some(descriptor)) = (export_task_name, f.export_task_descriptor.take())
+        {
+            self.export_task_descriptors.push((name, descriptor));
         }
 
         // Once visiting has completed, write the contents the `FunctionBindgen` generated to output
@@ -7727,6 +7809,16 @@ pub fn gen_flat_lift_fn_js_expr(
     ty: &InterfaceType,
     extra_resource_map: &Option<&mut ResourceMap>,
 ) -> String {
+    let expr = gen_flat_lift_fn_js_expr_uncached(instantiator, ty, extra_resource_map);
+    instantiator.shared_lift_lower_fn("_jcoLiftFn", expr)
+}
+
+/// Generate the expression for [`gen_flat_lift_fn_js_expr`] without sharing it.
+fn gen_flat_lift_fn_js_expr_uncached(
+    instantiator: &mut Instantiator,
+    ty: &InterfaceType,
+    extra_resource_map: &Option<&mut ResourceMap>,
+) -> String {
     let component_types = instantiator.types;
 
     match ty {
@@ -8465,6 +8557,16 @@ pub fn gen_flat_lower_fn_list_js_expr(
 /// * `extra_resource_map` - Extra resource mapping that do not exist on the `instantiatior` that should be used ad-hoc
 ///
 pub fn gen_flat_lower_fn_js_expr(
+    instantiator: &mut Instantiator,
+    ty: &InterfaceType,
+    extra_resource_map: &Option<&mut ResourceMap>,
+) -> String {
+    let expr = gen_flat_lower_fn_js_expr_uncached(instantiator, ty, extra_resource_map);
+    instantiator.shared_lift_lower_fn("_jcoLowerFn", expr)
+}
+
+/// Generate the expression for [`gen_flat_lower_fn_js_expr`] without sharing it.
+fn gen_flat_lower_fn_js_expr_uncached(
     instantiator: &mut Instantiator,
     ty: &InterfaceType,
     extra_resource_map: &Option<&mut ResourceMap>,
