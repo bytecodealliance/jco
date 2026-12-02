@@ -206,7 +206,7 @@ pub struct TranspileConfig {
     /// built-in other than those of resources, and neither call tracking,
     /// asm.js output nor optimized import bindings. Any other component is
     /// generated as without the option.
-    #[builder(default)]
+    #[builder(default, overwritable)]
     pub perf_sync_fast_path: bool,
     /// Package or directory base for the experimental Component Model runtime.
     /// Generated bindings import named exports from runtime and intrinsics/* subpaths.
