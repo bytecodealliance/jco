@@ -21,7 +21,9 @@ export const createSyncExportRunner: SyncExportModule['createSyncExportRunner'] 
         if (context.mayBlock) {
             task.setCalleeIsAsync(false);
             task.setFuncTypeIsAsync(false);
-            if (resultType !== undefined) task.setReturnResultTypeIdx(resultType);
+            if (resultType !== undefined) {
+                task.setReturnResultTypeIdx(resultType);
+            }
         }
         task.enterSync();
         const threadID = task.defaultThread().id();
@@ -67,7 +69,9 @@ export const createSyncExportRunner: SyncExportModule['createSyncExportRunner'] 
                         task.setErrored(error);
                         task.reject(error);
                     }
-                    if (!task.isExited()) task.exit({ skipExclusiveLockCheck: true });
+                    if (!task.isExited()) {
+                        task.exit({ skipExclusiveLockCheck: true });
+                    }
                     throw error;
                 }
             },

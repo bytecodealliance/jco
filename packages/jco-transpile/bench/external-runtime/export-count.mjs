@@ -58,7 +58,9 @@ try {
             const custom = await instantiate(undefined, {}, (module, imports) =>
                 WebAssembly.instantiate(module, imports),
             );
-            for (let i = 0; i < count; i++) assert.equal(guest['f' + i](0xffffffff), (0xffffffff + i) >>> 0);
+            for (let i = 0; i < count; i++) {
+                assert.equal(guest['f' + i](0xffffffff), (0xffffffff + i) >>> 0);
+            }
             const [bindings] = await sizes(entry, false);
             const [bundle, gzip] = await sizes(entry, true);
             for (const [loader, instance] of [
@@ -76,15 +78,19 @@ try {
             const scenario = scenarios[(round + offset) % scenarios.length];
             const start = performance.now();
             let sum = 0;
-            for (let i = 0; i < iterations; i++) sum += scenario.run(i);
+            for (let i = 0; i < iterations; i++) {
+                sum += scenario.run(i);
+            }
             const nsPerCall = ((performance.now() - start) * 1e6) / iterations;
             assert.equal(sum, (iterations * (iterations - 1)) / 2);
-            if (round) scenario.samples.push(Math.round(nsPerCall));
+            if (round) {
+                scenario.samples.push(Math.round(nsPerCall));
+            }
         }
     }
     console.log(
         JSON.stringify(
-            scenarios.map(({ run, ...row }) => row),
+            scenarios.map(({ run: _run, ...row }) => row),
             null,
             2,
         ),
