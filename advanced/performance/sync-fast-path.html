@@ -35,7 +35,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-49157bfc.js";
+            window.path_to_searchindex_js = "../../searchindex-150e6e57.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-fb9c048e.js"></script>
@@ -184,8 +184,9 @@
 <p>By default, every call of a component function creates Component Model task state: a task and a
 thread for an export, and a subtask and a host task for an import. Asynchronous functions need that
 state. A component whose functions are all synchronous pays for it without using it.</p>
-<p><code>jco transpile --perf-sync-fast-path</code> (<code>perfSyncFastPath</code> in the JS API) generates the synchronous
-exports and imports of such a component without that state. The option is off by default.</p>
+<p><code>jco transpile</code> generates the synchronous exports and imports of such a component without that
+state. This is on by default; <code>--no-perf-sync-fast-path</code> (<code>perfSyncFastPath: false</code> in the JS API)
+creates the state for every call.</p>
 <h2 id="when-it-applies"><a class="header" href="#when-it-applies">When it applies</a></h2>
 <p>The option takes effect for a whole component, and only when nothing in it can observe the state
 that is skipped:</p>
@@ -200,12 +201,12 @@ backpressure built-ins);</li>
 <li>no import or export is asynchronous through <code>--async-mode jspi</code>;</li>
 <li><code>--call-tracking</code>, <code>--js</code> and the optimized import bindings are not in use.</li>
 </ul>
-<p>Any other component is generated exactly as without the option, and nothing is printed by
+<p>Any other component is generated exactly as with the option off, and nothing is printed by
 default.</p>
-<p>When the option was set but did not apply, the transpile result says which of the rules above
-ruled it out. The JS API exposes <code>syncFastPathBlocker</code>. In Rust, <code>transpile_with_diagnostics</code>
+<p>When the fast path was not disabled but did not apply, the transpile result says which of the
+rules above ruled it out. The JS API exposes <code>syncFastPathBlocker</code>. In Rust, <code>transpile_with_diagnostics</code>
 returns the output and a <code>TranspileDiagnostics</code> value with a <code>sync_fast_path_blocker</code> field.
-The field is unset when the option applied or was not set. With <code>JCO_DEBUG</code> set,
+The field is unset when the fast path applied or was disabled. With <code>JCO_DEBUG</code> set,
 <code>jco transpile</code> and <code>@bytecodealliance/jco-transpile</code> also log it with <code>console.debug</code>, for
 example <code>component [calls] does not use the sync fast path (perfSyncFastPath): call tracking is enabled</code>.</p>
 <p>The <code>js-component-bindgen</code> crate also logs whether it used the fast path, and if not why, as a
@@ -230,14 +231,14 @@ promise object itself, not its value, and <code>whenIdle</code> does not wait fo
 <p>The tests of the option run the same sequences of calls with and without it and compare every
 return value, thrown error, reported trap and host callback.</p>
 <p>One difference is known. When a host function throws <code>null</code> or <code>undefined</code> and the guest catches
-it, the export fails by default with an internal error that says its task is already resolved;
-on the fast path it fails with the thrown value.</p>
+it, the export fails with <code>--no-perf-sync-fast-path</code> with an internal error that says its task is
+already resolved; on the fast path it fails with the thrown value.</p>
 <h2 id="measured-effect"><a class="header" href="#measured-effect">Measured effect</a></h2>
 <p>Nanoseconds per call, bindings with the runtime bundled in, Node.js 26.13 on Linux x86-64:</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>case</th><th style="text-align: right">default</th><th style="text-align: right"><code>--perf-sync-fast-path</code></th><th style="text-align: right">speedup</th></tr>
+<tr><th>case</th><th style="text-align: right"><code>--no-perf-sync-fast-path</code></th><th style="text-align: right">fast path</th><th style="text-align: right">speedup</th></tr>
 </thead>
 <tbody>
 <tr><td>export <code>u32 -&gt; u32</code></td><td style="text-align: right">711</td><td style="text-align: right">18</td><td style="text-align: right">40x</td></tr>
@@ -256,8 +257,8 @@ values comes to dominate. Components that use asynchronous functions, streams or
 unchanged: their generated bindings are byte for byte the same.</p>
 <p>The numbers come from <code>packages/jco-transpile/bench/perf</code>, which interleaves fresh processes of
 each variant; the table keeps the fastest of four observations per case:</p>
-<pre><code class="language-sh">node gen.mjs base embedded
-node gen.mjs fast embedded --perf-sync-fast-path
+<pre><code class="language-sh">node gen.mjs base embedded --no-perf-sync-fast-path
+node gen.mjs fast embedded
 node compare.mjs --runs=4 base fast
 </code></pre>
 <p>They were taken on a shared machine and vary between runs; compare the ratios on your own hardware

@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-49157bfc.js";
+            window.path_to_searchindex_js = "searchindex-150e6e57.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-fb9c048e.js"></script>
@@ -248,6 +248,9 @@ which may change even in a patch release. See the
 <p><code>--cm-runtime-es-module &lt;base&gt;</code>: Select an experimental API-v1 Component Model runtime package or directory base. Bindings import named exports from <code>&lt;base&gt;/runtime</code> and <code>&lt;base&gt;/intrinsics/resource</code>; directory and file/HTTP(S) URL bases append <code>.js</code>. Relative bases resolve from the generated bindings. Install the runtime alongside the generated component; omitting this option bundles jco’s own runtime into the bindings, which then import no runtime. The current operation is <code>tableGet(context, table, handle)</code>. Legacy provider files such as <code>./provider.js</code> must migrate to a directory base. See the <a href="../../packages/jco-cm-runtime/docs/runtime.html">runtime contract</a>.</p>
 </li>
 <li>
+<p><code>--cm-runtime-target current|compatible</code> selects the operations generated code calls. Use <code>current</code> for the matching runtime build and <code>compatible</code> for the baseline API-v1 modules. Pin the installed package or deployment URL independently. See the <a href="../../packages/jco-cm-runtime/docs/runtime.html#selecting-a-provider-target">provider targets</a>.</p>
+</li>
+<li>
 <p><code>--cm-runtime-sync-imports</code>: Select the checked synchronous-import extension for a custom runtime package or directory that provides <code>intrinsics/sync</code>. The standard checked runtime package enables it automatically.</p>
 </li>
 <li>
@@ -266,7 +269,7 @@ which may change even in a patch release. See the
 <p><code>--enum-values-screaming-snake-case</code>: Represents WIT enum values as <code>SCREAMING_SNAKE_CASE</code> strings instead of their original kebab-case names.</p>
 </li>
 <li>
-<p><code>--perf-sync-fast-path</code>: Call synchronous exports and imports without creating a Component Model task for each call. Applies only to a component of one instance that uses no asynchronous function, stream, future, JSPI import or export, call tracking or <code>--js</code>; other components are generated as without the option. Off by default. See <a href="./advanced/performance/sync-fast-path.html">Sync fast path</a>.</p>
+<p><code>--no-perf-sync-fast-path</code>: Create a Component Model task for every call of a synchronous export or import. By default, a component of one instance that uses no asynchronous function, stream, future, JSPI import or export, call tracking or <code>--js</code> calls them without one; other components are generated the same either way. See <a href="./advanced/performance/sync-fast-path.html">Sync fast path</a>.</p>
 </li>
 <li>
 <p><code>--tracing</code>: Emit tracing calls for all function entry and exits.</p>

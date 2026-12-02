@@ -35,7 +35,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-49157bfc.js";
+            window.path_to_searchindex_js = "../../searchindex-150e6e57.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-fb9c048e.js"></script>
@@ -187,12 +187,13 @@ covers the options that trade generality for speed, and how that is measured.</p
 <h2 id="options"><a class="header" href="#options">Options</a></h2>
 <p>All of these are off by default, except where noted.</p>
 <h3 id="sync-fast-path"><a class="header" href="#sync-fast-path">Sync fast path</a></h3>
-<p>Skips the per-call task state for components whose functions are all synchronous.
+<p>On by default. Skips the per-call task state for components whose functions are all synchronous.
 See <a href="./sync-fast-path.html">Sync fast path</a>.</p>
-<pre><code class="language-sh">jco transpile component.wasm -o out --perf-sync-fast-path
+<pre><code class="language-sh"># opt out
+jco transpile component.wasm -o out --no-perf-sync-fast-path
 </code></pre>
-<pre><code class="language-js">const result = await transpile(bytes, { perfSyncFastPath: true });
-// Set only when the option could not apply, e.g. "call tracking is enabled"
+<pre><code class="language-js">const result = await transpile(bytes);
+// Set only when the fast path could not apply, e.g. "call tracking is enabled"
 console.log(result.syncFastPathBlocker);
 </code></pre>
 <h3 id="multi-memory-for-composed-components"><a class="header" href="#multi-memory-for-composed-components">Multi-memory for composed components</a></h3>
