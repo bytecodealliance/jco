@@ -47,6 +47,10 @@
             "types": "./dist/wasm-tools.d.ts",
             "default": "./dist/wasm-tools.js"
         },
+        "./binding-plan-decoder": {
+            "types": "./vendor/binding-plan-decoder.d.ts",
+            "default": "./vendor/binding-plan-decoder.js"
+        },
         "./component": {
             "types": "./dist/component.d.ts",
             "default": "./dist/component.js"

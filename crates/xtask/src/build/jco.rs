@@ -250,6 +250,7 @@ fn transpile(args: TranspileArgs) -> Result<()> {
 
 pub(crate) fn run(release: bool) -> Result<()> {
     let build_type = BuildType::from_str(if release { "release" } else { "debug" })?;
+    super::binding_plan::build(release, &WORKSPACE_DIR.join("packages/jco/obj"))?;
     transpile_components(build_type)?;
     compile_jco_typescript()?;
     Ok(())

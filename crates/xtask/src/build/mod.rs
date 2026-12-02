@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 use anyhow::Result;
 use xshell::{Shell, cmd};
 
+pub(crate) mod binding_plan;
 pub(crate) mod jco;
 pub(crate) mod test_components;
 pub(crate) mod wast_fixtures;

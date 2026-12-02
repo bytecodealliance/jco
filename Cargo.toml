@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 default-members = [
+  "crates/binding-plan-decoder",
   "crates/js-component-bindgen",
   "crates/js-component-bindgen-component",
   "crates/wasm-tools-component",
@@ -8,6 +9,7 @@ default-members = [
   "crates/jco-tests",
 ]
 members = [
+  "crates/binding-plan-decoder",
   "crates/js-component-bindgen",
   "crates/js-component-bindgen-component",
   "crates/wasm-tools-component",

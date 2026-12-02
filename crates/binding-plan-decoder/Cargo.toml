@@ -1,0 +1,17 @@
+[package]
+name = "binding-plan-decoder"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+# The cdylib is only built for wasm and does not link on the host, as doctests would need.
+doctest = false
+
+[dependencies]
+wasmparser = { workspace = true, features = ["std", "component-model", "validate", "features", "hash-collections"] }
+wit-bindgen = { workspace = true, features = ["macros", "realloc"] }
+
+[dev-dependencies]
+wat = { workspace = true, features = ["component-model"] }
