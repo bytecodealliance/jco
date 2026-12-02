@@ -1039,10 +1039,10 @@ impl JsBindgen<'_> {
 
         // Setup the compilation data and compilation promises
         let mut removed = BTreeSet::new();
-        for i in 0..self.core_module_cnt {
+        for (i, original) in duplicate_of.into_iter().enumerate() {
             let local_name = format!("module{i}");
             let mut name_idx = core_file_name(name, i as u32);
-            if let Some(original) = duplicate_of[i] {
+            if let Some(original) = original {
                 // Leave a gap that later files fill, as for an inlined module
                 files.remove(&name_idx).unwrap();
                 if self.opts.instantiation_mode.is_none() {

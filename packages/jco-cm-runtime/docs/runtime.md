@@ -46,10 +46,10 @@ Choose the package version with the package manager, the deployment URL, or the
 browser import map. Choose the generated operation set with `cmRuntimeTarget`
 in JavaScript, `RuntimeTarget` in Rust, or `--cm-runtime-target` on the CLI.
 
-| Target | What generated bindings require |
-| --- | --- |
-| `current` | A matching provider build. Eligible synchronous exports statically import `createSyncExportRunner` from `intrinsics/sync-export`. Checked synchronous imports can use the sync extension. |
-| `compatible` | The baseline named API-v1 modules and operations used by this component. Bindgen expands the equivalent task lifecycle and uses the general import adapter. |
+| Target       | What generated bindings require                                                                                                                                                           |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `current`    | A matching provider build. Eligible synchronous exports statically import `createSyncExportRunner` from `intrinsics/sync-export`. Checked synchronous imports can use the sync extension. |
+| `compatible` | The baseline named API-v1 modules and operations used by this component. Bindgen expands the equivalent task lifecycle and uses the general import adapter.                               |
 
 Bundled output uses the matching vendored build. The standard checked package
 defaults to current adapters. Custom package names and URLs default to baseline
