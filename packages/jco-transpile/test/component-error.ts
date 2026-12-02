@@ -4,12 +4,11 @@ import { pathToFileURL } from 'node:url';
 
 import { assert, test } from 'vitest';
 
-import { COMPONENT_FIXTURES_DIR } from './common.js';
+import { COMPONENT_FIXTURES_DIR, hasJspi } from './common.js';
 import { caught, getTmpDir, loadTranspiledComponent, typeCheck } from './helpers.js';
 import { transpileBytes, writeFiles } from './transpilation.js';
 import { parse } from '../src/wasm-tools.js';
 
-const hasJspi = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
 const resultFixture = join(
     COMPONENT_FIXTURES_DIR,
     'post-return-traps',
