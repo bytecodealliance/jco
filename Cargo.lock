@@ -821,6 +821,8 @@ dependencies = [
  "oxc_span",
  "oxc_str",
  "semver",
+ "serde",
+ "serde_json",
  "wasm-encoder 0.263.0",
  "wasm-metadata 0.263.0",
  "wasmparser 0.263.0",

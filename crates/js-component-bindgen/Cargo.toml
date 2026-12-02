@@ -76,6 +76,8 @@ oxc_span = { version = "=0.159.0", default-features = false, optional = true }
 oxc_str = { version = "=0.159.0", default-features = false, optional = true }
 
 [dev-dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
 # Consumer parser versions are independent of the bindgen-core re-exports.
 wit-parser-259 = { package = "wit-parser", version = "0.259", default-features = false }
 wit-parser-262 = { package = "wit-parser", version = "0.262", default-features = false }
