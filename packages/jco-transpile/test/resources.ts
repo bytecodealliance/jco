@@ -182,6 +182,8 @@ suite('resources', () => {
                             extraArgs: {
                                 cmRuntimeEsModule,
                                 ...(runtime === 'external' && { cmRuntimeSyncImports: true }),
+                                // The shape checked below is that of a call creating a task
+                                perfSyncFastPath: false,
                             },
                         },
                     },

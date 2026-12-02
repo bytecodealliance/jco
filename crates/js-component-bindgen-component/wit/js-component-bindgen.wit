@@ -178,7 +178,7 @@ world js-component-bindgen {
     perf-strings-skip-copy-utf16-validation: option<bool>,
 
     /// Call synchronous exports and imports without creating a task for each
-    /// call (they create one by default).
+    /// call. Defaults to true; set it to false to create a task for every call.
     ///
     /// Applies only to a component in which that cannot be observed: one
     /// component instance, with no asynchronous function, lift or lower, no
@@ -340,7 +340,7 @@ world js-component-bindgen {
     imports: list<string>,
     exports: list<tuple<string, export-type>>,
     /// Why the sync fast path is not used, set only when perf-sync-fast-path
-    /// was set and the component is not eligible.
+    /// was not disabled and the component is not eligible.
     sync-fast-path-blocker: option<string>,
     /// The boundary of the bindings that needs JavaScript Promise Integration
     /// (`WebAssembly.Suspending` and `WebAssembly.promising`), if any.

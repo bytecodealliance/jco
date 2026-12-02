@@ -31,6 +31,7 @@ test('only the standard synchronous lowers omit subtask diagnostic names', async
             name: 'leaf',
             cmRuntimeEsModule: provider,
             cmRuntimeSyncImports: specialize,
+            perfSyncFastPath: false,
         });
         const source = new TextDecoder().decode(files['leaf.js']);
         expect(/_trampoline\d+\.fnName\s*=/.test(source)).toBe(named);
@@ -44,6 +45,8 @@ describe.each(['bundled', 'external'] as const)('%s checked runtime', (mode) => 
             ...options,
             cmRuntimeEsModule: provider,
             cmRuntimeSyncImports: !!provider,
+            // These cover the lowering that creates a task for every call
+            perfSyncFastPath: false,
         });
         const source = new TextDecoder().decode(result.files[options!.name + '.js']);
         expect(source.includes('/intrinsics/sync.js')).toBe(mode === 'external');

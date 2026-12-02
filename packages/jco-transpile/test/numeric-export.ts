@@ -18,7 +18,14 @@ const component = new TextEncoder().encode(`(component
     (func (export "double") (param "n" f64) (result f64) (canon lift (core func $i "double")))
     (func (export "ping") (canon lift (core func $i "ping"))))`);
 
-test.each(['bundled', 'external'])('%s numeric exports preserve traps, coercion and stop', async (mode) => {
+const CASES = [
+    ['bundled', true],
+    ['external', true],
+    ['bundled', false],
+    ['external', false],
+] as const;
+
+test.each(CASES)('%s numeric exports preserve traps, coercion and stop (fast path %s)', async (mode, fastPath) => {
     // A directory inside the runtime package resolves its standard package
     // name through Node's package self-reference, as a consumer would.
     const runtime = fileURLToPath(new URL('../../jco-cm-runtime/', import.meta.url));
@@ -28,8 +35,11 @@ test.each(['bundled', 'external'])('%s numeric exports preserve traps, coercion 
             name: 'numeric',
             instantiation: 'async',
             cmRuntimeEsModule: mode === 'external' ? '@bytecodealliance/jco-cm-runtime' : undefined,
+            perfSyncFastPath: fastPath,
         });
-        expect(new TextDecoder().decode(files['numeric.js'])).toContain('nativeNumericExports');
+        if (!fastPath) {
+            expect(new TextDecoder().decode(files['numeric.js'])).toContain('nativeNumericExports');
+        }
         await writeFiles(files, { baseDir: dir });
         const { instantiate } = await import(pathToFileURL(join(dir, 'numeric.js')).href);
         const guest = await instantiate();
@@ -68,6 +78,7 @@ test.each(['bundled', 'external'])('%s numeric exports preserve traps, coercion 
             name: 'strict-numeric',
             strict: true,
             cmRuntimeEsModule: mode === 'external' ? '@bytecodealliance/jco-cm-runtime' : undefined,
+            perfSyncFastPath: fastPath,
         });
         await writeFiles(strict.files, { baseDir: dir });
         const direct = await import(pathToFileURL(join(dir, 'strict-numeric.js')).href);
