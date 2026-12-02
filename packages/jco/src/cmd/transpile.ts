@@ -197,9 +197,30 @@ export { types, guestTypes, typesComponent } from "./types.js";
  * @param {object} comander `Program` object
  */
 export async function transpileCmd(componentPath: string, opts: TranspileOpts, program?: any): Promise<string[]> {
-    const { files, imports } = await transpile(componentPath, prepOpts(opts, program));
+    const result = await transpile(componentPath, prepOpts(opts, program));
+    const { files, imports } = result;
     await writeFiles(files, opts.quiet ? false : "Transpiled JS Component Files");
+    warnJspiRequirement(result, opts);
     return imports;
+}
+
+/**
+ * Warn when the bindings need JavaScript Promise Integration although JSPI was
+ * not requested, since they then fail to instantiate on engines without it.
+ *
+ * @param {object} result - the transpilation result, which names the requirement
+ *   when the transpiler reports one
+ * @param {TranspileOpts} opts - the transpilation options
+ */
+function warnJspiRequirement(result: object, opts: TranspileOpts) {
+    const requirement =
+        "jspiRequirement" in result && typeof result.jspiRequirement === "string" ? result.jspiRequirement : undefined;
+    if (opts.quiet || opts.asyncMode === "jspi" || requirement === undefined) {
+        return;
+    }
+    console.warn(
+        `warning: these bindings need JavaScript Promise Integration (WebAssembly.Suspending) to instantiate: ${requirement}`,
+    );
 }
 
 /**
@@ -207,7 +228,7 @@ export async function transpileCmd(componentPath: string, opts: TranspileOpts, p
  *
  * @param {Uint8Array} component
  * @param {TranspileOpts} [opts]
- * @returns {Promise<{ files: { [filename: string]: Uint8Array }, imports: string[], exports: [string, 'function' | 'instance'][], syncFastPathBlocker?: string }>}
+ * @returns {Promise<{ files: { [filename: string]: Uint8Array }, imports: string[], exports: [string, 'function' | 'instance'][], syncFastPathBlocker?: string, jspiRequirement?: string }>}
  */
 export async function transpileComponent(component: Uint8Array, opts: TranspileOpts = {}) {
     return transpileBytes(component, prepOpts(opts)) as Promise<{
@@ -215,6 +236,7 @@ export async function transpileComponent(component: Uint8Array, opts: TranspileO
         imports: string[];
         exports: [string, "function" | "instance"][];
         syncFastPathBlocker?: string;
+        jspiRequirement?: string;
     }>;
 }
 
