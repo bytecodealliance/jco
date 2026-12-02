@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.3
-// generated from commit d1890a485c13178eaedf9d5cda3b55dbd2d57e56
+// generated from commit 4c212df2201b368dd1ba530ccacb82295248d834
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
