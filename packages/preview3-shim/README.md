@@ -63,3 +63,32 @@ shall be licensed as above, without any additional terms or conditions.
 
 This project is licensed under the Apache 2.0 license with the LLVM exception.
 See [LICENSE](LICENSE) for more details.
+
+### Per-instance CLI and filesystem host
+
+Generate a factory with `--instantiation async --no-wasi-shim`. Supply its
+imports from a separate host for each guest. A host includes environment,
+stdin, stdout, stderr, filesystem types and preopens. Supply any other WIT
+interfaces in the same import object. The defaults give each guest empty
+arguments and environment, an empty stdin and no preopens.
+
+```js
+import { createWasiHost } from "@bytecodealliance/preview3-shim/instantiation";
+import { instantiate } from "./guest.js";
+
+const host = createWasiHost({ args: ["report"], env: { FORMAT: "text" }, cwd: "/" });
+const guest = await instantiate(undefined, host.getImportObject());
+try {
+  await guest.run.run();
+  await host.flush();
+} finally {
+  try { guest._util.stop(); } finally { await host.shutdown(); }
+}
+```
+
+Node accepts `Readable` stdin and `Writable` stdout/stderr streams, plus
+`preopens: { "/guest": "/host/path" }`. Browser hosts accept Preview 2 stream
+handlers and `filesystem: { adapter, preopens }` with browser capabilities.
+Each host tracks its own active transfers. Destinations are caller-owned.
+When a guest also imports Preview 2, give its interfaces distinct module
+mappings so their methods can coexist with Preview 3.

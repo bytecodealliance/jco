@@ -12,7 +12,7 @@ const FIXTURES = fileURLToPath(
 );
 const HARNESS = fileURLToPath(new URL("./fixtures/harness/", import.meta.url));
 
-export async function writeTranspiledFixture(root, fixture) {
+export async function writeTranspiledFixture(root, fixture, options = {}) {
   const name = basename(fixture, ".wasm").replaceAll(/[^A-Za-z0-9_-]/g, "-");
   const outputDir = join(root, name);
   await mkdir(outputDir, { recursive: true });
@@ -22,6 +22,7 @@ export async function writeTranspiledFixture(root, fixture) {
     optimize: false,
     asyncMode: "jspi",
     asyncExports: ["wasi:cli/run#run"],
+    ...options,
   });
 
   let entry;
@@ -44,7 +45,11 @@ export async function runBrowserCase(browserCase) {
   let server;
   let page;
   try {
-    const entry = await writeTranspiledFixture(outputRoot, browserCase.fixture);
+    const entry = await writeTranspiledFixture(
+      outputRoot,
+      browserCase.fixture,
+      browserCase.options,
+    );
     server = await startTestServer({ transpiledOutputDir: outputRoot, htmlDir: HARNESS });
     page = await server.browser.newPage();
     const diagnostics = [];

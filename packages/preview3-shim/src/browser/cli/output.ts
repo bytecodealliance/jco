@@ -97,7 +97,6 @@ export function createOutput(
   getOutput: () => Preview2OutputStream,
   setOutput: (handler: OutputStreamHandler) => void,
 ) {
-  const transfers = new Set<{ close(): void; finished: Promise<unknown> }>();
   let drain: OutputDrain | undefined;
 
   /** Preserve the existing setter and optionally register a destination drain acknowledgement. */
@@ -106,6 +105,15 @@ export function createOutput(
     drain = acknowledge;
   }
 
+  return { output: createHostOutput(getOutput, () => drain), setHandler };
+}
+
+/** Create one output with its own readers and an optional destination drain. */
+export function createHostOutput(
+  getOutput: () => Preview2OutputStream,
+  getDrain: () => OutputDrain | undefined,
+) {
+  const transfers = new Set<{ close(): void; finished: Promise<unknown> }>();
   const output = {
     /** Transfer stream bytes using the existing synchronous output handler contract. */
     async writeViaStream(data: ByteStream) {
@@ -128,7 +136,7 @@ export function createOutput(
     },
     /** Flush the destination and await its optional acknowledgement without guest EOF. */
     async _flush() {
-      const acknowledge = drain;
+      const acknowledge = getDrain();
       getOutput().blockingFlush();
       await acknowledge?.();
     },
@@ -142,5 +150,5 @@ export function createOutput(
       await output._flush();
     },
   };
-  return { output, setHandler };
+  return output;
 }

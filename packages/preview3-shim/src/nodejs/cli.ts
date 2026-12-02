@@ -51,16 +51,16 @@ function flush(writable: Writable) {
 }
 
 /** Track active transfers and expose lifecycle helpers for one Node output destination. */
-function output(name: "stdout" | "stderr") {
+export function createOutput(name: "stdout" | "stderr", destination: () => Writable) {
   const writes = new Set<OutputWrite>();
   return {
     /** Write a stream and report completion or an I/O error. */
     async writeViaStream(streamReader) {
-      return writeViaStream(streamReader, process[name], `${name} stream`, writes);
+      return writeViaStream(streamReader, destination(), `${name} stream`, writes);
     },
     /** Wait for writes queued on the Node destination without closing the reader. */
     _flush() {
-      return flush(process[name]);
+      return flush(destination());
     },
     /** Close active host readers and drain output after the producer has stopped. */
     async _shutdown() {
@@ -69,7 +69,7 @@ function output(name: "stdout" | "stderr") {
         write.close();
       }
       await Promise.all(pending.map((write) => write.finished));
-      await flush(process[name]);
+      await flush(destination());
     },
   };
 }
@@ -185,36 +185,40 @@ function errorCode(err) {
   return "io";
 }
 
-export const stdin = {
-  /**
-   * Return a stream for reading from stdin, and a future to signal read results.
-   *
-   * WIT:
-   * ```
-   * read-via-stream: func() -> tuple<stream<u8>, future<result<_, error-code>>>;
-   * ```
-   *
-   * @returns {[StreamReader, FutureReader]} A tuple of [stream, future].
-   */
-  readViaStream() {
-    const readable = Readable.toWeb(process.stdin);
-    const { tx: futureTx, rx: futureRx } = future();
+/** Adapt an independently supplied Node source to the Preview 3 stdin interface. */
+export function createInput(source: () => Readable) {
+  return {
+    /**
+     * Return a stream for reading from stdin, and a future to signal read results.
+     *
+     * WIT:
+     * ```
+     * read-via-stream: func() -> tuple<stream<u8>, future<result<_, error-code>>>;
+     * ```
+     *
+     * @returns {[StreamReader, FutureReader]} A tuple of [stream, future].
+     */
+    readViaStream() {
+      const readable = Readable.toWeb(source());
+      const { tx: futureTx, rx: futureRx } = future();
 
-    async function* stdinChunks() {
-      try {
-        for await (const chunk of readable.values({ preventCancel: true })) {
-          yield chunk;
+      async function* stdinChunks() {
+        try {
+          for await (const chunk of readable.values({ preventCancel: true })) {
+            yield chunk;
+          }
+          await futureTx.write({ tag: "ok", val: undefined });
+        } catch (err) {
+          await futureTx.write({ tag: "err", val: errorCode(err) });
+          throw err;
         }
-        await futureTx.write({ tag: "ok", val: undefined });
-      } catch (err) {
-        await futureTx.write({ tag: "err", val: errorCode(err) });
-        throw err;
       }
-    }
 
-    return [new StreamReader(stdinChunks()), futureRx];
-  },
-};
+      return [new StreamReader(stdinChunks()), futureRx];
+    },
+  };
+}
 
-export const stdout = output("stdout");
-export const stderr = output("stderr");
+export const stdin = createInput(() => process.stdin);
+export const stdout = createOutput("stdout", () => process.stdout);
+export const stderr = createOutput("stderr", () => process.stderr);
