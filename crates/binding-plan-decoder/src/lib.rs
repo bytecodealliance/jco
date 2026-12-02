@@ -252,6 +252,7 @@ struct Decoder {
     validator: Validator,
     allocations: FuncValidatorAllocations,
     pending: Vec<u8>,
+    needed: usize,
     links: Links,
 }
 
@@ -263,6 +264,7 @@ impl Decoder {
             validator: Validator::new(),
             allocations: Default::default(),
             pending: Vec::new(),
+            needed: 0,
             links: Links {
                 plan: Plan {
                     version: 1,
@@ -279,6 +281,13 @@ impl Decoder {
     }
 
     fn feed(&mut self, bytes: &[u8], eof: bool) -> Result<Vec<CoreRange>, String> {
+        // A function body or section may span many transport chunks. Re-enter the
+        // parser once its requested prefix is available, or immediately at EOF.
+        if !eof && bytes.len() < self.needed {
+            self.pending.extend_from_slice(bytes);
+            self.needed -= bytes.len();
+            return Ok(Vec::new());
+        }
         let mut pending = std::mem::take(&mut self.pending);
         let mut remaining = if pending.is_empty() {
             bytes
@@ -288,11 +297,14 @@ impl Decoder {
         };
         let mut ranges = Vec::new();
         loop {
-            let Chunk::Parsed { consumed, payload } =
-                self.parser.parse(remaining, eof).map_err(parse_error)?
-            else {
-                break;
-            };
+            let (consumed, payload) =
+                match self.parser.parse(remaining, eof).map_err(parse_error)? {
+                    Chunk::Parsed { consumed, payload } => (consumed, payload),
+                    Chunk::NeedMoreData(needed) => {
+                        self.needed = needed;
+                        break;
+                    }
+                };
             remaining = &remaining[consumed..];
             let validation = self.validator.payload(&payload).map_err(parse_error)?;
             if let ValidPayload::Func(function, body) = validation {
@@ -375,6 +387,31 @@ mod tests {
         decoder.feed(&[], true).unwrap();
         assert_eq!(ranges.len(), 1);
         assert!(ranges[0].length > 16384);
+    }
+
+    #[test]
+    fn links_a_synthetic_import_namespace_and_validates_simd_bodies() {
+        let bytes = wat::parse_str(
+            r#"(component
+            (core module $provider
+              (func (export "value") (result i32)
+                (i32x4.extract_lane 1 (v128.const i32x4 0 42 0 0))))
+            (core instance $instance (instantiate $provider))
+            (alias core export $instance "value" (core func $value))
+            (core instance $namespace (export "renamed" (func $value)))
+            (core module $consumer (import "host" "renamed" (func (result i32))))
+            (core instance (instantiate $consumer (with "host" (instance $namespace))))
+            (func (export "read") (result s32) (canon lift (core func $value))))"#,
+        )
+        .unwrap();
+        let session = Session::new();
+        session.push(bytes).unwrap();
+        let plan = session.finish().unwrap();
+        assert_eq!(plan.instances.len(), 2);
+        let link = &plan.instances[1].args[0];
+        assert_eq!(link.instance, 0);
+        assert_eq!(link.name, "value");
+        assert_eq!(plan.lift_s32[0].name, "read");
     }
 
     #[test]

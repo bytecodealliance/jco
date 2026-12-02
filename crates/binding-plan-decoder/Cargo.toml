@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
-wasmparser = { workspace = true, features = ["std", "component-model", "validate", "features", "hash-collections"] }
+wasmparser = { workspace = true, features = ["std", "component-model", "validate", "features", "hash-collections", "simd"] }
 wit-bindgen = { workspace = true, features = ["macros", "realloc"] }
 
 [dev-dependencies]

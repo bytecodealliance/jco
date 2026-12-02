@@ -34,6 +34,7 @@ pub(crate) fn build(release: bool, output: &Path) -> Result<()> {
             multi_memory: true,
             ..Default::default()
         })
+        .cm_runtime_es_module("@bytecodealliance/jco-cm-runtime".into())
         .perf_sync_fast_path(true)
         .build();
     let result =
