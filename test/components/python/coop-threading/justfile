@@ -1,12 +1,12 @@
 componentize_py := env_var_or_default("COMPONENTIZE_PY", justfile_directory() / ".tools/bin/componentize-py")
 cargo := env_var_or_default("CARGO", "cargo")
-rust_toolchain := "nightly-2026-10-08"
-componentize_py_rev := "e520f231f761d771f30224096e4f972fcaaa9c62"
+rust_toolchain := "1.100.1"
+componentize_py_rev := "1854f32f7d0ae8f3e173f1488843cd78d69ba59a"
 
 @_default:
     just --list
 
-# Temporary source pin until componentize-py PR #242 ships in a release.
+# Temporary source pin until a componentize-py release ships wasm32-wasip3.
 # Let upstream download its matching SDK (including shared-library exceptions).
 # setup-wasi-sdk-action also exports CC/CXX and a dotted SDK version. Clear
 # those so native dependencies use host compilers and upstream selects its SDK.

@@ -1202,8 +1202,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
-      # PR #242 supplies the experimental wasm32-wasip3-threads target. Replace
-      # this source build with a released wheel once componentize-py ships it.
+      # componentize-py main supplies the experimental wasm32-wasip3-threads
+      # target. Replace this source build with a release once one ships it.
       - name: Cache threading-capable componentize-py
         id: cache-componentize-py-threads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
