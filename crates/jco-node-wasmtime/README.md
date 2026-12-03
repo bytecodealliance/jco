@@ -70,6 +70,7 @@ use wasmtime::{Engine, Store, component::Linker};
 use wasmtime_wasi::WasiCtx;
 use wasmtime_wasi_tls::WasiTlsCtxBuilder;
 
+jco_node_wasmtime::init_crypto();
 let engine = Engine::default();
 let mut linker = Linker::new(&engine);
 let mut config = InstanceTemplate::default();
@@ -83,7 +84,7 @@ let mut store = Store::new(&engine, state);
 let instance = linker.instantiate_async(&mut store, &component).await?;
 ```
 
-Create one `NodeCtx` per instance. Set directory roots, network policy, guest environment and limits on `InstanceTemplate`. An application with its own store data can pass a function returning a `NodeView` that shares its WASI contexts and resource table. The linker reads grants from the calling store.
+If the application already installs its own Rustls provider, it can omit `init_crypto()`. Create one `NodeCtx` per instance. Set directory roots, network policy, guest environment and limits on `InstanceTemplate`. An application with its own store data can pass a function returning a `NodeView` that shares its WASI contexts and resource table. The linker reads grants from the calling store.
 
 For timers and other callbacks, take the queue with `Pump::for_instance(&instance, store.data().node.clone())` and call `pump.deliver(&mut store, job).await` between guest calls as in the [callback loop](#callbacks-need-an-embedder).
 

@@ -10,6 +10,7 @@ use wasmtime_wasi_tls::WasiTlsCtxBuilder;
 
 #[tokio::test]
 async fn tls_availability_follows_the_calling_store() -> anyhow::Result<()> {
+    jco_node_wasmtime::init_crypto();
     let engine = Engine::default();
     let component = Component::new(
         &engine,

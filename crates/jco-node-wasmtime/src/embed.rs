@@ -64,6 +64,7 @@ impl WasiTlsView for NodeCtx {
 /// use wasmtime_wasi_tls::WasiTlsCtxBuilder;
 ///
 /// # fn main() -> anyhow::Result<()> {
+/// jco_node_wasmtime::init_crypto();
 /// let engine = Engine::default();
 /// let mut linker = Linker::new(&engine);
 /// let mut config = InstanceTemplate::default();

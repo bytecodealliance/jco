@@ -22,6 +22,9 @@ pub use plugin::NodeView;
 pub use plugin::{JcoNode, PLUGIN_ID};
 pub use state::InstanceTemplate;
 pub use state::{Capability, Grants, Native, NativeCode, ProcessIdentity};
+/// Select the host's rustls provider before constructing WASI TLS contexts.
+/// Embedders that already installed their own provider can skip this call.
+pub use wash_runtime::init_crypto;
 
 /// The Node.js release guests are told they run on unless the embedder says otherwise. Jco's
 /// builtins follow this line.
