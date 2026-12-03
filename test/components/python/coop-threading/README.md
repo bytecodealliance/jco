@@ -14,16 +14,17 @@ with a returned trace, and assertions allow different timer wakeup orders.
 
 ## Toolchain
 
-As of 2026-10-29, cooperative threading is in the open
+Cooperative threading landed upstream in
 [componentize-py PR #242](https://github.com/bytecodealliance/componentize-py/pull/242),
-not upstream `main` or a released wheel. `just setup` pins revision
-`e520f231f761d771f30224096e4f972fcaaa9c62` and Rust `nightly-2026-10-08`.
-The PR downloads its matching CPython build and WASI SDK 34 fork with shared
-library exception support. A stock SDK 34 installation alone is insufficient
-to build this version of componentize-py. The setup recipe clears `CC`, `CXX`,
-`WASI_SDK_PATH`, and `WASI_SDK_VERSION` for the Cargo install. This lets native
-dependencies use host compilers and upstream select its matching SDK, even when
-the WASI SDK setup action has exported WebAssembly compiler overrides.
+but no released wheel ships it yet. `just setup` pins `main` revision
+`1854f32f7d0ae8f3e173f1488843cd78d69ba59a` and stable Rust 1.100.1, which
+provides the `wasm32-wasip3` target. The build downloads its matching CPython
+build and WASI SDK 34 fork with shared library exception support. A stock SDK
+34 installation alone is insufficient to build this version of
+componentize-py. The setup recipe clears `CC`, `CXX`, `WASI_SDK_PATH`, and
+`WASI_SDK_VERSION` for the Cargo install. This lets native dependencies use
+host compilers and upstream select its matching SDK, even when the WASI SDK
+setup action has exported WebAssembly compiler overrides.
 
 From the repository root:
 
