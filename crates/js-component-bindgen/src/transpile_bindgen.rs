@@ -7289,6 +7289,30 @@ impl<'a> Instantiator<'a, '_> {
         }
 
         self.bindgen.esm_bindgen.populate_export_aliases();
+
+        // Async `instantiate` resolves to the exports object, which an export
+        // named `then` would make a thenable that never settles
+        if matches!(
+            self.bindgen.opts.instantiation_mode,
+            Some(InstantiationMode::Async)
+        ) && let Some((_, export)) = self
+            .bindgen
+            .esm_bindgen
+            .exports()
+            .into_iter()
+            .find(|(name, _)| *name == "then")
+        {
+            let alias = if export == "then" {
+                String::new()
+            } else {
+                format!(" (for `{export}`)")
+            };
+            anyhow::bail!(
+                "export `then`{alias} is not supported with async instantiation, \
+                 as it would make the exports object that `instantiate` resolves to a thenable; \
+                 rename the export or use sync instantiation"
+            );
+        }
         Ok(())
     }
 

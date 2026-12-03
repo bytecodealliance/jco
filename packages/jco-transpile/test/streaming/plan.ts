@@ -117,6 +117,18 @@ describe('streaming: binding plans', () => {
         ).rejects.toThrow(/ends unexpectedly/);
     });
 
+    test.each([false, true])('a component exporting then is rejected (binding plan: %s)', async (useBindingPlan) => {
+        const bytes = await parse(
+            lifting('(func (export "f") (result i32) i32.const 0)').replace(
+                '(export "f") (result s32)',
+                '(export "then") (result s32)',
+            ),
+        );
+        await expect(loadComponent(bytes, { runtime: RUNTIME, useBindingPlan })).rejects.toThrow(
+            /export `then`.* async instantiation/,
+        );
+    });
+
     test('export names follow generated bindings', () => {
         expect(jsName('next')).toBe('next');
         expect(jsName('next-value')).toBe('nextValue');
@@ -240,6 +252,11 @@ const UNPLANNED = {
     'export name that is not a WIT name': lifting('(func (export "f") (result i32) i32.const 0)').replace(
         '(export "f") (result s32)',
         '(export "__proto__") (result s32)',
+    ),
+    // An exports object with a then member is a thenable
+    'export named then': lifting('(func (export "f") (result i32) i32.const 0)').replace(
+        '(export "f") (result s32)',
+        '(export "THEN") (result s32)',
     ),
     'export names equal ignoring case': `(component
         (core module $m (func (export "f") (result i32) i32.const 0))
