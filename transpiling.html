@@ -7,6 +7,11 @@
 
 
         <!-- Custom HTML head -->
+        <meta name="color-scheme" content="light dark">
+        <style>
+            /* mdBook's Rust theme has a light background and omits this variable. */
+            html.rust { --color-scheme: light; }
+        </style>
 
         <meta name="description" content="">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,8 +20,8 @@
         <link rel="icon" href="favicon-de23e50b.svg">
         <link rel="shortcut icon" href="favicon-8114d1fc.png">
         <link rel="stylesheet" href="css/variables-8adf115d.css">
-        <link rel="stylesheet" href="css/general-2459343d.css">
-        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
         <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
 
         <!-- Fonts -->
@@ -34,11 +39,11 @@
         <script>
             const path_to_root = "";
             const default_light_theme = "light";
-            const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-150e6e57.js";
+            const default_dark_theme = "coal";
+            window.path_to_searchindex_js = "searchindex-51187776.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-fb9c048e.js"></script>
+        <script src="toc-b135bf79.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -190,6 +195,14 @@
 and exports the component exports.</p>
 <p><a href="#instantiation">Instantiation mode</a> allows dynamically providing the imports for the component instantiation, as well as for instantiating a component multiple times.</p>
 <p>For the default output, you will likely want to ensure there is a package.json file with a <code>{ "type": "module" }</code> set for Node.js ES module support (although this is not needed for browser module loading or JS build tooling).</p>
+<ul>
+<li><a href="#usage">Usage</a></li>
+<li><a href="#options">Options</a></li>
+<li><a href="#browser-support">Browser Support</a></li>
+<li><a href="#transpilation-semantics">Transpilation Semantics</a></li>
+<li><a href="#wasi-proposals">WASI Proposals</a></li>
+<li><a href="#instantiation">Instantiation</a></li>
+</ul>
 <h2 id="usage"><a class="header" href="#usage">Usage</a></h2>
 <p>To transpile a component into JS:</p>
 <pre><code>jco transpile component.wasm -o out-dir
@@ -207,7 +220,7 @@ runtime usage. This shim layer supports both Node.js and browsers.</p>
 <p>Rust callers can select the same binding options with
 <code>config::presets::jco_transpile</code>. The preset tracks CLI and <code>jco-transpile</code> defaults,
 which may change even in a patch release. See the
-<a href="../../crates/js-component-bindgen/README.html#using-the-jco-cli-defaults-from-rust">Rust crate’s usage example</a>.</p>
+<a href="https://github.com/bytecodealliance/jco/blob/main/crates/js-component-bindgen/README.md#using-the-jco-cli-defaults-from-rust">Rust crate’s usage example</a>.</p>
 <h2 id="options"><a class="header" href="#options">Options</a></h2>
 <p>Options include:</p>
 <ul>
@@ -245,10 +258,10 @@ which may change even in a patch release. See the
 <p><code>--instantiation [mode]</code>: Instead of a direct ES module, export an <code>instantiate</code> function which can take the imports as an argument instead of implicit imports. The <code>instantiate</code> function can be async (with <code>--instantiation</code> or <code>--instantiation async</code>), or sync (with <code>--instantiation sync</code>).</p>
 </li>
 <li>
-<p><code>--cm-runtime-es-module &lt;base&gt;</code>: Select an experimental API-v1 Component Model runtime package or directory base. Bindings import named exports from <code>&lt;base&gt;/runtime</code> and <code>&lt;base&gt;/intrinsics/resource</code>; directory and file/HTTP(S) URL bases append <code>.js</code>. Relative bases resolve from the generated bindings. Install the runtime alongside the generated component; omitting this option bundles jco’s own runtime into the bindings, which then import no runtime. The current operation is <code>tableGet(context, table, handle)</code>. Legacy provider files such as <code>./provider.js</code> must migrate to a directory base. See the <a href="../../packages/jco-cm-runtime/docs/runtime.html">runtime contract</a>.</p>
+<p><code>--cm-runtime-es-module &lt;base&gt;</code>: Select an experimental API-v1 Component Model runtime package or directory base. Bindings import named exports from <code>&lt;base&gt;/runtime</code> and <code>&lt;base&gt;/intrinsics/resource</code>; directory and file/HTTP(S) URL bases append <code>.js</code>. Relative bases resolve from the generated bindings. Install the runtime alongside the generated component; omitting this option bundles jco’s own runtime into the bindings, which then import no runtime. The current operation is <code>tableGet(context, table, handle)</code>. Legacy provider files such as <code>./provider.js</code> must migrate to a directory base. See the <a href="https://github.com/bytecodealliance/jco/blob/main/packages/jco-cm-runtime/docs/runtime.md">runtime contract</a>.</p>
 </li>
 <li>
-<p><code>--cm-runtime-target current|compatible</code> selects the operations generated code calls. Use <code>current</code> for the matching runtime build and <code>compatible</code> for the baseline API-v1 modules. Pin the installed package or deployment URL independently. See the <a href="../../packages/jco-cm-runtime/docs/runtime.html#selecting-a-provider-target">provider targets</a>.</p>
+<p><code>--cm-runtime-target current|compatible</code> selects the operations generated code calls. Use <code>current</code> for the matching runtime build and <code>compatible</code> for the baseline API-v1 modules. Pin the installed package or deployment URL independently. See the <a href="https://github.com/bytecodealliance/jco/blob/main/packages/jco-cm-runtime/docs/runtime.md#selecting-a-provider-target">provider targets</a>.</p>
 </li>
 <li>
 <p><code>--cm-runtime-sync-imports</code>: Select the checked synchronous-import extension for a custom runtime package or directory that provides <code>intrinsics/sync</code>. The standard checked runtime package enables it automatically.</p>
@@ -458,8 +471,9 @@ export { test }
   }
 };
 </code></pre>
-<blockquote>
-<p>Note: Top-level results are turned into JS exceptions, all other results are treated as tagged objects <code>{ tag: 'ok' | 'err', val }</code>.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>Top-level results are turned into JS exceptions, all other results are treated as tagged objects <code>{ tag: 'ok' | 'err', val }</code>.</p>
 </blockquote>
 <h2 id="wasi-proposals"><a class="header" href="#wasi-proposals">WASI Proposals</a></h2>
 <p><strong>Jco will always take PRs to support all open WASI proposals.</strong></p>
@@ -657,11 +671,11 @@ for completion semantics and an orderly shutdown example.</p>
 
         <script src="elasticlunr-ef4e11c1.min.js"></script>
         <script src="mark-09e88c2c.min.js"></script>
-        <script src="searcher-c2a407aa.js"></script>
+        <script src="searcher-09f2665d.js"></script>
 
         <script src="clipboard-1626706a.min.js"></script>
         <script src="highlight-abc7f01d.js"></script>
-        <script src="book-a0b12cfe.js"></script>
+        <script src="book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
 

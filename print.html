@@ -8,6 +8,11 @@
 
 
         <!-- Custom HTML head -->
+        <meta name="color-scheme" content="light dark">
+        <style>
+            /* mdBook's Rust theme has a light background and omits this variable. */
+            html.rust { --color-scheme: light; }
+        </style>
 
         <meta name="description" content="">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,8 +21,8 @@
         <link rel="icon" href="favicon-de23e50b.svg">
         <link rel="shortcut icon" href="favicon-8114d1fc.png">
         <link rel="stylesheet" href="css/variables-8adf115d.css">
-        <link rel="stylesheet" href="css/general-2459343d.css">
-        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
         <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
 
         <!-- Fonts -->
@@ -35,11 +40,11 @@
         <script>
             const path_to_root = "";
             const default_light_theme = "light";
-            const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-150e6e57.js";
+            const default_dark_theme = "coal";
+            window.path_to_searchindex_js = "searchindex-51187776.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-fb9c048e.js"></script>
+        <script src="toc-b135bf79.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -188,8 +193,9 @@
 <li>Optimization helper for Components via Binaryen.</li>
 <li><code>componentize</code> command to create components from JavaScript or TypeScript using StarlingMonkey, QuickJS, or the experimental <a href="#perry-backend">Perry backend</a>.</li>
 </ul>
-<blockquote>
-<p>Note: This is an experimental project. <strong>No guarantees</strong> are provided for stability, security or support and breaking changes may be made without notice.</p>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p>This is an experimental project. <strong>No guarantees</strong> are provided for stability, security or support and breaking changes may be made without notice.</p>
 </blockquote>
 <h2 id="contributing"><a class="header" href="#contributing">Contributing</a></h2>
 <p>To contribute to the codebase of the project, refer to the <a href="#contributing-to-the-codebase">Contributor guide</a>.</p>
@@ -686,6 +692,14 @@ with build scripts and a Node.js demo.</p>
 and exports the component exports.</p>
 <p><a href="#instantiation">Instantiation mode</a> allows dynamically providing the imports for the component instantiation, as well as for instantiating a component multiple times.</p>
 <p>For the default output, you will likely want to ensure there is a package.json file with a <code>{ "type": "module" }</code> set for Node.js ES module support (although this is not needed for browser module loading or JS build tooling).</p>
+<ul>
+<li><a href="#usage">Usage</a></li>
+<li><a href="#options">Options</a></li>
+<li><a href="#browser-support">Browser Support</a></li>
+<li><a href="#transpilation-semantics">Transpilation Semantics</a></li>
+<li><a href="#wasi-proposals">WASI Proposals</a></li>
+<li><a href="#instantiation">Instantiation</a></li>
+</ul>
 <h2 id="usage"><a class="header" href="#usage">Usage</a></h2>
 <p>To transpile a component into JS:</p>
 <pre><code>jco transpile component.wasm -o out-dir
@@ -703,7 +717,7 @@ runtime usage. This shim layer supports both Node.js and browsers.</p>
 <p>Rust callers can select the same binding options with
 <code>config::presets::jco_transpile</code>. The preset tracks CLI and <code>jco-transpile</code> defaults,
 which may change even in a patch release. See the
-<a href="../../crates/js-component-bindgen/README.html#using-the-jco-cli-defaults-from-rust">Rust crate’s usage example</a>.</p>
+<a href="https://github.com/bytecodealliance/jco/blob/main/crates/js-component-bindgen/README.md#using-the-jco-cli-defaults-from-rust">Rust crate’s usage example</a>.</p>
 <h2 id="options"><a class="header" href="#options">Options</a></h2>
 <p>Options include:</p>
 <ul>
@@ -741,10 +755,10 @@ which may change even in a patch release. See the
 <p><code>--instantiation [mode]</code>: Instead of a direct ES module, export an <code>instantiate</code> function which can take the imports as an argument instead of implicit imports. The <code>instantiate</code> function can be async (with <code>--instantiation</code> or <code>--instantiation async</code>), or sync (with <code>--instantiation sync</code>).</p>
 </li>
 <li>
-<p><code>--cm-runtime-es-module &lt;base&gt;</code>: Select an experimental API-v1 Component Model runtime package or directory base. Bindings import named exports from <code>&lt;base&gt;/runtime</code> and <code>&lt;base&gt;/intrinsics/resource</code>; directory and file/HTTP(S) URL bases append <code>.js</code>. Relative bases resolve from the generated bindings. Install the runtime alongside the generated component; omitting this option bundles jco’s own runtime into the bindings, which then import no runtime. The current operation is <code>tableGet(context, table, handle)</code>. Legacy provider files such as <code>./provider.js</code> must migrate to a directory base. See the <a href="../../packages/jco-cm-runtime/docs/runtime.html">runtime contract</a>.</p>
+<p><code>--cm-runtime-es-module &lt;base&gt;</code>: Select an experimental API-v1 Component Model runtime package or directory base. Bindings import named exports from <code>&lt;base&gt;/runtime</code> and <code>&lt;base&gt;/intrinsics/resource</code>; directory and file/HTTP(S) URL bases append <code>.js</code>. Relative bases resolve from the generated bindings. Install the runtime alongside the generated component; omitting this option bundles jco’s own runtime into the bindings, which then import no runtime. The current operation is <code>tableGet(context, table, handle)</code>. Legacy provider files such as <code>./provider.js</code> must migrate to a directory base. See the <a href="https://github.com/bytecodealliance/jco/blob/main/packages/jco-cm-runtime/docs/runtime.md">runtime contract</a>.</p>
 </li>
 <li>
-<p><code>--cm-runtime-target current|compatible</code> selects the operations generated code calls. Use <code>current</code> for the matching runtime build and <code>compatible</code> for the baseline API-v1 modules. Pin the installed package or deployment URL independently. See the <a href="../../packages/jco-cm-runtime/docs/runtime.html#selecting-a-provider-target">provider targets</a>.</p>
+<p><code>--cm-runtime-target current|compatible</code> selects the operations generated code calls. Use <code>current</code> for the matching runtime build and <code>compatible</code> for the baseline API-v1 modules. Pin the installed package or deployment URL independently. See the <a href="https://github.com/bytecodealliance/jco/blob/main/packages/jco-cm-runtime/docs/runtime.md#selecting-a-provider-target">provider targets</a>.</p>
 </li>
 <li>
 <p><code>--cm-runtime-sync-imports</code>: Select the checked synchronous-import extension for a custom runtime package or directory that provides <code>intrinsics/sync</code>. The standard checked runtime package enables it automatically.</p>
@@ -954,8 +968,9 @@ export { test }
   }
 };
 </code></pre>
-<blockquote>
-<p>Note: Top-level results are turned into JS exceptions, all other results are treated as tagged objects <code>{ tag: 'ok' | 'err', val }</code>.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>Top-level results are turned into JS exceptions, all other results are treated as tagged objects <code>{ tag: 'ok' | 'err', val }</code>.</p>
 </blockquote>
 <h2 id="wasi-proposals"><a class="header" href="#wasi-proposals">WASI Proposals</a></h2>
 <p><strong>Jco will always take PRs to support all open WASI proposals.</strong></p>
@@ -5275,6 +5290,19 @@ apply correctly.</p>
 <p>Types represented in <a href="https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md">WebAssembly Interface Types (“WIT”)</a> must be converted down to types that are familiar for Javascript,
 and <a href="https://www.typescriptlang.org/">Typescript</a> (if dealing with <code>jco types</code> or <code>jco guest-types</code> subcommands).</p>
 <p>This document details the type representations and usage for types that are defined in WIT and built into components.</p>
+<ul>
+<li><a href="#declaration-compatibility-and-opt-ins">Declaration compatibility and opt-ins</a></li>
+<li><a href="#basic-types">Basic types</a></li>
+<li><a href="#enums-enum">Enums (<code>enum</code>)</a></li>
+<li><a href="#namespace-objects">Namespace objects</a></li>
+<li><a href="#variants-variant">Variants (<code>variant</code>)</a></li>
+<li><a href="#records-record">Records (<code>record</code>)</a></li>
+<li><a href="#options-option">Options (<code>option</code>)</a></li>
+<li><a href="#result-result">Result (<code>result</code>)</a></li>
+<li><a href="#tuples-tuple">Tuples (<code>tuple</code>)</a></li>
+<li><a href="#list-list">List (<code>list</code>)</a></li>
+<li><a href="#resources-resource">Resources (<code>resource</code>)</a></li>
+</ul>
 <h2 id="declaration-compatibility-and-opt-ins"><a class="header" href="#declaration-compatibility-and-opt-ins">Declaration compatibility and opt-ins</a></h2>
 <p>Jco keeps the following declaration contracts stable across its nonbreaking releases. The
 same defaults apply to its CLI, Node API, and browser/component API. The lower-level
@@ -5970,7 +5998,7 @@ or changed at instantiation time.</p>
 </code></pre>
 <blockquote class="blockquote-tag blockquote-tag-note">
 <p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
-<p>For more information, see the <a href="advanced/transpiling.html#map-configuration">Map Configuration section of the Transpiling documentation</a></p>
+<p>For more information, see the <a href="#map-configuration">Map Configuration section of the Transpiling documentation</a></p>
 </blockquote>
 <p>Sometimes you may want to use <em>your own</em> implementation of WASI interfaces (whether partial or complete),
 known/resolved only at instantiation time.</p>
@@ -7193,16 +7221,24 @@ following scopes can be used as well:</p>
 <h2 id="using-this-repository"><a class="header" href="#using-this-repository">Using this repository</a></h2>
 <p>You can run the website locally using the <a href="https://rust-lang.github.io/mdBook/index.html">mdBook</a> command line tool.</p>
 <h2 id="prerequisites-1"><a class="header" href="#prerequisites-1">Prerequisites</a></h2>
-<p>To use this repository, you need <a href="https://rust-lang.github.io/mdBook/guide/installation.html">mdBook</a> installed on your workstation.</p>
+<p>Install the same book tools used by CI with Cargo:</p>
+<pre><code class="language-shell">cargo install --locked mdbook@0.5.4 mdbook-toc@0.15.4 mdbook-linkcheck2@0.13.0
+</code></pre>
 <h2 id="running-the-website-locally"><a class="header" href="#running-the-website-locally">Running the website locally</a></h2>
 <p>After installing mdBook, on GitHub, click the <code>Fork</code> button in the upper-right area of the screen to create a copy of the jco repository in your account. This copy is called a fork.</p>
 <p>Next, clone it locally by executing the command below.</p>
-<pre><code class="language-shell">git clone https://github.com/bytecodealliance/jco/
-cd docs
+<pre><code class="language-shell">git clone https://github.com/YOUR-USERNAME/jco.git
+cd jco/docs
 </code></pre>
 <p>To build and test the site locally, run:</p>
 <pre><code class="language-shell">mdbook serve --open
 </code></pre>
+<p>The build checks local links and writes the site to <code>book/html/</code>. Use
+<code>&lt;!-- toc --&gt;</code> to list a chapter’s main sections and <code>&gt; [!NOTE]</code> or
+<code>&gt; [!WARNING]</code> to start an admonition.</p>
+<p>To preview the book in both light and dark mode, choose <strong>Auto</strong> in the
+<strong>Change theme</strong> menu and switch your system appearance. Choosing a named
+theme saves that preference across visits.</p>
 <h2 id="submitting-changes"><a class="header" href="#submitting-changes">Submitting Changes</a></h2>
 <ul>
 <li>Follow the instructions above to <a href="#running-the-website-locally">make changes to your website locally</a>.</li>
@@ -7242,11 +7278,11 @@ cd docs
 
         <script src="elasticlunr-ef4e11c1.min.js"></script>
         <script src="mark-09e88c2c.min.js"></script>
-        <script src="searcher-c2a407aa.js"></script>
+        <script src="searcher-09f2665d.js"></script>
 
         <script src="clipboard-1626706a.min.js"></script>
         <script src="highlight-abc7f01d.js"></script>
-        <script src="book-a0b12cfe.js"></script>
+        <script src="book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
 

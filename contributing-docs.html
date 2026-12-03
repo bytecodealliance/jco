@@ -7,6 +7,11 @@
 
 
         <!-- Custom HTML head -->
+        <meta name="color-scheme" content="light dark">
+        <style>
+            /* mdBook's Rust theme has a light background and omits this variable. */
+            html.rust { --color-scheme: light; }
+        </style>
 
         <meta name="description" content="">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,8 +20,8 @@
         <link rel="icon" href="favicon-de23e50b.svg">
         <link rel="shortcut icon" href="favicon-8114d1fc.png">
         <link rel="stylesheet" href="css/variables-8adf115d.css">
-        <link rel="stylesheet" href="css/general-2459343d.css">
-        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
         <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
 
         <!-- Fonts -->
@@ -34,11 +39,11 @@
         <script>
             const path_to_root = "";
             const default_light_theme = "light";
-            const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-150e6e57.js";
+            const default_dark_theme = "coal";
+            window.path_to_searchindex_js = "searchindex-51187776.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-fb9c048e.js"></script>
+        <script src="toc-b135bf79.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -184,16 +189,24 @@
 <h2 id="using-this-repository"><a class="header" href="#using-this-repository">Using this repository</a></h2>
 <p>You can run the website locally using the <a href="https://rust-lang.github.io/mdBook/index.html">mdBook</a> command line tool.</p>
 <h2 id="prerequisites"><a class="header" href="#prerequisites">Prerequisites</a></h2>
-<p>To use this repository, you need <a href="https://rust-lang.github.io/mdBook/guide/installation.html">mdBook</a> installed on your workstation.</p>
+<p>Install the same book tools used by CI with Cargo:</p>
+<pre><code class="language-shell">cargo install --locked mdbook@0.5.4 mdbook-toc@0.15.4 mdbook-linkcheck2@0.13.0
+</code></pre>
 <h2 id="running-the-website-locally"><a class="header" href="#running-the-website-locally">Running the website locally</a></h2>
 <p>After installing mdBook, on GitHub, click the <code>Fork</code> button in the upper-right area of the screen to create a copy of the jco repository in your account. This copy is called a fork.</p>
 <p>Next, clone it locally by executing the command below.</p>
-<pre><code class="language-shell">git clone https://github.com/bytecodealliance/jco/
-cd docs
+<pre><code class="language-shell">git clone https://github.com/YOUR-USERNAME/jco.git
+cd jco/docs
 </code></pre>
 <p>To build and test the site locally, run:</p>
 <pre><code class="language-shell">mdbook serve --open
 </code></pre>
+<p>The build checks local links and writes the site to <code>book/html/</code>. Use
+<code>&lt;!-- toc --&gt;</code> to list a chapter’s main sections and <code>&gt; [!NOTE]</code> or
+<code>&gt; [!WARNING]</code> to start an admonition.</p>
+<p>To preview the book in both light and dark mode, choose <strong>Auto</strong> in the
+<strong>Change theme</strong> menu and switch your system appearance. Choosing a named
+theme saves that preference across visits.</p>
 <h2 id="submitting-changes"><a class="header" href="#submitting-changes">Submitting Changes</a></h2>
 <ul>
 <li>Follow the instructions above to <a href="./contributing-docs.html#running-the-website-locally">make changes to your website locally</a>.</li>
@@ -239,11 +252,11 @@ cd docs
 
         <script src="elasticlunr-ef4e11c1.min.js"></script>
         <script src="mark-09e88c2c.min.js"></script>
-        <script src="searcher-c2a407aa.js"></script>
+        <script src="searcher-09f2665d.js"></script>
 
         <script src="clipboard-1626706a.min.js"></script>
         <script src="highlight-abc7f01d.js"></script>
-        <script src="book-a0b12cfe.js"></script>
+        <script src="book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
 
