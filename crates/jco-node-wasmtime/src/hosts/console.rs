@@ -16,7 +16,7 @@ use crate::{
 
 impl NodeView<'_> {
     pub(crate) fn cli(&mut self) -> WasiCliCtxView<'_> {
-        WasiCliCtxView { ctx: self.ctx.ctx.cli(), table: self.table }
+        WasiCliCtxView { ctx: self.wasi.cli(), table: self.table }
     }
 
     /// Write all of `data` to one of the component's standard streams.

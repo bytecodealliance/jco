@@ -3,7 +3,7 @@
 use std::{collections::HashMap, ffi::OsString, path::PathBuf, time::Duration};
 
 use anyhow::{Context as _, bail};
-use jco_node_host::{Capability, Limits, Native, ProcessIdentity};
+use jco_node_wasmtime::{Capability, Limits, Native, ProcessIdentity};
 use pico_args::Arguments;
 use serde_json::Value;
 
@@ -41,7 +41,7 @@ Options:
   --allow-any-library   let ffi load any library the loader finds, and this process's own
                         image, which is granting this machine
   --limit <name>=<value>
-                        set a host-side limit, by its name in jco_node_host::limits::Limits
+                        set a host-side limit, by its name in jco_node_wasmtime::limits::Limits
                         (http.max_body_size, tls.handshake_timeout_ms, ...): bytes for a
                         size, milliseconds for a duration (repeatable; default: the
                         crate's defaults; an unknown name lists the names there are)

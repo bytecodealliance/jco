@@ -3,7 +3,7 @@
 
 use std::{ffi::OsString, path::PathBuf, process::ExitCode, sync::Arc};
 
-use jco_node_host::hosts::cluster::{Cluster, WorkerLauncher, WorkerSettings};
+use jco_node_wasmtime::hosts::cluster::{Cluster, WorkerLauncher, WorkerSettings};
 
 use crate::{options::Options, session::Session};
 
@@ -102,7 +102,7 @@ pub(crate) async fn run(options: &Options, cluster: Arc<Cluster>) -> anyhow::Res
 
 #[cfg(test)]
 mod tests {
-    use jco_node_host::hosts::cluster::WorkerDirectory;
+    use jco_node_wasmtime::hosts::cluster::WorkerDirectory;
 
     use super::*;
     use crate::options::{Command, parse};

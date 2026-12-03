@@ -282,7 +282,7 @@ impl Host for NodeView<'_> {
             return Err(wasmtime::Error::msg(format!("{}: {}", error.code.unwrap_or_default(), error.message)));
         }
         // The same handshake `wasi:tls/types.client-handshake` performs, on the same context.
-        let mut view = WasiTlsCtxView { table: &mut *self.table, ctx: &mut self.ctx.tls };
+        let mut view = WasiTlsCtxView { table: &mut *self.table, ctx: self.tls };
         let handshake = HostClientHandshake::new(&mut view, server_name, input, output)?;
         HostClientHandshake::finish(&mut view, handshake)
     }

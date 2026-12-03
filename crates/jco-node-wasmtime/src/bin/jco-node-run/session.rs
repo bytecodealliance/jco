@@ -4,7 +4,7 @@
 use std::{collections::HashMap, path::PathBuf, process::ExitCode, sync::Arc};
 
 use anyhow::{Context as _, bail};
-use jco_node_host::{
+use jco_node_wasmtime::{
     Capability, JcoNode, Native, PLUGIN_ID,
     callbacks::{Job, Pump},
     hosts::{cluster::Cluster, net::NetworkPolicy},
@@ -99,7 +99,7 @@ fn interfaces(grants: &[Capability]) -> WitInterface {
         .map(Capability::interface)
         .collect();
     let mut interface = WitInterface::from(format!("jco:node/{listed},types@0.1.0").as_str());
-    interface.config.insert(jco_node_host::plugin::DENY_KEY.to_owned(), denied.join(","));
+    interface.config.insert(jco_node_wasmtime::plugin::DENY_KEY.to_owned(), denied.join(","));
     interface
 }
 
@@ -129,6 +129,7 @@ fn workload(options: &Options, bytes: Vec<u8>) -> Workload {
         name: "jco-node-run".into(),
         namespace: "default".into(),
         annotations: HashMap::new(),
+        owner: None,
         service: None,
         volumes,
         host_interfaces: vec![interfaces(&options.grants)],
@@ -194,7 +195,8 @@ impl Session {
         let plugin: Arc<dyn HostPlugin> = Arc::new(plugin(options, cluster));
         let plugins = HashMap::from([(PLUGIN_ID, plugin)]);
         let resolved = engine
-            .initialize_workload("jco-node-run", workload(options, bytes))?
+            .initialize_workload("jco-node-run", workload(options, bytes))
+            .await?
             .resolve(Some(&plugins), &Default::default(), &HostRef::detached(), &Default::default())
             .await?;
         let id = resolved

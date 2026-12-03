@@ -1,15 +1,13 @@
 [package]
 name = "jco-node-wasmtime"
-version = "0.1.0"
+version = "0.0.0"
 edition = "2024"
-rust-version = "1.95"
-description = "The host side of jco:node@0.1.0 as a native wasmCloud host plugin, so components built with Jco's Node.js builtin support run on a Rust host."
+rust-version = "1.98"
+description = "The host side of jco:node@0.1.0 as a Wasmtime library for running components that use Node.js builtins."
 license = "Apache-2.0"
 repository = "https://github.com/bytecodealliance/jco"
-publish = false
 
 [lib]
-name = "jco_node_host"
 path = "src/lib.rs"
 
 [[bin]]
@@ -44,7 +42,8 @@ sha3 = "0.10"
 socket2 = { version = "0.6", features = ["all"] }
 # The machine-level figures of `node:os` alone: CPUs, memory, load, interfaces and uptime.
 sysinfo = "0.32"
-wasmtime-wasi = { version = "48", default-features = false }
+wasmtime = { version = "48.0.10", default-features = false, features = ["component-model", "async", "anyhow"] }
+wasmtime-wasi = { version = "48", default-features = false, features = ["p2"] }
 # The p2 `wasi:tls@0.2.0-draft` that `jco:node/tls` hands its connections out as; the same crate
 # wash-runtime's `wasi-tls` feature uses for p3.
 wasmtime-wasi-tls = { version = "48", default-features = false, features = ["p2", "rustls"] }
@@ -69,10 +68,7 @@ pico-args = "0.5"
 tracing = "0.1"
 # Host names, as wash-runtime's socket policy takes them.
 url = "2"
-# crates.io carries only a placeholder wash-runtime, so the runtime comes from
-# git at a fixed rev. wasmtime is taken from its re-export rather than declared
-# here, which keeps the store and linker types identical to the host's.
-wash-runtime = { git = "https://github.com/wasmCloud/wasmCloud", rev = "3903d076d656ff4abea412b6f0fae139b535e7ed", default-features = false, features = ["wasi-tls"] }
+wash-runtime = { version = "2.13.0", default-features = false, features = ["wasi-tls"] }
 libz-rs-sys = "0.6"
 brotli = "8"
 zstd-safe = "7"
@@ -80,6 +76,7 @@ zstd-safe = "7"
 libsqlite3-sys = { version = "0.35", features = ["bundled", "session", "column_metadata"] }
 
 [dev-dependencies]
+wat = "~1.254.0"
 # Certificates for the TLS tests, and a clock their timeout tests can advance.
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 tokio = { version = "1", features = ["test-util"] }

@@ -295,7 +295,7 @@ limits! {
 /// Every host-side limit of an instance. The default is what this crate has always applied.
 ///
 /// ```
-/// use jco_node_host::limits::Limits;
+/// use jco_node_wasmtime::limits::Limits;
 ///
 /// let mut limits = Limits::default();
 /// limits.http.max_body_size = 1 << 20;

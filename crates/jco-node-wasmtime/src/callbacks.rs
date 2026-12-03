@@ -9,7 +9,7 @@
 //! ```no_run
 //! use std::future::Future;
 //!
-//! use jco_node_host::callbacks::Pump;
+//! use jco_node_wasmtime::callbacks::Pump;
 //! use wash_runtime::{
 //!     engine::ctx::SharedCtx,
 //!     wasmtime::{Store, component::Instance},
@@ -82,6 +82,7 @@ use wash_runtime::{
         component::{Instance, ResourceAny},
     },
 };
+use wasmtime_wasi::WasiView;
 
 use crate::{
     hosts::{
@@ -342,10 +343,16 @@ impl Pump {
             return Ok(None);
         };
         let node = plugin.attach(store.data_mut());
+        Self::for_instance(instance, node).map(Some)
+    }
+
+    /// Take the callback queue for the node state used to instantiate `instance`.
+    /// Deliver its jobs on the same store between guest calls.
+    pub fn for_instance(instance: &Instance, node: Arc<NodeInstance>) -> anyhow::Result<Self> {
         let queue = lock(&node.job_queue)
             .take()
             .ok_or_else(|| anyhow::anyhow!("this instance's callbacks are already being delivered"))?;
-        Ok(Some(Self {
+        Ok(Self {
             node,
             queue,
             instance: *instance,
@@ -365,7 +372,7 @@ impl Pump {
             repoll_at: None,
             repoll_pause: REPOLL.0,
             next_token: 0,
-        }))
+        })
     }
 
     /// The instance state this pump serves.
@@ -417,17 +424,20 @@ impl Pump {
         self.next_token
     }
 
-    fn http_guest(&mut self, store: &mut Store<SharedCtx>) -> anyhow::Result<Arc<http_guest::HttpGuest>> {
+    fn http_guest(&mut self, store: &mut Store<impl WasiView + 'static>) -> anyhow::Result<Arc<http_guest::HttpGuest>> {
         bound(&mut self.http, || http_guest::HttpGuest::new(&mut *store, &self.instance))
     }
 
-    fn http2_guest(&mut self, store: &mut Store<SharedCtx>) -> anyhow::Result<Arc<http2_guest::Http2Guest>> {
+    fn http2_guest(
+        &mut self,
+        store: &mut Store<impl WasiView + 'static>,
+    ) -> anyhow::Result<Arc<http2_guest::Http2Guest>> {
         bound(&mut self.http2, || http2_guest::Http2Guest::new(&mut *store, &self.instance))
     }
 
     /// Call the guest export `job` is for. An error is a trap in the guest, after which the
     /// instance must not be entered again.
-    pub async fn deliver(&mut self, store: &mut Store<SharedCtx>, job: Job) -> anyhow::Result<()> {
+    pub async fn deliver(&mut self, store: &mut Store<impl WasiView + 'static>, job: Job) -> anyhow::Result<()> {
         let repoll = matches!(job, Job::HttpRepoll);
         match job {
             Job::Timer { callback } => {
@@ -469,7 +479,7 @@ impl Pump {
     }
 
     /// Ask again about every unfinished response and stalled body.
-    async fn repoll(&mut self, store: &mut Store<SharedCtx>) -> anyhow::Result<()> {
+    async fn repoll(&mut self, store: &mut Store<impl WasiView + 'static>) -> anyhow::Result<()> {
         for (_, PendingResponse { pending, reply }) in std::mem::take(&mut self.responses) {
             self.poll_response(store, pending, reply).await?;
         }
@@ -481,7 +491,7 @@ impl Pump {
 
     async fn http2_stream(
         &mut self,
-        store: &mut Store<SharedCtx>,
+        store: &mut Store<impl WasiView + 'static>,
         stream: crate::hosts::http2::IncomingStream,
     ) -> anyhow::Result<()> {
         let guest = self.http2_guest(store)?;
@@ -524,7 +534,7 @@ impl Pump {
 
     async fn http2_server_error(
         &mut self,
-        store: &mut Store<SharedCtx>,
+        store: &mut Store<impl WasiView + 'static>,
         id: u32,
         error: crate::bindings::jco::node::http2::Error,
     ) -> anyhow::Result<()> {
@@ -553,7 +563,12 @@ impl Pump {
         Ok(())
     }
 
-    async fn dgram_event(&mut self, store: &mut Store<SharedCtx>, id: u32, event: DgramEvent) -> anyhow::Result<()> {
+    async fn dgram_event(
+        &mut self,
+        store: &mut Store<impl WasiView + 'static>,
+        id: u32,
+        event: DgramEvent,
+    ) -> anyhow::Result<()> {
         if self.retired_sockets.contains(&id) {
             return Ok(());
         }
@@ -579,7 +594,11 @@ impl Pump {
         Ok(())
     }
 
-    async fn http_request(&mut self, store: &mut Store<SharedCtx>, request: IncomingRequest) -> anyhow::Result<()> {
+    async fn http_request(
+        &mut self,
+        store: &mut Store<impl WasiView + 'static>,
+        request: IncomingRequest,
+    ) -> anyhow::Result<()> {
         let guest = self.http_guest(store)?;
         let callbacks = guest.jco_node_http_callbacks();
         let Some(listener) = listener!(
@@ -590,7 +609,7 @@ impl Pump {
             let _ = request.reply.send(Err("Callback registration is not active".into()));
             return Ok(());
         };
-        let connection = store.data_mut().table.push(HttpConnection { shared: request.connection.clone() })?;
+        let connection = store.data_mut().ctx().table.push(HttpConnection { shared: request.connection.clone() })?;
         let incoming = http_callbacks::IncomingRequest {
             method: request.method,
             url: request.url,
@@ -607,7 +626,11 @@ impl Pump {
 
     /// Offer a request to switch protocols to the guest's listener, and tell the connection's
     /// task whether the guest took it. The request goes back untouched when it did not.
-    async fn http_upgrade(&mut self, store: &mut Store<SharedCtx>, upgrade: IncomingUpgrade) -> anyhow::Result<()> {
+    async fn http_upgrade(
+        &mut self,
+        store: &mut Store<impl WasiView + 'static>,
+        upgrade: IncomingUpgrade,
+    ) -> anyhow::Result<()> {
         let IncomingUpgrade { request, head, verdict } = upgrade;
         let guest = self.http_guest(store)?;
         let callbacks = guest.jco_node_http_callbacks();
@@ -619,7 +642,7 @@ impl Pump {
             let _ = verdict.send(Err(request));
             return Ok(());
         };
-        let connection = store.data_mut().table.push(HttpConnection { shared: request.connection.clone() })?;
+        let connection = store.data_mut().ctx().table.push(HttpConnection { shared: request.connection.clone() })?;
         let incoming = http_callbacks::IncomingRequest {
             method: request.method.clone(),
             url: request.url.clone(),
@@ -642,7 +665,7 @@ impl Pump {
     /// Tell the guest's listener what happened on a connection it took in an upgrade.
     async fn http_socket(
         &mut self,
-        store: &mut Store<SharedCtx>,
+        store: &mut Store<impl WasiView + 'static>,
         id: u32,
         connection: u32,
         event: SocketEvent,
@@ -678,7 +701,7 @@ impl Pump {
 
     async fn poll_response(
         &mut self,
-        store: &mut Store<SharedCtx>,
+        store: &mut Store<impl WasiView + 'static>,
         pending: ResourceAny,
         reply: oneshot::Sender<Reply>,
     ) -> anyhow::Result<()> {
@@ -722,7 +745,7 @@ impl Pump {
         Ok(())
     }
 
-    async fn poll_body(&mut self, store: &mut Store<SharedCtx>, token: u64) -> anyhow::Result<()> {
+    async fn poll_body(&mut self, store: &mut Store<impl WasiView + 'static>, token: u64) -> anyhow::Result<()> {
         let Some(PendingBody { body, sink }) = self.bodies.remove(&token) else { return Ok(()) };
         if sink.is_closed() {
             body.resource_drop_async(&mut *store).await?;

@@ -1,6 +1,6 @@
-# jco-node
+# jco-node-wasmtime
 
-The host side of `jco:node@0.1.0` as a native wasmCloud host plugin.
+A Wasmtime host for the 22 interfaces in `jco:node@0.1.0`.
 
 [Jco](https://github.com/bytecodealliance/jco) builds components from JavaScript
 that use Node.js builtins (`node:fs`, `node:http`, `node:cluster`, …).
@@ -8,7 +8,7 @@ Where a builtin needs the outside world,
 the component imports a `jco:node/<interface>@0.1.0` interface,
 and Jco's transpiled output serves it from Node.
 This crate serves the same contract from Rust,
-so those components run on a `wash-runtime` host with no JavaScript engine outside the component.
+so those components can run in an application that embeds Wasmtime. The crate also provides a native wasmCloud host plugin.
 
 Work in progress: see [Status](#status).
 
@@ -44,15 +44,13 @@ Work in progress: see [Status](#status).
 
 ## Requirements
 
-- Rust 1.95 or later.
+- Rust 1.98 or later on Linux, a C compiler, make and libclang.
 - For the tests:
   Node.js 22.12 or later with npm,
   and a Jco checkout with `packages/jco` built (`pnpm install && pnpm build`), named by `JCO_DIR`.
   The example suite also needs each example's dependencies installed (`pnpm install` in the Jco checkout).
 
-Tested against `wash-runtime` 2.12.1
-(wasmCloud at `3903d076d656ff4abea412b6f0fae139b535e7ed`, pinned in `Cargo.toml`)
-with wasmtime 48.
+The library uses Wasmtime 48 and the published `wash-runtime` 2.13 adapter.
 
 ## Build
 
@@ -62,13 +60,40 @@ cargo build
 
 ## Use
 
-### In a host
+### In a Wasmtime application
+
+Add `jco-node-wasmtime`, `wasmtime`, `wasmtime-wasi`, and `wasmtime-wasi-tls` to the application. Use version 48 for the three Wasmtime crates.
+
+```rust
+use jco_node_wasmtime::{Capability, InstanceTemplate, NodeCtx, add_to_linker};
+use wasmtime::{Engine, Store, component::Linker};
+use wasmtime_wasi::WasiCtx;
+use wasmtime_wasi_tls::WasiTlsCtxBuilder;
+
+let engine = Engine::default();
+let mut linker = Linker::new(&engine);
+let mut config = InstanceTemplate::default();
+config.grants.grant(Capability::Console);
+wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
+add_to_linker(&mut linker, NodeCtx::view)?;
+
+let wasi = WasiCtx::builder().inherit_stdout().build();
+let state = NodeCtx::new(&config, wasi, WasiTlsCtxBuilder::new().build());
+let mut store = Store::new(&engine, state);
+let instance = linker.instantiate_async(&mut store, &component).await?;
+```
+
+Create one `NodeCtx` per instance. Set directory roots, network policy, guest environment and limits on `InstanceTemplate`. An application with its own store data can pass a function returning a `NodeView` that shares its WASI contexts and resource table. The linker reads grants from the calling store.
+
+For timers and other callbacks, take the queue with `Pump::for_instance(&instance, store.data().node.clone())` and call `pump.deliver(&mut store, job).await` between guest calls as in the [callback loop](#callbacks-need-an-embedder).
+
+### In a wasmCloud host
 
 Register the plugin;
 a workload names the interfaces it grants in `host_interfaces`:
 
 ```rust
-let plugin: Arc<dyn HostPlugin> = Arc::new(jco_node_host::JcoNode::new());
+let plugin: Arc<dyn HostPlugin> = Arc::new(jco_node_wasmtime::JcoNode::new());
 ```
 
 ```yaml
@@ -311,7 +336,7 @@ Callbacks (timer fires, incoming HTTP requests, datagrams, TLS socket events, cl
 and must be delivered between guest calls with `callbacks::Pump`, by whoever owns the instance's store:
 
 ```rust
-use jco_node_host::callbacks::Pump;
+use jco_node_wasmtime::callbacks::Pump;
 
 // `store` and `instance` come from a workload resolved with the plugin.
 let mut pump = Pump::attach(&mut store, &instance)?;   // one per instance: it takes the job queue

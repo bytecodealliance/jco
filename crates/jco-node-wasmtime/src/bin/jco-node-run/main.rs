@@ -28,7 +28,7 @@ mod worker;
 use std::{io::Write as _, os::fd::FromRawFd as _, process::ExitCode, sync::Arc};
 
 use anyhow::{Context as _, anyhow};
-use jco_node_host::hosts::cluster::Cluster;
+use jco_node_wasmtime::hosts::cluster::Cluster;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, BufReader};
 

@@ -238,7 +238,9 @@ pub struct NodeView<'a> {
     pub table: &'a mut ResourceTable,
     pub node: Arc<NodeInstance>,
     /// WASI state of the calling component, for the interfaces that share its streams.
-    pub ctx: &'a mut wash_runtime::engine::ctx::Ctx,
+    pub wasi: &'a mut wasmtime_wasi::WasiCtx,
+    /// TLS configuration sharing this resource table.
+    pub tls: &'a mut wasmtime_wasi_tls::WasiTlsCtx,
 }
 
 /// Marker selecting [`NodeView`] as the data host functions receive.
@@ -251,7 +253,7 @@ impl HasData for NodeData {
 fn view(shared: &mut SharedCtx) -> NodeView<'_> {
     let plugin = shared.active_ctx.get_plugin::<JcoNode>(PLUGIN_ID);
     let node = plugin.attach(shared);
-    NodeView { table: &mut shared.table, node, ctx: &mut shared.active_ctx }
+    NodeView { table: &mut shared.table, node, wasi: &mut shared.active_ctx.ctx, tls: &mut shared.active_ctx.tls }
 }
 
 /// Add every `jco:node` interface to `linker`, for a component holding `grants`.
@@ -260,6 +262,18 @@ fn view(shared: &mut SharedCtx) -> NodeView<'_> {
 /// connections out as, has no such check of its own, so which implementation is linked depends
 /// on the `tls` grant.
 pub fn add_to_linker(linker: &mut Linker<SharedCtx>, grants: &Grants) -> anyhow::Result<()> {
+    link_node_interfaces(linker, view)?;
+    link_wasi_tls(linker, grants.allows(Capability::Tls))?;
+    link_jco_sockets_network::<_, wash_runtime::sockets::WasiSockets>(
+        linker,
+        wash_runtime::engine::ctx::extract_sockets,
+    )
+}
+
+pub(crate) fn link_node_interfaces<T: Send + 'static>(
+    linker: &mut Linker<T>,
+    view: fn(&mut T) -> NodeView<'_>,
+) -> anyhow::Result<()> {
     node::child_process::add_to_linker::<_, NodeData>(linker, view)?;
     node::cluster::add_to_linker::<_, NodeData>(linker, view)?;
     node::console::add_to_linker::<_, NodeData>(linker, view)?;
@@ -276,8 +290,6 @@ pub fn add_to_linker(linker: &mut Linker<SharedCtx>, grants: &Grants) -> anyhow:
     node::sqlite::add_to_linker::<_, NodeData>(linker, view)?;
     node::timers::add_to_linker::<_, NodeData>(linker, view)?;
     node::tls::add_to_linker::<_, NodeData>(linker, view)?;
-    link_wasi_tls(linker, grants.allows(Capability::Tls))?;
-    link_jco_sockets_network(linker)?;
     node::trace_events::add_to_linker::<_, NodeData>(linker, view)?;
     node::tty::add_to_linker::<_, NodeData>(linker, view)?;
     node::v8::add_to_linker::<_, NodeData>(linker, view)?;
@@ -330,8 +342,14 @@ pub const DENY_KEY: &str = "deny";
 /// declared and never calls (Jco's lib/wit/builtin/0.2.10); components that bundle node:net
 /// import it. An instance under that exact name takes precedence over WASI's semver-matched one,
 /// so it is the whole interface, on the host's own resource type and sockets implementation.
-fn link_jco_sockets_network(linker: &mut Linker<SharedCtx>) -> anyhow::Result<()> {
-    use wash_runtime::{engine::ctx::extract_sockets, wasmtime::component::Resource};
+pub(crate) fn link_jco_sockets_network<T: Send + 'static, Sockets: HasData>(
+    linker: &mut Linker<T>,
+    sockets: impl Fn(&mut T) -> Sockets::Data<'_> + Send + Sync + Copy + 'static,
+) -> anyhow::Result<()>
+where
+    for<'a> Sockets::Data<'a>: wasmtime_wasi::p2::bindings::sockets::network::Host,
+{
+    use wash_runtime::wasmtime::component::Resource;
     use wasmtime_wasi::p2::{
         Network,
         bindings::sockets::network::{Error as IoError, ErrorCode, Host as _, HostNetwork as _},
@@ -340,12 +358,12 @@ fn link_jco_sockets_network(linker: &mut Linker<SharedCtx>) -> anyhow::Result<()
     let mut network = linker.instance("wasi:sockets/network@0.2.10")?;
     // The host's `instance-network` keeps its own network type under WASI's resource type, so
     // only its sockets implementation can drop one.
-    network.resource("network", ResourceType::host::<Network>(), |mut store, rep| {
-        extract_sockets(store.data_mut()).drop(Resource::<Network>::new_own(rep))
+    network.resource("network", ResourceType::host::<Network>(), move |mut store, rep| {
+        sockets(store.data_mut()).drop(Resource::<Network>::new_own(rep))
     })?;
     network.func_wrap("[method]network.noop", |_, (_network,): (Resource<Network>,)| Ok(()))?;
-    network.func_wrap("network-error-code", |mut store, (error,): (Resource<IoError>,)| {
-        let code: Option<ErrorCode> = extract_sockets(store.data_mut()).network_error_code(error)?;
+    network.func_wrap("network-error-code", move |mut store, (error,): (Resource<IoError>,)| {
+        let code: Option<ErrorCode> = sockets(store.data_mut()).network_error_code(error)?;
         Ok((code,))
     })?;
     Ok(())
