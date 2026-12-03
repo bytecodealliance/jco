@@ -120,6 +120,7 @@ suite('runtime package', () => {
                 '.',
                 './debug',
                 './debug/*',
+                './experimental/binding-plan',
                 './intrinsics/async-task',
                 './intrinsics/component',
                 './intrinsics/conversion',
