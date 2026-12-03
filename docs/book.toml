@@ -5,7 +5,14 @@ language = "en"
 
 src = "src"
 
+[preprocessor.toc]
+max-level = 2
+
 [output.html]
+default-theme = "light"
+# Match mdBook's dark palette before JavaScript loads and when it is disabled.
+preferred-dark-theme = "coal"
+site-url = "/jco/"
 git-repository-url = "https://github.com/bytecodealliance/jco"
 edit-url-template = "https://github.com/bytecodealliance/jco/tree/main/docs/{path}"
 
@@ -19,3 +26,6 @@ level = 1
 "/performance/sync-fast-path.html" = "../advanced/performance/sync-fast-path.html"
 "/performance/benchmarks/index.html" = "../../advanced/performance/benchmarks/index.html"
 "/performance/benchmarks/development-use-jco-serve.html" = "../../advanced/performance/benchmarks/development-use-jco-serve.html"
+
+[output.linkcheck2]
+follow-web-links = false

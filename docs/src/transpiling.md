@@ -12,6 +12,8 @@ and exports the component exports.
 
 For the default output, you will likely want to ensure there is a package.json file with a `{ "type": "module" }` set for Node.js ES module support (although this is not needed for browser module loading or JS build tooling).
 
+<!-- toc -->
+
 ## Usage
 
 To transpile a component into JS:
@@ -38,7 +40,7 @@ runtime usage. This shim layer supports both Node.js and browsers.
 Rust callers can select the same binding options with
 `config::presets::jco_transpile`. The preset tracks CLI and `jco-transpile` defaults,
 which may change even in a patch release. See the
-[Rust crate's usage example](../../crates/js-component-bindgen/README.md#using-the-jco-cli-defaults-from-rust).
+[Rust crate's usage example](https://github.com/bytecodealliance/jco/blob/main/crates/js-component-bindgen/README.md#using-the-jco-cli-defaults-from-rust).
 
 ## Options
 
@@ -55,8 +57,8 @@ Options include:
 * `--map`: Provide custom mappings for world imports. Supports both wildcard mappings (`*` similarly as in the package.json "exports" field) as well as `#` mappings for targetting exported interfaces. For example, the WASI mappings are internally defined with mappings like `--map wasi:filesystem/*=@bytecodealliance/preview2-shim/filesystem#*` to map `import as * filesystem from 'wasi:filesystem/types'` to `import { types } from '@bytecodealliance/preview2-shim/filesystem`.
 * `--no-nodejs-compat`: Disables Node.js compat in the output to load core Wasm with FS methods.
 * `--instantiation [mode]`: Instead of a direct ES module, export an `instantiate` function which can take the imports as an argument instead of implicit imports. The `instantiate` function can be async (with `--instantiation` or `--instantiation async`), or sync (with `--instantiation sync`).
-* `--cm-runtime-es-module <base>`: Select an experimental API-v1 Component Model runtime package or directory base. Bindings import named exports from `<base>/runtime` and `<base>/intrinsics/resource`; directory and file/HTTP(S) URL bases append `.js`. Relative bases resolve from the generated bindings. Install the runtime alongside the generated component; omitting this option bundles jco's own runtime into the bindings, which then import no runtime. The current operation is `tableGet(context, table, handle)`. Legacy provider files such as `./provider.js` must migrate to a directory base. See the [runtime contract](../../packages/jco-cm-runtime/docs/runtime.md).
-* `--cm-runtime-target current|compatible` selects the operations generated code calls. Use `current` for the matching runtime build and `compatible` for the baseline API-v1 modules. Pin the installed package or deployment URL independently. See the [provider targets](../../packages/jco-cm-runtime/docs/runtime.md#selecting-a-provider-target).
+* `--cm-runtime-es-module <base>`: Select an experimental API-v1 Component Model runtime package or directory base. Bindings import named exports from `<base>/runtime` and `<base>/intrinsics/resource`; directory and file/HTTP(S) URL bases append `.js`. Relative bases resolve from the generated bindings. Install the runtime alongside the generated component; omitting this option bundles jco's own runtime into the bindings, which then import no runtime. The current operation is `tableGet(context, table, handle)`. Legacy provider files such as `./provider.js` must migrate to a directory base. See the [runtime contract](https://github.com/bytecodealliance/jco/blob/main/packages/jco-cm-runtime/docs/runtime.md).
+* `--cm-runtime-target current|compatible` selects the operations generated code calls. Use `current` for the matching runtime build and `compatible` for the baseline API-v1 modules. Pin the installed package or deployment URL independently. See the [provider targets](https://github.com/bytecodealliance/jco/blob/main/packages/jco-cm-runtime/docs/runtime.md#selecting-a-provider-target).
 * `--cm-runtime-sync-imports`: Select the checked synchronous-import extension for a custom runtime package or directory that provides `intrinsics/sync`. The standard checked runtime package enables it automatically.
 * `--valid-lifting-optimization`: Internal validations are removed assuming that core Wasm binaries are valid components, providing a minor output size saving.
 * `--flags-as-bigint`: Represents WIT flags as `bigint` values and exports named flag constants. By default, flags remain objects of booleans for backwards compatibility.
@@ -309,7 +311,8 @@ export const iface = {
 };
 ```
 
-> Note: Top-level results are turned into JS exceptions, all other results are treated as tagged objects `{ tag: 'ok' | 'err', val }`.
+> [!NOTE]
+> Top-level results are turned into JS exceptions, all other results are treated as tagged objects `{ tag: 'ok' | 'err', val }`.
 
 ## WASI Proposals
 

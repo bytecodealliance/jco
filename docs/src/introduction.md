@@ -10,7 +10,8 @@
 - Optimization helper for Components via Binaryen.
 - `componentize` command to create components from JavaScript or TypeScript using StarlingMonkey, QuickJS, or the experimental [Perry backend](./perry.md).
 
-> Note: This is an experimental project. **No guarantees** are provided for stability, security or support and breaking changes may be made without notice.
+> [!WARNING]
+> This is an experimental project. **No guarantees** are provided for stability, security or support and breaking changes may be made without notice.
 
 ## Contributing
 

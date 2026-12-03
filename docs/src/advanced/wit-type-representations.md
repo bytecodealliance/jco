@@ -10,6 +10,8 @@ This document details the type representations and usage for types that are defi
 [wit]: https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md
 [ts]: https://www.typescriptlang.org/
 
+<!-- toc -->
+
 ## Declaration compatibility and opt-ins
 
 Jco keeps the following declaration contracts stable across its nonbreaking releases. The
