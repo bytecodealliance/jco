@@ -1,2 +1,13 @@
 dist
 *.tgz
+
+# WinterTC: generated type declarations (scripts/generate-wintertc-types.mjs)
+src/wintertc/generated
+src/wintertc/imports
+# WinterTC components: cargo output and built components
+crates/target
+/wasm
+# componentize-qjs end-to-end fixtures: bundles, WIT and components
+test/wintertc/e2e-qjs/.build
+test/wintertc/wpt/.cache/
+test/wintertc/wpt/.cache.partial/

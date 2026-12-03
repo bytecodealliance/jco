@@ -13,7 +13,9 @@
     "src/wasi/0.2.x/generated/types/**/*.d.ts",
     "src/wasi/0.2.3/generated/types/**/*.d.ts",
     "src/wasi/0.2.6/generated/types/**/*.d.ts",
-    "src/wasi/0.2.12/generated/types/**/*.d.ts"
+    "src/wasi/0.2.12/generated/types/**/*.d.ts",
+    "src/wintertc/generated/types/**/*.d.ts",
+    "src/wintertc/imports/**/*.d.ts"
   ],
   "rules": {
     "no-unused-vars": "error",

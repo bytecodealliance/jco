@@ -53,6 +53,24 @@
       "wasi:cli/environment@0.2.12": [
         "./src/wasi/0.2.12/generated/types/interfaces/wasi-cli-environment.d.ts"
       ],
+      "jco:wintertc/url@0.1.0": ["./src/wintertc/imports/jco-wintertc-url.d.ts"],
+      "jco:wintertc/compression@0.1.0": ["./src/wintertc/imports/jco-wintertc-compression.d.ts"],
+      "jco:wintertc/encoding@0.1.0": ["./src/wintertc/imports/jco-wintertc-encoding.d.ts"],
+      "jco:wintertc/urlpattern@0.1.0": ["./src/wintertc/imports/jco-wintertc-urlpattern.d.ts"],
+      "jco:wintertc/crypto@0.1.0": ["./src/wintertc/imports/jco-wintertc-crypto.d.ts"],
+      "wasi:clocks/monotonic-clock@0.3.0": [
+        "./src/wintertc/generated/types/interfaces/wasi-clocks-monotonic-clock.d.ts"
+      ],
+      "wasi:clocks/system-clock@0.3.0": [
+        "./src/wintertc/generated/types/interfaces/wasi-clocks-system-clock.d.ts"
+      ],
+      "wasi:random/random@0.3.0": [
+        "./src/wintertc/generated/types/interfaces/wasi-random-random.d.ts"
+      ],
+      "wasi:cli/stdout@0.3.0": ["./src/wintertc/generated/types/interfaces/wasi-cli-stdout.d.ts"],
+      "wasi:cli/stderr@0.3.0": ["./src/wintertc/generated/types/interfaces/wasi-cli-stderr.d.ts"],
+      "wasi:http/types@0.3.0": ["./src/wintertc/generated/types/interfaces/wasi-http-types.d.ts"],
+      "wasi:http/client@0.3.0": ["./src/wintertc/generated/types/interfaces/wasi-http-client.d.ts"],
       "wasi:config/store@0.2.0-rc.1": [
         "./src/wasi/0.2.6/generated/types/interfaces/wasi-config-store.d.ts"
       ]

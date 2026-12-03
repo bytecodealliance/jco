@@ -1,0 +1,87 @@
+package jco:wintertc@0.1.0;
+
+/// URL pattern matching (the URL Pattern standard), backing the `URLPattern` class.
+///
+/// Regular expression groups in patterns use the Rust `regex` crate's syntax and semantics, not
+/// ECMAScript's: lookaround and backreferences are not supported.
+///
+/// The interface is stateless: `exec` takes the pattern's constructor arguments again, and the
+/// component keeps a small cache of compiled patterns.
+interface urlpattern {
+    /// One present member of a `URLPatternInit` dictionary: `name` is `protocol`, `username`,
+    /// `password`, `hostname`, `port`, `pathname`, `search`, `hash` or `base-url`.
+    record init-member {
+        name: string,
+        value: string,
+    }
+
+    /// A `URLPatternInput`, with an optional base URL argument.
+    record input {
+        /// Whether the input is an init dictionary (`members`) rather than a string (`text`).
+        is-init: bool,
+        text: string,
+        members: list<init-member>,
+        /// Whether a separate base URL argument was given.
+        has-base: bool,
+        base: string,
+    }
+
+    /// The outcome of compiling a pattern, with its normalized component patterns.
+    record compiled {
+        /// `false` if the pattern or base URL is invalid; `error` says why.
+        ok: bool,
+        error: string,
+        protocol: string,
+        username: string,
+        password: string,
+        hostname: string,
+        port: string,
+        pathname: string,
+        search: string,
+        hash: string,
+        has-regexp-groups: bool,
+    }
+
+    /// A named group's match. `matched` is `false` for an optional group that did not match.
+    record group {
+        name: string,
+        matched: bool,
+        value: string,
+    }
+
+    /// A `URLPatternComponentResult`.
+    record component-result {
+        input: string,
+        groups: list<group>,
+    }
+
+    /// The outcome of matching.
+    record matched {
+        /// `false` if the arguments are invalid (a base URL given with an init dictionary, or an
+        /// invalid pattern); `error` says why.
+        ok: bool,
+        error: string,
+        /// Whether the input matched. Inputs that are not valid URLs don't match.
+        found: bool,
+        protocol: component-result,
+        username: component-result,
+        password: component-result,
+        hostname: component-result,
+        port: component-result,
+        pathname: component-result,
+        search: component-result,
+        hash: component-result,
+    }
+
+    /// Compile `pattern`, as the `URLPattern` constructor does.
+    compile: func(pattern: input, ignore-case: bool) -> compiled;
+
+    /// Match `target` against `pattern` (the same arguments as `compile`), as `URLPattern.exec`
+    /// does.
+    exec: func(pattern: input, ignore-case: bool, target: input) -> matched;
+}
+
+/// The component implementing `urlpattern`.
+world wintertc-urlpattern {
+    export urlpattern;
+}
