@@ -63,6 +63,10 @@ test('a binding plan runs calls, start functions and traps as the component mode
     invalid.instances[1].args[0].instance = 1;
     await assert.rejects(prepareBindingPlan(invalid, load), /prior core instance/);
     await assert.rejects(prepareBindingPlan({ ...plan, version: 2 }, load), /version 2/);
+    // Instances resolve to their exports, which a `then` member would make a thenable
+    const thenable = structuredClone(plan);
+    thenable.liftS32[0].name = 'then';
+    await assert.rejects(prepareBindingPlan(thenable, load), /thenable/);
     await assert.rejects(
         prepareBindingPlan(plan, () => Promise.reject(new Error('compile failed'))),
         /compile failed/,

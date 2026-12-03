@@ -95,6 +95,10 @@ export async function prepareBindingPlan(
         if (names.has(name)) {
             throw new TypeError(`Duplicate component export ${name}`);
         }
+        // The factory resolves to the exports, which a `then` member would make a thenable
+        if (name === 'then') {
+            throw new TypeError('Component export then is not supported, as it makes the exports a thenable');
+        }
         names.add(name);
         requireExport(source, available, 'function');
     }

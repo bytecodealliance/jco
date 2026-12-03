@@ -95,3 +95,52 @@ describe.skipIf(typeof WebAssembly.Suspending !== 'function')('escaped callback 
         },
     );
 });
+
+// Async `instantiate` resolves to the exports, which a `then` member makes a thenable
+const THEN_EXPORTS = {
+    function: `(component
+        (core module $m (func (export "then") (result i32) i32.const 7))
+        (core instance $i (instantiate $m))
+        (func (export "then") (result s32) (canon lift (core func $i "then"))))`,
+    'upper-case function': `(component
+        (core module $m (func (export "then") (result i32) i32.const 7))
+        (core instance $i (instantiate $m))
+        (func (export "THEN") (result s32) (canon lift (core func $i "then"))))`,
+    interface: `(component
+        (core module $m (func (export "run") (result i32) i32.const 7))
+        (core instance $i (instantiate $m))
+        (func $run (result s32) (canon lift (core func $i "run")))
+        (instance $then (export "run" (func $run)))
+        (export "test:pkg/then" (instance $then)))`,
+};
+
+describe('an export named then', () => {
+    test.concurrent.each(Object.keys(THEN_EXPORTS))('is rejected with async instantiation (%s)', async (name) => {
+        const component = await parse(THEN_EXPORTS[name as keyof typeof THEN_EXPORTS]);
+        let error: unknown;
+        try {
+            await transpileBytes(component, { name: 'then', instantiation: 'async' });
+        } catch (e) {
+            error = e;
+        }
+        assert.match(String(error), /export `then`.* async instantiation/);
+    });
+
+    test('is kept with sync instantiation', async () => {
+        const { files } = await transpileBytes(await parse(THEN_EXPORTS.function), {
+            name: 'then',
+            instantiation: 'sync',
+            base64Cutoff: 0,
+        });
+        const outDir = await getTmpDir();
+        try {
+            await writeFiles(files, { baseDir: outDir });
+            await writeFile(join(outDir, 'package.json'), JSON.stringify({ type: 'module' }));
+            const { instantiate } = await import(pathToFileURL(join(outDir, 'then.js')).href);
+            const instance = instantiate((path: string) => new WebAssembly.Module(files[path]), {});
+            assert.strictEqual(instance.then(), 7);
+        } finally {
+            await rm(outDir, { recursive: true, force: true });
+        }
+    });
+});

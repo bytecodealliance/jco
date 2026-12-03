@@ -402,6 +402,10 @@ class Decoder {
             }
             // Names must be unique ignoring case, as their JavaScript names are
             const key = name.toLowerCase();
+            // An exports object with a `then` member is a thenable, so awaiting it never settles
+            if (key === 'then') {
+                throw new Unsupported(`export ${name} would make the exports a thenable`);
+            }
             if (this.exportNames.has(key)) {
                 throw new Unsupported(`duplicate export ${name}`);
             }
