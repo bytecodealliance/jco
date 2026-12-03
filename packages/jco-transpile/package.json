@@ -50,6 +50,10 @@
         "./component": {
             "types": "./dist/component.d.ts",
             "default": "./dist/component.js"
+        },
+        "./streaming": {
+            "types": "./dist/streaming/index.d.ts",
+            "default": "./dist/streaming/index.js"
         }
     },
     "scripts": {
@@ -62,7 +66,7 @@
         "fmt:check": "oxfmt --check",
         "lint": "oxlint",
         "lint:fix": "oxlint --fix",
-        "build:ts": "tsc -p tsconfig.json",
+        "build:ts": "tsc -p tsconfig.binding-plan.json && tsc -p tsconfig.json",
         "build": "pnpm run build:vendor && pnpm run build:ts",
         "build:release": "pnpm run build:vendor:release && pnpm run build:ts",
         "test:build:components": "pnpm run -w build:test:components",
@@ -103,5 +107,8 @@
         "vite": "^7.3.7",
         "vitest": "^4.1.12",
         "which": "catalog:"
+    },
+    "optionalDependencies": {
+        "@bytecodealliance/jco-cm-runtime": "workspace:^"
     }
 }

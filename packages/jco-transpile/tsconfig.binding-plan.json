@@ -1,0 +1,8 @@
+{
+    "extends": "./tsconfig.json",
+    "include": ["../jco-cm-runtime/src/experimental/binding-plan.ts"],
+    "compilerOptions": {
+        "rootDir": "../jco-cm-runtime/src/experimental",
+        "outDir": "vendor"
+    }
+}
