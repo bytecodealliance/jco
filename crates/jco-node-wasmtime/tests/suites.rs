@@ -3,7 +3,7 @@
 //! this test run.
 //!
 //! They need Node.js with npm, and a Jco checkout with `packages/jco` built, named by `JCO_DIR`
-//! (default: a `jco` directory beside this repository). Without those the tests fail and say
+//! (default: the enclosing Jco checkout). Without those the tests fail and say
 //! what is missing, so a green `cargo test` always means the conformance suite ran.
 //!
 //! The example suite is ignored by default (`cargo test -- --include-ignored` runs it): at the

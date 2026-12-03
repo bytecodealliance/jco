@@ -19,7 +19,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const project = resolve(here, "../..");
 
 /** A bytecodealliance/jco checkout with `packages/jco` built (`pnpm build` in that repo). */
-export const JCO_DIR = resolve(process.env.JCO_DIR ?? join(project, "../../../../jco"));
+export const JCO_DIR = resolve(process.env.JCO_DIR ?? join(project, "../.."));
 export const JCO = join(JCO_DIR, "packages/jco/dist/jco.js");
 export const FIXTURES = join(JCO_DIR, "packages/jco/test/fixtures/componentize");
 /** Where a Jco example lives, for the suites that run those. */
