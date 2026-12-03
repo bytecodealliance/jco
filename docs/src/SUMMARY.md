@@ -6,6 +6,7 @@
     - [QuickJS backend](./quickjs.md)
     - [Perry backend](./perry.md)
 - [Transpiling](./transpiling.md)
+    - [Streaming components at runtime](./streaming.md)
 - [Example Workflow](./example.md)
 - [WASI support](./wasi/index.md)
     - [Preview 1 shim](./wasi/preview1-shim.md)
