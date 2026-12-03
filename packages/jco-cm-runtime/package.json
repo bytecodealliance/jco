@@ -27,6 +27,10 @@
             "types": "./dist/index.d.ts",
             "default": "./dist/index.js"
         },
+        "./experimental/binding-plan": {
+            "types": "./dist/experimental/binding-plan.d.ts",
+            "default": "./dist/experimental/binding-plan.js"
+        },
         "./runtime": {
             "types": "./dist/runtime.d.ts",
             "default": "./dist/runtime.js"
@@ -120,6 +124,7 @@
         "lint": "oxlint",
         "lint:fix": "oxlint --fix",
         "test": "vitest run -c test/vitest.ts",
+        "test:binding-plan": "node --test test/binding-plan.mjs",
         "test:checked": "vitest run -c test/vitest.checked.mjs",
         "prepack": "pnpm run build"
     },

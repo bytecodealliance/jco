@@ -163,7 +163,9 @@ async function main() {
     }
     for (const [subpath, conditions] of Object.entries(manifest.exports)) {
         // Subpaths below `debug` select the debug profile of the same modules.
-        if (subpath === '.' || /^\.\/debug(\/|$)/.test(subpath)) {
+        // Experimental subpaths (such as the binding-plan executor) are not used
+        // by generated bindings, so they are not embedded.
+        if (subpath === '.' || /^\.\/(debug|experimental)(\/|$)/.test(subpath)) {
             continue;
         }
         const id = `runtime/${conditions.default.slice('./dist/'.length)}`;

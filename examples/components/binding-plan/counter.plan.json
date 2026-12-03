@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "modules": [
+    "module-0.wasm",
+    "module-1.wasm"
+  ],
+  "instances": [
+    {
+      "module": 0,
+      "args": []
+    },
+    {
+      "module": 1,
+      "args": [
+        {
+          "instance": 0,
+          "name": "increment"
+        }
+      ]
+    }
+  ],
+  "liftS32": [
+    {
+      "name": "next",
+      "source": {
+        "instance": 1,
+        "name": "read"
+      }
+    },
+    {
+      "name": "fail",
+      "source": {
+        "instance": 1,
+        "name": "fail"
+      }
+    }
+  ]
+}
