@@ -659,6 +659,10 @@ importers:
       oxc-minify:
         specifier: ^0.151.0
         version: 0.151.0
+    optionalDependencies:
+      '@bytecodealliance/jco-cm-runtime':
+        specifier: workspace:^
+        version: link:../jco-cm-runtime
     devDependencies:
       '@bytecodealliance/componentize-js':
         specifier: 'catalog:'
