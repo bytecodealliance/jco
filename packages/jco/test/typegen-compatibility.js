@@ -22,10 +22,9 @@ beforeAll(async () => {
     // Jco normally consumes the published transpiler. Install the workspace sources
     // with the freshly built backend to test the next dependency upgrade in isolation.
     await mkdir(installedTranspile);
-    for (const name of ["src", "package.json", "tsconfig.json"]) {
+    for (const name of ["src", "vendor", "package.json", "tsconfig.json"]) {
         await cp(join(transpileDir, name), join(installedTranspile, name), { recursive: true });
     }
-    await cp(join(jcoDir, "obj"), join(installedTranspile, "vendor"), { recursive: true });
     // Link each package to its real location. A junction around node_modules
     // leaves pnpm's relative package links pointing outside the temporary tree
     // when the native TypeScript compiler resolves them on Windows.
