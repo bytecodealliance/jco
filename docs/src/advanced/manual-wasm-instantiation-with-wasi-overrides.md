@@ -20,7 +20,7 @@ jco transpile \
 ```
 
 > [!NOTE]
-> For more information, see the [Map Configuration section of the Transpiling documentation](./transpiling.md#map-configuration)
+> For more information, see the [Map Configuration section of the Transpiling documentation](../transpiling.md#map-configuration)
 
 Sometimes you may want to use *your own* implementation of WASI interfaces (whether partial or complete),
 known/resolved only at instantiation time.

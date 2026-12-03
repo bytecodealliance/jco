@@ -6,7 +6,11 @@ You can run the website locally using the [mdBook](https://rust-lang.github.io/m
 
 ## Prerequisites
 
-To use this repository, you need [mdBook](https://rust-lang.github.io/mdBook/guide/installation.html) installed on your workstation.
+Install the same book tools used by CI with Cargo:
+
+```shell
+cargo install --locked mdbook@0.5.4 mdbook-toc@0.15.4 mdbook-linkcheck2@0.13.0
+```
 
 ## Running the website locally
 
@@ -15,8 +19,8 @@ After installing mdBook, on GitHub, click the `Fork` button in the upper-right a
 Next, clone it locally by executing the command below.
 
 ```shell
-git clone https://github.com/bytecodealliance/jco/
-cd docs
+git clone https://github.com/YOUR-USERNAME/jco.git
+cd jco/docs
 ```
 
 To build and test the site locally, run:
@@ -24,6 +28,14 @@ To build and test the site locally, run:
 ```shell
 mdbook serve --open
 ```
+
+The build checks local links and writes the site to `book/html/`. Use
+`<!-- toc -->` to list a chapter's main sections and `> [!NOTE]` or
+`> [!WARNING]` to start an admonition.
+
+To preview the book in both light and dark mode, choose **Auto** in the
+**Change theme** menu and switch your system appearance. Choosing a named
+theme saves that preference across visits.
 
 ## Submitting Changes
 

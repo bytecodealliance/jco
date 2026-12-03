@@ -17,10 +17,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup mdBook
-        uses: peaceiris/actions-mdbook@ee69d230fe19748b7abf22df32acaa93833fad08 # v2.0.0
+      - name: Install mdBook and plugins
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
-          mdbook-version: '0.5.2'
+          tool: mdbook@0.5.4,mdbook-toc@0.15.4,mdbook-linkcheck2@0.13.0
+          fallback: cargo-binstall
 
       - run: mdbook build docs
 
@@ -29,4 +30,4 @@ jobs:
         if: ${{ github.ref == 'refs/heads/main' }}
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs/book
+          publish_dir: ./docs/book/html
