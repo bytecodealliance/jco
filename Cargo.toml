@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["crates/jco-node-wasmtime"]
 default-members = [
   "crates/js-component-bindgen",
   "crates/js-component-bindgen-component",
