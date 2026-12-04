@@ -38,6 +38,7 @@ const config = {
                 // Projects
                 'jco',
                 'node-fs',
+                'node-wasmtime',
                 'bare-jco',
                 'bindgen',
                 'p1-shim',

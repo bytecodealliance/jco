@@ -1,5 +1,7 @@
 [workspace]
 resolver = "2"
+# The native host has its own Wasmtime release, lockfile, and compiler profiles.
+exclude = ["crates/jco-node-wasmtime"]
 default-members = [
   "crates/js-component-bindgen",
   "crates/js-component-bindgen-component",

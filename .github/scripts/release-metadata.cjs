@@ -5,6 +5,7 @@ const PROJECTS = new Set([
   "jco-transpile",
   "jco-cm-runtime",
   "jco-std",
+  "jco-node-wasmtime",
   "js-component-bindgen",
   "preview1-shim",
   "preview2-shim",
