@@ -1,0 +1,64 @@
+name: jco-node-wasmtime
+
+on:
+  push:
+    paths:
+      - 'crates/jco-node-wasmtime/**'
+      - '.github/workflows/jco-node-wasmtime.yml'
+  pull_request:
+    paths:
+      - 'crates/jco-node-wasmtime/**'
+      - 'packages/jco/lib/wit/builtin/jco-node-0.1.0/**'
+      - '.github/workflows/jco-node-wasmtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: crates/jco-node-wasmtime
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates/jco-node-wasmtime
+
+      - name: Check formatting and WIT
+        run: |
+          cargo fmt --check
+          diff -r ../../packages/jco/lib/wit/builtin/jco-node-0.1.0 wit/deps/jco-node-0.1.0
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11
+
+      - name: Build Jco for the conformance fixtures
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter '@bytecodealliance/jco' run build:ts
+
+      - name: Test the host and its conformance fixtures
+        run: |
+          npm ci --no-audit --no-fund
+          cargo test --locked

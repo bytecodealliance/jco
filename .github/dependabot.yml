@@ -37,6 +37,7 @@ updates:
     directories:
       # Workspace members inherit dependencies from the root manifest.
       - '/'
+      - '/crates/jco-node-wasmtime'
       - '/crates/test-components'
       - '/test/components/rust'
       - '/examples/transpile/p3-stream-chat/guest'
