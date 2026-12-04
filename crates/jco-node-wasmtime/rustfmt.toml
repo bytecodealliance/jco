@@ -1,0 +1,3 @@
+# The crate is written to this width; without it `cargo fmt` rewraps every file.
+max_width = 120
+use_small_heuristics = "Max"

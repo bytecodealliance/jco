@@ -1,0 +1,71 @@
+//! Configurable limits on work performed for a component instance.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Declare one group of limits: a struct of numbers, each with its default.
+macro_rules! limits {
+    ($(#[$group_doc:meta])* $group:ident { $($(#[$doc:meta])* $field:ident: $kind:ty = $default:expr,)* }) => {
+        $(#[$group_doc])*
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(default, deny_unknown_fields)]
+        #[non_exhaustive]
+        pub struct $group {
+            $($(#[$doc])* pub $field: $kind,)*
+        }
+
+        impl Default for $group {
+            fn default() -> Self {
+                Self { $($field: $default,)* }
+            }
+        }
+    };
+}
+
+limits! {
+    /// `jco:node/crypto-kdf`.
+    KdfLimits {
+        /// A derived key. Node's own limit is 2^31 - 1 bytes, which no guest can use.
+        max_key_length: u32 = 64 << 20,
+        /// PBKDF2 iterations times output blocks. The default is some tens of seconds of one
+        /// core, two orders of magnitude past what password hashing is advised to use.
+        max_pbkdf2_work: u64 = 1 << 26,
+        /// scrypt's memory, whatever `maxmem` says (Node's default for that is 32 MiB),
+        max_scrypt_memory: u64 = 256 << 20,
+        /// and its `N * r * p`: by default a few seconds of one core.
+        max_scrypt_work: u64 = 1 << 24,
+    }
+}
+
+/// Limits available to each instance.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Limits {
+    pub kdf: KdfLimits,
+}
+
+impl Limits {
+    /// The name of every limit, as [`set`](Self::set) takes it: `group.field`.
+    pub fn names() -> Vec<String> {
+        let Ok(Value::Object(groups)) = serde_json::to_value(Self::default()) else { return Vec::new() };
+        let fields = |(group, fields): (&String, &Value)| {
+            let names: Vec<String> = fields.as_object()?.keys().map(|field| format!("{group}.{field}")).collect();
+            Some(names)
+        };
+        groups.iter().filter_map(fields).flatten().collect()
+    }
+
+    /// Set the limit called `name` (`group.field`) to `value`: bytes for a size, milliseconds
+    /// for a duration, a count otherwise. Fails for a name that is no limit, listing those
+    /// that are, and for a value its limit cannot hold.
+    pub fn set(&mut self, name: &str, value: u64) -> Result<(), String> {
+        let unknown = || format!("{name} is not a limit; the limits are: {}", Self::names().join(", "));
+        let (group, field) = name.split_once('.').ok_or_else(unknown)?;
+        let mut all = serde_json::to_value(&*self).map_err(|error| error.to_string())?;
+        let slot = all.get_mut(group).and_then(|group| group.get_mut(field)).ok_or_else(unknown)?;
+        *slot = Value::from(value);
+        *self = serde_json::from_value(all).map_err(|_| format!("{value} is too large for {name}"))?;
+        Ok(())
+    }
+}
