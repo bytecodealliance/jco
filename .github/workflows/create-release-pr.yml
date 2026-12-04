@@ -15,6 +15,7 @@ on:
           - jco-transpile
           - jco-cm-runtime
           - jco-std
+          - jco-node-wasmtime
           - js-component-bindgen
           - preview1-shim
           - preview2-shim
@@ -53,14 +54,14 @@ jobs:
           fallback: none
 
       - name: Install cargo-get
-        if: inputs.project == 'js-component-bindgen'
+        if: inputs.project == 'jco-node-wasmtime' || inputs.project == 'js-component-bindgen'
         uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: cargo-get@1.4.0
           fallback: cargo-binstall
 
       - name: Install cargo-edit
-        if: inputs.project == 'js-component-bindgen' || inputs.project == 'jco-node-fs'
+        if: inputs.project == 'jco-node-wasmtime' || inputs.project == 'js-component-bindgen' || inputs.project == 'jco-node-fs'
         uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
         with:
           tool: cargo-edit@0.13.14
@@ -155,9 +156,9 @@ jobs:
               export CURRENT_VERSION;
               export IS_JS_PROJECT=true;
               ;;
-            js-component-bindgen)
+            jco-node-wasmtime|js-component-bindgen)
               export PROJECT_DIR="$PWD/crates/$PROJECT";
-              CURRENT_VERSION="$(cargo get  package.version --terminator Nul --entry=crates/js-component-bindgen)";
+              CURRENT_VERSION="$(cargo get package.version --terminator Nul --entry="$PROJECT_DIR")";
               export CURRENT_VERSION;
               export IS_RUST_PROJECT=true;
               ;;

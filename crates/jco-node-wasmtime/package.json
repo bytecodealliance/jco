@@ -1,0 +1,15 @@
+{
+  "name": "jco-node-host-tests",
+  "private": true,
+  "description": "Conformance tests for the jco-node host plugin.",
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}

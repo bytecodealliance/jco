@@ -1,0 +1,7 @@
+package cosmonic:jco-node-host@0.1.0;
+
+/// Everything the plugin serves: the host side of `jco:node@0.1.0`.
+world imports {
+    import jco:node/console@0.1.0;
+    import jco:node/crypto-kdf@0.1.0;
+}
