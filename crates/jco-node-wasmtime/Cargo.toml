@@ -1,0 +1,116 @@
+[package]
+name = "jco-node-wasmtime"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+description = "The host side of jco:node@0.1.0 as a Wasmtime library for running components that use Node.js builtins."
+license = "Apache-2.0"
+repository = "https://github.com/bytecodealliance/jco"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "jco-node-run"
+path = "src/bin/jco-node-run/main.rs"
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+bytes = "1"
+h2 = "0.4"
+hkdf = "0.12"
+http = "1"
+httparse = "1"
+# The `Date` header of HTTP/1 responses.
+httpdate = "1"
+hmac = "0.12"
+# The identifier of each DNS query, which must not be guessable.
+getrandom = "0.3"
+libc = "0.2"
+# `node:ffi`: the platform loader, and calls laid out by libffi rather than by hand. libffi is
+# built from its bundled source, which needs `make` and a C compiler.
+libffi = "5"
+libloading = "0.8"
+# Opening below a directory without following a link (`openat2`), for confined paths.
+rustix = { version = "1", features = ["fs"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+scrypt = { version = "0.11", default-features = false }
+sha1 = "0.10"
+sha2 = "0.10"
+sha3 = "0.10"
+socket2 = { version = "0.6", features = ["all"] }
+# The machine-level figures of `node:os` alone: CPUs, memory, load, interfaces and uptime.
+sysinfo = "0.32"
+wasmtime = { version = "48.0.10", default-features = false, features = ["component-model", "async", "anyhow"] }
+wasmtime-wasi = { version = "48", default-features = false, features = ["p2"] }
+# The p2 `wasi:tls@0.2.0-draft` that `jco:node/tls` hands its connections out as; the same crate
+# wash-runtime's `wasi-tls` feature uses for p3.
+wasmtime-wasi-tls = { version = "48", default-features = false, features = ["p2", "rustls"] }
+rustls = "0.23"
+tokio-rustls = "0.26"
+# Mozilla's roots as whole certificates: what connections trust by default, and what
+# `tls.getCACertificates("bundled")` lists.
+webpki-root-certs = "1"
+# Wipes the private keys a secure context holds once it is released.
+zeroize = "1"
+# Node-shaped certificates (`getPeerCertificate`), PEM output, and the system store for
+# `tls.getCACertificates`.
+x509-parser = "0.18"
+base64 = "0.22"
+rustls-native-certs = "0.8"
+# Typed, bounded reading of the structured-value graphs `v8` exchanges with the guest.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "time", "sync", "process", "fs"] }
+# The command line of `jco-node-run`.
+pico-args = "0.5"
+tracing = "0.1"
+# Host names, as wash-runtime's socket policy takes them.
+url = "2"
+wash-runtime = { version = "2.13.0", default-features = false, features = ["wasi-tls"] }
+libz-rs-sys = "0.6"
+brotli = "8"
+zstd-safe = "7"
+# `session` and `column_metadata` regenerate the bindings at build time, which needs libclang.
+libsqlite3-sys = { version = "0.35", features = ["bundled", "session", "column_metadata"] }
+
+[dev-dependencies]
+wat = "~1.254.0"
+# Certificates for the TLS tests, and a clock their timeout tests can advance.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+tokio = { version = "1", features = ["test-util"] }
+
+# The runner compiles each component with Cranelift when it starts. Unoptimized, Cranelift takes
+# minutes over a StarlingMonkey-based component; optimized, seconds. These are the crates on that
+# path, so a dev build stays quick to produce and is still usable.
+[profile.dev.package.cranelift-codegen]
+opt-level = 3
+[profile.dev.package.cranelift-frontend]
+opt-level = 3
+[profile.dev.package.cranelift-entity]
+opt-level = 3
+[profile.dev.package.cranelift-bforest]
+opt-level = 3
+[profile.dev.package.cranelift-bitset]
+opt-level = 3
+[profile.dev.package.cranelift-control]
+opt-level = 3
+[profile.dev.package.regalloc2]
+opt-level = 3
+[profile.dev.package.wasmparser]
+opt-level = 3
+[profile.dev.package.wasmtime-environ]
+opt-level = 3
+[profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 3
+[profile.dev.package.gimli]
+opt-level = 3
+[profile.dev.package.object]
+opt-level = 3
+[profile.dev.package.hashbrown]
+opt-level = 3
+[profile.dev.package.smallvec]
+opt-level = 3
+[profile.dev.package.rustc-hash]
+opt-level = 3
