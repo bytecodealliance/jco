@@ -45,6 +45,14 @@
         "./component": {
             "types": "./dist/browser.d.ts",
             "default": "./dist/browser.js"
+        },
+        "./bundle": {
+            "types": "./dist/bundle.d.ts",
+            "default": "./dist/bundle.js"
+        },
+        "./node-builtins": {
+            "types": "./dist/node-builtins/index.d.ts",
+            "default": "./dist/node-builtins/index.js"
         }
     },
     "scripts": {
