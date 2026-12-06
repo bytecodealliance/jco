@@ -1,11 +1,12 @@
 use std::collections::VecDeque;
-use std::fs::metadata;
-use std::path::PathBuf;
+use std::fs::{self, metadata};
+use std::path::{Path, PathBuf};
 
+use anyhow::Context;
 use wasm_encoder::{Encode, Section};
 use wasm_metadata::Producers;
 use wit_component::{ComponentEncoder, DecodedWasm, WitPrinter};
-use wit_parser::{Resolve, WorldItem, WorldKey};
+use wit_parser::{PackageId, Resolve, UnresolvedPackageGroup, WorldItem, WorldKey};
 
 mod bindings {
     use super::WasmToolsJs;
@@ -19,6 +20,65 @@ use bindings::exports::local::wasm_tools::tools::{
     EmbedOpts, EnabledFeatureSet, Guest, InterfaceMetadata, ModuleMetaType, ModuleMetadata,
     ProducersFields, SemverVersion, StringEncoding, WitMetadata, WitSpecifier,
 };
+
+/// Resolve a single WIT file with the packages in its sibling `deps` directory.
+fn push_file_with_sibling_deps(resolve: &mut Resolve, path: &Path) -> anyhow::Result<PackageId> {
+    let deps_dir = path.with_file_name("deps");
+    if !deps_dir.is_dir() {
+        return resolve.push_file(path);
+    }
+
+    let contents =
+        fs::read(path).with_context(|| format!("failed to read WIT [{}]", path.display()))?;
+    if wat::Detect::from_bytes(&contents).is_wasm() {
+        return resolve.push_file(path);
+    }
+    let main = parse_wit_file(path, &contents)?;
+
+    let mut entries = deps_dir
+        .read_dir()
+        .and_then(|entries| entries.collect::<std::io::Result<Vec<_>>>())
+        .with_context(|| {
+            format!(
+                "failed to read dependency directory [{}]",
+                deps_dir.display()
+            )
+        })?;
+    entries.sort_by_key(|entry| entry.file_name());
+
+    // Resolve source packages together so dependencies can refer to each other
+    // regardless of their filenames. Encoded packages are already resolved.
+    let mut dependencies = Vec::new();
+    for entry in entries {
+        let entry_path = entry.path();
+        if entry_path.metadata()?.is_dir() {
+            dependencies.push(UnresolvedPackageGroup::parse_dir(&entry_path)?);
+        } else if matches!(
+            entry_path.extension().and_then(|ext| ext.to_str()),
+            Some("wit") | Some("wat") | Some("wasm")
+        ) {
+            let contents = fs::read(&entry_path).with_context(|| {
+                format!("failed to read WIT dependency [{}]", entry_path.display())
+            })?;
+            if wat::Detect::from_bytes(&contents).is_wasm() {
+                resolve.push_file(&entry_path)?;
+            } else {
+                dependencies.push(parse_wit_file(&entry_path, &contents)?);
+            }
+        }
+    }
+
+    Ok(resolve.push_groups(main, dependencies)?)
+}
+
+fn parse_wit_file(path: &Path, contents: &[u8]) -> anyhow::Result<UnresolvedPackageGroup> {
+    let text = std::str::from_utf8(contents)
+        .with_context(|| format!("WIT file is not valid UTF-8 [{}]", path.display()))?;
+    UnresolvedPackageGroup::parse(path, text).map_err(|(source_map, error)| {
+        let rendered = error.render(&source_map);
+        anyhow::Error::from(error).context(rendered)
+    })
+}
 
 struct WasmToolsJs;
 
@@ -91,7 +151,8 @@ impl Guest for WasmToolsJs {
                 let wit_path_meta =
                     metadata(&path).map_err(|e| format!("failed to get path metadata: {e}"))?;
                 if wit_path_meta.is_file() {
-                    resolve.push_file(path).map_err(|e| e.to_string())?
+                    push_file_with_sibling_deps(&mut resolve, Path::new(&path))
+                        .map_err(|e| e.to_string())?
                 } else {
                     resolve.push_dir(path).map_err(|e| e.to_string())?.0
                 }

@@ -5,6 +5,7 @@ import { assert, suite, test } from 'vitest';
 import { componentWitMetadataForWorld } from '../src/wasm-tools.js';
 
 const witPath = fileURLToPath(new URL('./fixtures/wit/world-metadata/world-metadata.wit', import.meta.url));
+const proxyDirectory = new URL('./fixtures/wit/wasi-http-proxy/', import.meta.url);
 
 const PACKAGED = {
     namespace: 'local',
@@ -33,5 +34,19 @@ suite('WIT world metadata', () => {
             { namespace: undefined, package: undefined, interface: 'api', version: undefined },
             PACKAGED,
         ]);
+    });
+
+    test.concurrent('resolves sibling WIT packages and their dependencies from a file path', async () => {
+        const directory = { tag: 'path', val: fileURLToPath(proxyDirectory) } as const;
+        const file = { tag: 'path', val: fileURLToPath(new URL('wasi-http.wit', proxyDirectory)) } as const;
+        const metadata = await componentWitMetadataForWorld(file, 'command-extended');
+
+        assert.isTrue(
+            metadata.exports.some(
+                ({ namespace, package: packageName, interface: name }) =>
+                    namespace === 'wasi' && packageName === 'http' && name === 'incoming-handler',
+            ),
+        );
+        assert.deepStrictEqual(metadata, await componentWitMetadataForWorld(directory, 'command-extended'));
     });
 });
