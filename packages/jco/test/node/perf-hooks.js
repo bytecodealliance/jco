@@ -14,11 +14,18 @@ const perfHooksModule = fileURLToPath(
     new URL("../../../jco-std/dist/wasi/0.2.x/node/24.x.x/perf-hooks.js", import.meta.url),
 );
 
-test("resolves perf_hooks without unrelated capabilities and leaves bare imports alone", () => {
+test("resolves perf_hooks without unrelated capabilities, bare or node:-prefixed", async () => {
     const withRequiredWitImports = vi.fn();
     const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { perfHooksModule, withRequiredWitImports });
-    expect(plugin.resolveId("node:perf_hooks")).toBe("\0jco-node-builtin:node:perf_hooks");
-    expect(plugin.resolveId("perf_hooks")).toBeNull();
+    const id = "\0jco-node-builtin:node:perf_hooks";
+    expect(plugin.resolveId("node:perf_hooks")).toBe(id);
+    expect(await plugin.resolveId.call({ resolve: async () => null }, "perf_hooks")).toBe(id);
+    expect(
+        await plugin.resolveId.call(
+            { resolve: async () => ({ id: "/app/node_modules/impostor/index.js" }) },
+            "perf_hooks",
+        ),
+    ).toBeNull();
     expect(plugin.resolveId("node:perf_hooks/unknown")).toBeNull();
     expect(withRequiredWitImports).not.toHaveBeenCalled();
 });
