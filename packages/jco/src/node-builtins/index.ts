@@ -227,6 +227,7 @@ const BARE_SPECIFIER_BUILTINS = new Set([
     "path",
     "path/posix",
     "path/win32",
+    "perf_hooks",
     "assert",
     "assert/strict",
     "fs",
