@@ -1,4 +1,4 @@
-//! Command-line parsing for `jco-node-run`.
+//! Command-line parsing for `test-jco-node-run`.
 
 use std::{collections::HashMap, ffi::OsString, path::PathBuf};
 
@@ -8,7 +8,7 @@ use pico_args::Arguments;
 use serde_json::Value;
 
 pub(crate) const USAGE: &str = "\
-Usage: jco-node-run <component.wasm> [options]
+Usage: test-jco-node-run --run-component <component.wasm> [options]
 
 Options:
   --grant <list>        jco:node interfaces to grant, comma separated, or `all`
@@ -126,8 +126,7 @@ pub(crate) fn parse(arguments: Vec<OsString>) -> anyhow::Result<Command> {
     Ok(Command::Run(Box::new(options)))
 }
 
-#[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn run(arguments: &[&str]) -> anyhow::Result<Options> {
@@ -137,8 +136,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn parses_grants_and_limits() -> anyhow::Result<()> {
+    pub(crate) fn parses_grants_and_limits() -> anyhow::Result<()> {
         let options = run(&[
             "--grant",
             "console",
@@ -163,8 +161,7 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn mistakes_are_named() {
+    pub(crate) fn mistakes_are_named() {
         let message = |arguments: &[&str]| run(arguments).err().map(|error| format!("{error:#}")).unwrap_or_default();
         assert!(message(&[]).starts_with("no component given"));
         assert!(message(&["a.wasm", "b.wasm"]).starts_with("only one component"));
