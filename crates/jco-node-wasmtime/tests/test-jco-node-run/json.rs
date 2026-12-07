@@ -1,6 +1,6 @@
 //! JSON at the edge of a component call.
 //!
-//! `jco-node-run` takes an export's arguments as JSON and prints its result as JSON, using the
+//! `test-jco-node-run` takes an export's arguments as JSON and prints its result as JSON, using the
 //! same value mapping Jco's JavaScript bindings use, so a test written against a transpiled
 //! component reads the same against this host: record fields are camelCase, an `option` is the
 //! value or `null`, a `variant` is `{ "tag", "val" }`, and a `result` is the payload on success.
@@ -206,19 +206,16 @@ pub(crate) fn from_json(value: &Value, ty: &Type) -> anyhow::Result<Val> {
     })
 }
 
-#[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    #[test]
-    fn names_follow_the_javascript_bindings() {
+    pub(crate) fn names_follow_the_javascript_bindings() {
         assert_eq!(camel_case("sync-contents"), "syncContents");
         assert_eq!(camel_case("run"), "run");
         assert_eq!(camel_case("atime-ms"), "atimeMs");
     }
 
-    #[test]
-    fn records_options_and_results_flatten() {
+    pub(crate) fn records_options_and_results_flatten() {
         let value = Val::Record(vec![
             ("is-file".into(), Val::Bool(true)),
             ("missing".into(), Val::Option(None)),
