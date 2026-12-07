@@ -66,9 +66,9 @@ export async function loadBundleConfig(configPath: string): Promise<RolldownOpti
  * Bundle a JavaScript or TypeScript component entry point into the single ES
  * module expected by ComponentizeJS.
  *
- * `aliases` and `plugins` are intentionally exposed for Jco-owned source
- * adapters, such as future runtime compatibility modules. The output shape is
- * kept internal because ComponentizeJS accepts exactly one ES module.
+ * `aliases` and `plugins` let a caller add its own source adapters beside
+ * Jco's, such as runtime compatibility modules. The output shape is fixed
+ * because ComponentizeJS accepts exactly one ES module.
  *
  * @param {string} entryPath
  * @param {{

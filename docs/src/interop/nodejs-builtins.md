@@ -54,6 +54,52 @@ Application source should keep its normal `node:` imports. Direct imports of the
 underlying `jco-std` implementation are not the recommended application-facing
 interface for Node.js compatibility.
 
+### Custom bundling pipelines
+
+A tool that needs more control than `jco componentize --bundle` offers, for example to
+order its own Rolldown plugins around Jco's or to replace the module behind a built-in,
+can run the same steps through three package entry points:
+
+| Entry point                           | Provides                                                              |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| `@bytecodealliance/jco/bundle`        | `bundleComponentSource`, `bundleComponentChunk`, `engineCompatPlugin` |
+| `@bytecodealliance/jco/node-builtins` | `nodeBuiltinPlugin`, `nodeGlobals`, `injectNodeWitImports`            |
+| `@bytecodealliance/jco/componentize`  | `componentize`, `worldMetadataFor`                                    |
+
+> [!WARNING]
+> These entry points are experimental, like the rest of Node.js built-in
+> compatibility. Their exports and options may change incompatibly without a
+> semver-major release.
+
+The built-in plugin reports each WIT import the bundle needs. Those imports must be
+added to the world before the bundle is componentized:
+
+```js
+import { writeFile } from 'node:fs/promises';
+
+import { bundleComponentSource, engineCompatPlugin } from '@bytecodealliance/jco/bundle';
+import { componentize, worldMetadataFor } from '@bytecodealliance/jco/componentize';
+import { injectNodeWitImports, nodeBuiltinPlugin, nodeGlobals } from '@bytecodealliance/jco/node-builtins';
+
+const requirements = [];
+const source = await bundleComponentSource('app.js', {
+    inject: nodeGlobals(),
+    plugins: [
+        // Plugins listed before Jco's see each import first.
+        nodeBuiltinPlugin(await worldMetadataFor('wit', 'app'), {
+            withRequiredWitImports: (requirement) => requirements.push(requirement),
+        }),
+        engineCompatPlugin(),
+    ],
+});
+
+// Edits the world in place and installs the WIT packages it now depends on.
+await injectNodeWitImports('wit', 'app', requirements);
+
+await writeFile('app.bundle.js', source);
+await componentize('app.bundle.js', { wit: 'wit', worldName: 'app', out: 'app.wasm' });
+```
+
 ## Implementation selection
 
 Resolution follows a deliberate quality order:

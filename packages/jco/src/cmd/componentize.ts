@@ -158,11 +158,11 @@ const STARLINGMONKEY_OPTIONS: Array<keyof Omit<ComponentizeOptions, "wit" | "wor
 ];
 
 /**
- * Detect whether the WIT of a given component contains an older version of
- * `wasi:http` which necessitates an older version of `componentize-js`
+ * Read the imports and exports of a WIT world, as `nodeBuiltinPlugin` expects them.
  *
- * @param {string} witPath
- * @returns bool
+ * @param {string} witPath - WIT file or directory containing the world
+ * @param {string} [worldName] - world to read, when the package declares more than one
+ * @returns {Promise<WorldMetadata>}
  */
 export async function worldMetadataFor(witPath: string, worldName?: string): Promise<WorldMetadata> {
     const directory = await isolateWitFile(witPath);

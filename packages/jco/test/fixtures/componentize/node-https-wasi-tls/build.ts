@@ -1,10 +1,14 @@
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bundleComponentSource } from "../../../../dist/bundle.js";
-import { componentize } from "../../../../dist/cmd/componentize.js";
-import { nodeBuiltinPlugin, nodeGlobals } from "../../../../dist/node-builtins/index.js";
-import { injectNodeWitImports, type NodeWitRequirement } from "../../../../dist/node-wit.js";
+import { bundleComponentSource } from "@bytecodealliance/jco/bundle";
+import { componentize } from "@bytecodealliance/jco/componentize";
+import {
+    injectNodeWitImports,
+    nodeBuiltinPlugin,
+    nodeGlobals,
+    type NodeWitRequirement,
+} from "@bytecodealliance/jco/node-builtins";
 import { transpileBytes, writeFiles } from "@bytecodealliance/jco-transpile";
 import { componentWit } from "@bytecodealliance/jco-transpile/wasm-tools";
 
