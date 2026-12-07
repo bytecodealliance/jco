@@ -1,5 +1,7 @@
 import hooks, { performance, PerformanceMark, PerformanceObserver, timerify } from "node:perf_hooks";
 import * as namespace from "node:perf_hooks";
+import bare from "perf_hooks";
+import { required } from "./required.cjs";
 
 export function run() {
     performance.clearMarks();
@@ -54,6 +56,7 @@ export function run() {
     return JSON.stringify({
         observation,
         identity: hooks.performance === performance && namespace.performance === performance,
+        bare: bare.performance === performance && required.performance === performance,
         markClass: start instanceof PerformanceMark,
         zeroStart: start.startTime,
         duration: measure.duration,

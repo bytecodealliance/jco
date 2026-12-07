@@ -936,6 +936,7 @@ describe.concurrent("Node builtin adapters", () => {
             "dns/promises",
             "string_decoder",
             "os",
+            "perf_hooks",
         ]) {
             expect(await resolveBare(plugin, specifier, INSTALLED), specifier).toBeNull();
         }

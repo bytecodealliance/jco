@@ -59,6 +59,7 @@ test.each(["starlingmonkey", "quickjs"])(
         expect(JSON.parse(component.run())).toEqual({
             observation: backend === "quickjs" ? "ERR_JCO_UNSUPPORTED_NODE_API" : true,
             identity: true,
+            bare: true,
             markClass: true,
             zeroStart: 0,
             duration: 7,
