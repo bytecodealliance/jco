@@ -93,7 +93,7 @@ fn interfaces(grants: &[Capability]) -> WitInterface {
 /// Build the workload containing the component and its configured grants.
 fn workload(options: &Options, bytes: Vec<u8>) -> Workload {
     Workload {
-        name: "jco-node-run".into(),
+        name: "test-jco-node-run".into(),
         namespace: "default".into(),
         annotations: HashMap::new(),
         owner: None,
@@ -117,7 +117,7 @@ impl Session {
         let plugin: Arc<dyn HostPlugin> = Arc::new(JcoNode::new().with_limits(options.limits.clone()));
         let plugins = HashMap::from([(PLUGIN_ID, plugin)]);
         let resolved = engine
-            .initialize_workload("jco-node-run", workload(options, bytes))
+            .initialize_workload("test-jco-node-run", workload(options, bytes))
             .await?
             .resolve(Some(&plugins), &Default::default(), &HostRef::detached(), &Default::default())
             .await?;

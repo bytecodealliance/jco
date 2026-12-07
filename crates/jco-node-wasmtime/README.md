@@ -63,25 +63,10 @@ Use a comma-separated `deny` list to keep interfaces linked while refusing calls
 `deny: '*'` refuses all Node host calls, and a deny entry takes precedence over any grant.
 Use `JcoNode::with_limits` to configure instance limits.
 
-## Run a component
-
-Build `jco-node-run` with `cargo build --locked` from this crate.
-Call a component export by name, optionally using `interface#function` for an interface export.
-The runner prints the JSON result to stdout, alongside any guest stdout.
-
-```console
-jco-node-run component.wasm --grant console --invoke run --args '[]'
-```
-
-For a session, pass an inherited descriptor with `--reply-fd` and send one JSON request per line on stdin, for example `{"call":"run","args":[]}`.
-Replies go to the supplied descriptor and the guest retains stdout and stderr.
-The runner accepts `--env KEY=VALUE`, `--inherit-env`, and KDF limits such as `--limit kdf.max_scrypt_work=1048576`.
-Without `--grant`, both Node interfaces refuse calls.
-
 ## Build and test
 
 Use Rust 1.98 or newer, Node.js 24, pnpm, and a C compiler.
-The runner uses Unix file descriptors.
+The conformance harness uses Unix file descriptors for guest sessions.
 From the Jco repository root, install and build the JavaScript tooling.
 
 ```sh
@@ -92,5 +77,7 @@ npm ci --no-audit --no-fund
 cargo test --locked
 ```
 
-The Vitest fixture componentizes the Jco console guest and runs it with and without the console grant.
+`test-jco-node-run` is the Cargo integration-test target for the conformance harness.
+It starts Vitest, which componentizes the Jco console fixture and calls its exports in subprocesses with and without the console grant.
+Run the harness on its own with `cargo test --locked --test test-jco-node-run`.
 Set `JCO_DIR` to use a different built Jco checkout.
