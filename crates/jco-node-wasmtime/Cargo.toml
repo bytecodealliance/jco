@@ -1,0 +1,76 @@
+[package]
+name = "jco-node-wasmtime"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+description = "The host side of jco:node@0.1.0 as a Wasmtime library for running components that use Node.js builtins."
+license = "Apache-2.0"
+repository = "https://github.com/bytecodealliance/jco"
+
+[lib]
+path = "src/lib.rs"
+
+[[test]]
+name = "test-jco-node-run"
+path = "tests/test-jco-node-run/main.rs"
+harness = false
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+bytes = "1"
+hkdf = "0.12"
+hmac = "0.12"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+scrypt = { version = "0.11", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+sha3 = "0.10"
+tokio = { version = "1", features = ["rt", "sync"] }
+wash-runtime = { version = "2.13.0", default-features = false, features = ["wasi-tls"] }
+wasmtime = { version = "48.0.10", default-features = false, features = ["component-model", "async", "anyhow"] }
+wasmtime-wasi = { version = "48", default-features = false, features = ["p2"] }
+wasmtime-wasi-tls = { version = "48", default-features = false, features = ["p2", "rustls"] }
+
+[dev-dependencies]
+libc = "0.2"
+libtest-mimic = "0.8"
+pico-args = "0.5"
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread"] }
+wat = "~1.254.0"
+
+# The runner compiles each component with Cranelift when it starts. Unoptimized, Cranelift takes
+# minutes over a StarlingMonkey-based component; optimized, seconds. These are the crates on that
+# path, so a dev build stays quick to produce and is still usable.
+[profile.dev.package.cranelift-codegen]
+opt-level = 3
+[profile.dev.package.cranelift-frontend]
+opt-level = 3
+[profile.dev.package.cranelift-entity]
+opt-level = 3
+[profile.dev.package.cranelift-bforest]
+opt-level = 3
+[profile.dev.package.cranelift-bitset]
+opt-level = 3
+[profile.dev.package.cranelift-control]
+opt-level = 3
+[profile.dev.package.regalloc2]
+opt-level = 3
+[profile.dev.package.wasmparser]
+opt-level = 3
+[profile.dev.package.wasmtime-environ]
+opt-level = 3
+[profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 3
+[profile.dev.package.gimli]
+opt-level = 3
+[profile.dev.package.object]
+opt-level = 3
+[profile.dev.package.hashbrown]
+opt-level = 3
+[profile.dev.package.smallvec]
+opt-level = 3
+[profile.dev.package.rustc-hash]
+opt-level = 3
