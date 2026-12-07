@@ -659,10 +659,6 @@ importers:
       oxc-minify:
         specifier: ^0.151.0
         version: 0.151.0
-    optionalDependencies:
-      '@bytecodealliance/jco-cm-runtime':
-        specifier: workspace:^
-        version: link:../jco-cm-runtime
     devDependencies:
       '@bytecodealliance/componentize-js':
         specifier: 'catalog:'
@@ -697,6 +693,10 @@ importers:
       which:
         specifier: 'catalog:'
         version: 2.0.2
+    optionalDependencies:
+      '@bytecodealliance/jco-cm-runtime':
+        specifier: workspace:^
+        version: link:../jco-cm-runtime
 
   packages/preview1-shim:
     dependencies:
@@ -4188,8 +4188,8 @@ packages:
       typescript:
         optional: true
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   dargs@8.1.0:
@@ -6762,7 +6762,7 @@ snapshots:
   '@modelcontextprotocol/client@2.3.0':
     dependencies:
       '@modelcontextprotocol/core': 2.3.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       jose: 6.2.15
@@ -8334,7 +8334,7 @@ snapshots:
     optionalDependencies:
       typescript: 7.0.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -8466,7 +8466,7 @@ snapshots:
   execa@9.6.1:
     dependencies:
       '@sindresorhus/merge-streams': 4.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       figures: 6.1.0
       get-stream: 9.0.1
       human-signals: 8.0.1
