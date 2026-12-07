@@ -47,12 +47,16 @@
             "default": "./dist/browser.js"
         },
         "./bundle": {
-            "types": "./dist/bundle.d.ts",
-            "default": "./dist/bundle.js"
+            "types": "./dist/exports/bundle.d.ts",
+            "default": "./dist/exports/bundle.js"
+        },
+        "./componentize": {
+            "types": "./dist/exports/componentize.d.ts",
+            "default": "./dist/exports/componentize.js"
         },
         "./node-builtins": {
-            "types": "./dist/node-builtins/index.d.ts",
-            "default": "./dist/node-builtins/index.js"
+            "types": "./dist/exports/node-builtins.d.ts",
+            "default": "./dist/exports/node-builtins.js"
         }
     },
     "scripts": {
