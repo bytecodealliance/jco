@@ -1,0 +1,15 @@
+{
+  "name": "jco-node-host-tests",
+  "private": true,
+  "description": "Conformance and example suites for the jco-node host plugin; `cargo test` runs them.",
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}
