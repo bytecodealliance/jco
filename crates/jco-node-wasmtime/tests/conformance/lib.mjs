@@ -1,5 +1,5 @@
 // Shared pieces of the conformance suite: build a Jco fixture into a component, and run it on
-// the Rust host through `jco-node-run`.
+// the Rust host through the `test-jco-node-run` Cargo test target.
 //
 // The fixtures and their expectations are Jco's own (packages/jco/test/fixtures/componentize and
 // packages/jco/test/node). Nothing is copied here: fixtures are componentized from a Jco checkout
@@ -23,21 +23,22 @@ const JCO_DIR = resolve(process.env.JCO_DIR ?? join(project, "../.."));
 const JCO = join(JCO_DIR, "packages/jco/dist/jco.js");
 const FIXTURES = join(JCO_DIR, "packages/jco/test/fixtures/componentize");
 
-/** The runner under test. */
-const RUNNER = resolve(process.env.JCO_NODE_RUN ?? join(project, "target/debug/jco-node-run"));
+/** Locate the guest subprocess executable supplied by the Cargo test target. */
+function testRunner() {
+    const runner = process.env.JCO_NODE_TEST_RUNNER;
+    if (!runner || !existsSync(runner)) {
+        throw new Error("run cargo test --test test-jco-node-run to build and start the conformance harness");
+    }
+    return resolve(runner);
+}
 
 /** Built components are kept between runs; componentizing one takes about half a minute. */
 const CACHE = resolve(process.env.JCO_NODE_COMPONENT_CACHE ?? join(project, "target/conformance"));
 
-/** Check that the Jco CLI and the runner have been built. */
+/** Check that the Jco CLI has been built. */
 function requireToolchain() {
-    for (const [path, hint] of [
-        [JCO, "set JCO_DIR to a jco checkout with packages/jco built"],
-        [RUNNER, "run `cargo build` first, or set JCO_NODE_RUN"],
-    ]) {
-        if (!existsSync(path)) {
-            throw new Error(`${path} not found: ${hint}`);
-        }
+    if (!existsSync(JCO)) {
+        throw new Error(`${JCO} not found: set JCO_DIR to a Jco checkout with packages/jco built`);
     }
 }
 
@@ -184,7 +185,7 @@ class Session {
     stderr = "";
 
     constructor(wasm, options = {}) {
-        this.#child = spawn(RUNNER, [...runnerArgs(wasm, options), "--reply-fd", "3"], {
+        this.#child = spawn(testRunner(), ["--run-component", ...runnerArgs(wasm, options), "--reply-fd", "3"], {
             stdio: ["pipe", "pipe", "pipe", "pipe"],
         });
         this.#child.stdout.on("data", (chunk) => (this.stdout += chunk));

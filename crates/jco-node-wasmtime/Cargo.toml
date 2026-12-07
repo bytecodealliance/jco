@@ -10,9 +10,10 @@ repository = "https://github.com/bytecodealliance/jco"
 [lib]
 path = "src/lib.rs"
 
-[[bin]]
-name = "jco-node-run"
-path = "src/bin/jco-node-run/main.rs"
+[[test]]
+name = "test-jco-node-run"
+path = "tests/test-jco-node-run/main.rs"
+harness = false
 
 [dependencies]
 anyhow = "1"
@@ -20,23 +21,24 @@ async-trait = "0.1"
 bytes = "1"
 hkdf = "0.12"
 hmac = "0.12"
-libc = "0.2"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
-pico-args = "0.5"
 scrypt = { version = "0.11", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
 sha2 = "0.10"
 sha3 = "0.10"
-tokio = { version = "1", features = ["rt-multi-thread", "io-util", "io-std", "sync"] }
+tokio = { version = "1", features = ["rt", "sync"] }
 wash-runtime = { version = "2.13.0", default-features = false, features = ["wasi-tls"] }
 wasmtime = { version = "48.0.10", default-features = false, features = ["component-model", "async", "anyhow"] }
 wasmtime-wasi = { version = "48", default-features = false, features = ["p2"] }
 wasmtime-wasi-tls = { version = "48", default-features = false, features = ["p2", "rustls"] }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros"] }
+libc = "0.2"
+libtest-mimic = "0.8"
+pico-args = "0.5"
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread"] }
 wat = "~1.254.0"
 
 # The runner compiles each component with Cranelift when it starts. Unoptimized, Cranelift takes
