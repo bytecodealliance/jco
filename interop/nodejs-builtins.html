@@ -40,7 +40,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "../searchindex-532450e5.js";
+            window.path_to_searchindex_js = "../searchindex-896fdf4e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-e0c14f52.js"></script>
@@ -228,6 +228,54 @@ the guest JavaScript before <a href="https://github.com/bytecodealliance/Compone
 <p>Application source should keep its normal <code>node:</code> imports. Direct imports of the
 underlying <code>jco-std</code> implementation are not the recommended application-facing
 interface for Node.js compatibility.</p>
+<h3 id="custom-bundling-pipelines"><a class="header" href="#custom-bundling-pipelines">Custom bundling pipelines</a></h3>
+<p>A tool that needs more control than <code>jco componentize --bundle</code> offers, for example to
+order its own Rolldown plugins around Jco’s or to replace the module behind a built-in,
+can run the same steps through three package entry points:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Entry point</th><th>Provides</th></tr>
+</thead>
+<tbody>
+<tr><td><code>@bytecodealliance/jco/bundle</code></td><td><code>bundleComponentSource</code>, <code>bundleComponentChunk</code>, <code>engineCompatPlugin</code></td></tr>
+<tr><td><code>@bytecodealliance/jco/node-builtins</code></td><td><code>nodeBuiltinPlugin</code>, <code>nodeGlobals</code>, <code>injectNodeWitImports</code></td></tr>
+<tr><td><code>@bytecodealliance/jco/componentize</code></td><td><code>componentize</code>, <code>worldMetadataFor</code></td></tr>
+</tbody>
+</table>
+</div>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p>These entry points are experimental, like the rest of Node.js built-in
+compatibility. Their exports and options may change incompatibly without a
+semver-major release.</p>
+</blockquote>
+<p>The built-in plugin reports each WIT import the bundle needs. Those imports must be
+added to the world before the bundle is componentized:</p>
+<pre><code class="language-js">import { writeFile } from 'node:fs/promises';
+
+import { bundleComponentSource, engineCompatPlugin } from '@bytecodealliance/jco/bundle';
+import { componentize, worldMetadataFor } from '@bytecodealliance/jco/componentize';
+import { injectNodeWitImports, nodeBuiltinPlugin, nodeGlobals } from '@bytecodealliance/jco/node-builtins';
+
+const requirements = [];
+const source = await bundleComponentSource('app.js', {
+    inject: nodeGlobals(),
+    plugins: [
+        // Plugins listed before Jco's see each import first.
+        nodeBuiltinPlugin(await worldMetadataFor('wit', 'app'), {
+            withRequiredWitImports: (requirement) =&gt; requirements.push(requirement),
+        }),
+        engineCompatPlugin(),
+    ],
+});
+
+// Edits the world in place and installs the WIT packages it now depends on.
+await injectNodeWitImports('wit', 'app', requirements);
+
+await writeFile('app.bundle.js', source);
+await componentize('app.bundle.js', { wit: 'wit', worldName: 'app', out: 'app.wasm' });
+</code></pre>
 <h2 id="implementation-selection"><a class="header" href="#implementation-selection">Implementation selection</a></h2>
 <p>Resolution follows a deliberate quality order:</p>
 <ol>
