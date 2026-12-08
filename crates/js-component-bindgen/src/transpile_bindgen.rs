@@ -1790,7 +1790,7 @@ impl<'a> Instantiator<'a, '_> {
                 .component
                 .import_types
                 .iter()
-                .find(|(_, (impt_name, _))| impt_name == name)
+                .find(|(_, (impt_name, _))| impt_name.as_str() == name.as_str())
             else {
                 match item {
                     WorldItem::Interface { .. } => {
@@ -1816,7 +1816,7 @@ impl<'a> Instantiator<'a, '_> {
                     let import_ty = &self.types[*instance];
                     let iface = &self.resolve.interfaces[*id];
                     for (ty_name, ty) in &iface.types {
-                        match &import_ty.exports.get(ty_name) {
+                        match &import_ty.exports.get(ty_name.as_str()) {
                             None => {}
                             Some(ComponentExtern {
                                 ty: TypeDef::Resource(resource_table_idx),
@@ -2467,6 +2467,8 @@ impl<'a> Instantiator<'a, '_> {
             | Trampoline::BackpressureDec { .. }
             | Trampoline::ResourceTransferOwn
             | Trampoline::ResourceTransferBorrow
+            | Trampoline::ResourceTransferBorrowToOwner
+            | Trampoline::HostcallFuel
             | Trampoline::PrepareCall { .. }
             | Trampoline::StartCall { .. }
             | Trampoline::FutureTransfer
@@ -2607,7 +2609,7 @@ impl<'a> Instantiator<'a, '_> {
                     ExportItem::Index(_) => return false,
                     ExportItem::Name(name) => {
                         let exports = self.modules[*module_idx].exports();
-                        let Some(EntityIndex::Function(index)) = exports.get(name) else {
+                        let Some(EntityIndex::Function(index)) = exports.get(name.as_str()) else {
                             return false;
                         };
                         *index
@@ -2633,7 +2635,7 @@ impl<'a> Instantiator<'a, '_> {
                     ExportItem::Index(EntityIndex::Function(_)) => true,
                     ExportItem::Index(_) => false,
                     ExportItem::Name(name) => matches!(
-                        self.modules[*module_idx].exports().get(name),
+                        self.modules[*module_idx].exports().get(name.as_str()),
                         Some(EntityIndex::Function(_))
                     ),
                 }
@@ -2670,7 +2672,7 @@ impl<'a> Instantiator<'a, '_> {
                     ExportItem::Index(_) => return false,
                     ExportItem::Name(name) => {
                         let exports = self.modules[*module_idx].exports();
-                        let Some(EntityIndex::Function(index)) = exports.get(name) else {
+                        let Some(EntityIndex::Function(index)) = exports.get(name.as_str()) else {
                             return false;
                         };
                         *index
@@ -4438,6 +4440,44 @@ impl<'a> Instantiator<'a, '_> {
                 }
             }
 
+            Trampoline::ResourceTransferBorrowToOwner => {
+                let tables = self.bindgen.intrinsic(Intrinsic::HandleTables);
+                let table_get = self.bindgen.intrinsic_call(
+                    Intrinsic::Resource(ResourceIntrinsic::ResourceTableGet),
+                    "fromTable, handle",
+                );
+                let current_meta = self
+                    .bindgen
+                    .intrinsic_call(Intrinsic::GetGlobalCurrentThreadMetaFn, "");
+                let current_task = self.bindgen.intrinsic_call(
+                    Intrinsic::AsyncTask(AsyncTaskIntrinsic::GetCurrentTask),
+                    "meta.componentIdx, meta.taskID",
+                );
+                let runtime_error = self.bindgen.intrinsic(Intrinsic::WebAssemblyRuntimeError);
+                // FACT enters the receiving task before transferring a borrow.
+                // The owner takes the representation directly, so there is no
+                // destination handle to allocate or drop.
+                uwriteln!(
+                    self.src.js,
+                    r#"
+                        function trampoline{i}(handle, fromTid) {{
+                            const fromTable = {tables}[fromTid];
+                            const {{ rep, own }} = {table_get};
+                            if (own) {{
+                                const meta = {current_meta};
+                                const task = meta && {current_task}?.task;
+                                if (!task) {{
+                                    throw new {runtime_error}('missing resource borrow task');
+                                }}
+                                fromTable[handle * 2]++;
+                                task.addResourceLender(fromTable, handle);
+                            }}
+                            return rep;
+                        }}
+                    "#
+                );
+            }
+
             Trampoline::TaskReturn {
                 results, options, ..
             } => {
@@ -4666,6 +4706,14 @@ impl<'a> Instantiator<'a, '_> {
                             throw new {runtime_error}({message:?});
                         }}
                     "#
+                );
+            }
+
+            Trampoline::HostcallFuel => {
+                // Use Wasmtime's default 128 MiB budget for adapter string copies.
+                uwriteln!(
+                    self.src.js,
+                    "function trampoline{i}() {{ return 128n << 20n; }}"
                 );
             }
 
@@ -5212,7 +5260,7 @@ impl<'a> Instantiator<'a, '_> {
             && let Some(ComponentExtern {
                 ty: TypeDef::Resource(rt_idx),
                 ..
-            }) = types[*inst].exports.get(resource_wit_name)
+            }) = types[*inst].exports.get(resource_wit_name.as_str())
         {
             let rid = types[*rt_idx].unwrap_concrete_ty();
             return self
@@ -5276,6 +5324,7 @@ impl<'a> Instantiator<'a, '_> {
         // Get the world key for the CM import
         let (import_index, path) = &self.component.imports[import];
         let (import_name, _) = &self.component.import_types[*import_index];
+        let import_name = import_name.as_str();
         let world_key = &self.imports[import_name];
 
         // Determine the name of the function
@@ -5288,11 +5337,11 @@ impl<'a> Instantiator<'a, '_> {
                 WorldItem::Interface { id, .. } => {
                     assert_eq!(path.len(), 1);
                     let iface = &self.resolve.interfaces[*id];
-                    let func = &iface.functions[&path[0]];
+                    let func = &iface.functions[path[0].as_str()];
                     (
                         func,
-                        &path[0],
-                        Some(iface.name.as_deref().unwrap_or_else(|| import_name)),
+                        path[0].as_str(),
+                        Some(iface.name.as_deref().unwrap_or(import_name)),
                     )
                 }
                 WorldItem::Type { .. } => unreachable!("unexpected imported world item type"),
@@ -6972,7 +7021,7 @@ impl<'a> Instantiator<'a, '_> {
             let (import_name, import_type_def) = &self.component.import_types[*import_idx];
             let import_world_key = &self
                 .imports
-                .get(import_name)
+                .get(import_name.as_str())
                 .expect("missing import mapping");
             let import_world_item = &self
                 .resolve
@@ -6999,7 +7048,7 @@ impl<'a> Instantiator<'a, '_> {
                                 if let Some(ComponentExtern {
                                     ty: TypeDef::ComponentFunc(type_func_index),
                                     ..
-                                }) = &self.types[*instance_ty].exports.get(fn_name)
+                                }) = &self.types[*instance_ty].exports.get(fn_name.as_str())
                                 {
                                     self.create_resource_fn_map(
                                         iface_fn,
