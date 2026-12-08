@@ -4867,14 +4867,16 @@ impl<'a> Instantiator<'a, '_> {
                 // NOTE: sometimes we may be fed a realloc that isn't a webassembly function at all
                 // but has instead been converted to JS (see 'flavorful' test in test/runtime.js')
                 let realloc_promising = guard(self, &format!("WebAssembly.promising({def})"));
+                let has_jspi = self.has_jspi();
                 uwriteln!(
                     self.src.js_init,
                     r#"
-                      try {{
-                          const realloc{idx}Promising = {realloc_promising};
-                          realloc{idx}Async = async (oldPtr, oldSize, align, newSize) => (await realloc{idx}Promising(oldPtr, oldSize, align, newSize)) >>> 0;
-                      }} catch(err) {{
-                          realloc{idx}Async = realloc{idx};
+                      realloc{idx}Async = realloc{idx};
+                      if ({has_jspi}) {{
+                          try {{
+                              const realloc{idx}Promising = {realloc_promising};
+                              realloc{idx}Async = async (oldPtr, oldSize, align, newSize) => (await realloc{idx}Promising(oldPtr, oldSize, align, newSize)) >>> 0;
+                          }} catch(err) {{}}
                       }}
                     "#
                 );
@@ -4897,13 +4899,15 @@ impl<'a> Instantiator<'a, '_> {
                 // NOTE: sometimes we may be fed a post return fn that isn't a webassembly function
                 // at all but has instead been converted to JS (see 'flavorful' test in test/runtime.js)
                 let post_return_promising = guard(self, &format!("WebAssembly.promising({def})"));
+                let has_jspi = self.has_jspi();
                 uwriteln!(
                     self.src.js_init,
                     r#"
-                      try {{
-                          postReturn{idx}Async = {post_return_promising};
-                      }} catch(err) {{
-                          postReturn{idx}Async = postReturn{idx};
+                      postReturn{idx}Async = postReturn{idx};
+                      if ({has_jspi}) {{
+                          try {{
+                              postReturn{idx}Async = {post_return_promising};
+                          }} catch(err) {{}}
                       }}
                     "#
                 );
@@ -4918,6 +4922,26 @@ impl<'a> Instantiator<'a, '_> {
                 uwriteln!(self.src.js_init, "table{idx} = {def};");
             }
         }
+    }
+
+    /// Return the name of a local that is true when the host has JSPI (`WebAssembly.promising`).
+    ///
+    /// Without JSPI every `WebAssembly.promising` call throws, and with one throw per extracted
+    /// realloc and post-return function a large component takes seconds to initialize. The local
+    /// is declared at its first use, so the host is tested once per instantiation.
+    fn has_jspi(&mut self) -> String {
+        let (name, seen) = self
+            .bindgen
+            .local_names
+            .get_or_create("has JSPI", "hasJspi");
+        let name = name.to_string();
+        if !seen {
+            uwriteln!(
+                self.src.js_init,
+                "const {name} = typeof WebAssembly.promising === 'function';"
+            );
+        }
+        name
     }
 
     /// Return the component instance whose canonical options select a function, such as a
