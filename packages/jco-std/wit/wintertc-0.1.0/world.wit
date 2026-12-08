@@ -1,0 +1,22 @@
+/// Pure algorithms behind jco-std's WinterTC polyfills.
+///
+/// Each interface (one per file) is implemented by one component (`wintertc-<interface>.wasm`),
+/// which imports only WASI 0.3, so it can be composed into any component that imports the
+/// interface.
+///
+/// The interfaces use only strings, bools, integers, `list<u8>`, records and lists of records:
+/// guest toolchains map `result`, `option`, `variant` and `resource` to JavaScript differently, and
+/// the same TypeScript code calls these interfaces on all of them. So failures are `ok` flags,
+/// absent arguments are `has-…` flags, and state lives in tables inside the component, addressed
+/// by `u32` handles (never 0).
+package jco:wintertc@0.1.0;
+
+/// Every interface, as a component using jco-std's WinterTC polyfills imports them. The TypeScript
+/// declarations in `src/wintertc/imports/` are generated from it.
+world wintertc-imports {
+    import url;
+    import compression;
+    import encoding;
+    import urlpattern;
+    import crypto;
+}

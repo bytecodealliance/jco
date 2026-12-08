@@ -1,0 +1,37 @@
+package jco:wintertc@0.1.0;
+
+/// DEFLATE compression and decompression, backing `CompressionStream` and `DecompressionStream`.
+///
+/// Formats are the Compression Streams standard's names: `deflate` (ZLIB, RFC 1950),
+/// `deflate-raw` (RFC 1951) and `gzip` (RFC 1952). A handle stays allocated until `free`.
+interface compression {
+    /// The outcome of a step.
+    record outcome {
+        /// `false` if the input is corrupt, truncated (at finish), or has data after the end of the
+        /// compressed stream; the stream must not be used again (but must still be freed).
+        ok: bool,
+        /// Output bytes, possibly empty. When not `ok` because of data after the end of the
+        /// compressed stream, the output decoded before that data, which is still delivered.
+        bytes: list<u8>,
+        /// Why the step failed, when not `ok`.
+        error: string,
+    }
+
+    /// Start compressing into `format`. Returns 0 for an unknown format.
+    compressor-create: func(format: string) -> u32;
+    /// Start decompressing `format`. Returns 0 for an unknown format.
+    decompressor-create: func(format: string) -> u32;
+
+    /// Feed a chunk to a compressor or decompressor, returning whatever output is ready.
+    push: func(handle: u32, input: list<u8>) -> outcome;
+    /// End the stream, returning the remaining output. For a decompressor, fails if the
+    /// compressed stream has not ended.
+    finish: func(handle: u32) -> outcome;
+    /// Release a handle. Unknown handles are ignored.
+    free: func(handle: u32);
+}
+
+/// The component implementing `compression`.
+world wintertc-compression {
+    export compression;
+}

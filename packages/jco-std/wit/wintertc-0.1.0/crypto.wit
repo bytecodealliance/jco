@@ -1,0 +1,158 @@
+package jco:wintertc@0.1.0;
+
+/// Web Crypto primitives, backing `SubtleCrypto` and `CryptoKey`.
+///
+/// Key material lives in a table inside the component, addressed by `u32` handles (never 0). It
+/// leaves the component only through `export-raw` and `export-jwk`, which refuse keys created as
+/// non-extractable. A handle stays valid until `free-key`.
+///
+/// The component has no randomness source of its own: functions that generate keys take a `seed`
+/// of at least 32 random bytes from the caller, which seeds a ChaCha20 generator inside the
+/// component.
+///
+/// The interface uses only records, strings, booleans, numbers and `list<u8>`, so that every guest
+/// toolchain maps it the same way. Failures are reported in the returned record: `ok` is false and
+/// `error-name` is the `DOMException` name to throw (`NotSupportedError`, `InvalidAccessError`,
+/// `OperationError` or `DataError`).
+///
+/// Hashes are named `SHA-1`, `SHA-256`, `SHA-384` and `SHA-512`; curves `P-256`, `P-384`,
+/// `Ed25519` and `X25519`. Algorithm parameters are checked by the caller as the Web Cryptography
+/// API specifies; these functions check the key material and the parameters that depend on it.
+interface crypto {
+    /// The outcome of an operation returning bytes. `value` is empty on failure.
+    record bytes-outcome {
+        ok: bool,
+        value: list<u8>,
+        error-name: string,
+        message: string,
+    }
+
+    /// The outcome of a verification. `valid` is false on failure.
+    record verify-outcome {
+        ok: bool,
+        valid: bool,
+        error-name: string,
+        message: string,
+    }
+
+    /// The outcome of creating a key. `handle` is 0 on failure.
+    record key-outcome {
+        ok: bool,
+        handle: u32,
+        error-name: string,
+        message: string,
+    }
+
+    /// The members of a JSON Web Key that carry key material, base64url-encoded without padding.
+    /// Members a key doesn't have are empty strings.
+    record jwk-material {
+        /// The bytes of a secret key.
+        k: string,
+        /// The x coordinate of an EC point, or the public key of an OKP key.
+        x: string,
+        /// The y coordinate of an EC point.
+        y: string,
+        /// The private scalar or seed.
+        d: string,
+    }
+
+    /// The outcome of a JWK export. `material` is all empty on failure.
+    record jwk-outcome {
+        ok: bool,
+        material: jwk-material,
+        error-name: string,
+        message: string,
+    }
+
+    /// What a handle holds.
+    record key-info {
+        /// `secret`, `private` or `public`; empty if the handle is not a live key.
+        key-type: string,
+        /// The curve of an asymmetric key; empty for a secret key.
+        curve: string,
+        /// The length of a secret key in bits; 0 for an asymmetric key.
+        length-bits: u32,
+        /// Whether the export functions may return the material. Public keys always are.
+        extractable: bool,
+    }
+
+    /// The digest of `data` with `hash`.
+    digest: func(hash: string, data: list<u8>) -> bytes-outcome;
+
+    /// A secret key (HMAC, AES, HKDF or PBKDF2) holding `material`.
+    import-secret: func(material: list<u8>, extractable: bool) -> key-outcome;
+
+    /// A random secret key of `length-bits` bits, a positive multiple of 8.
+    generate-secret: func(length-bits: u32, seed: list<u8>, extractable: bool) -> key-outcome;
+
+    /// A random private key on `curve`.
+    generate-private: func(curve: string, seed: list<u8>, extractable: bool) -> key-outcome;
+
+    /// A public key from its `raw` form: an uncompressed or compressed SEC1 point on P-256 and
+    /// P-384, 32 bytes on Ed25519 and X25519.
+    import-public-raw: func(curve: string, material: list<u8>) -> key-outcome;
+
+    /// A key from JWK members. With an empty `curve`, a secret key from `k`. Otherwise a public
+    /// key from `x` (and `y` on P-256 and P-384), or, when `private` is set, a private key from
+    /// `d`, whose public key must match `x` and `y`.
+    import-jwk: func(curve: string, material: jwk-material, %private: bool, extractable: bool) -> key-outcome;
+
+    /// The public key of a private key, as a new handle.
+    public-key: func(handle: u32) -> key-outcome;
+
+    /// What `handle` holds.
+    describe-key: func(handle: u32) -> key-info;
+
+    /// Free a key. Unknown handles are ignored.
+    free-key: func(handle: u32);
+
+    /// The `raw` export: a secret key's bytes, or a public key's point (uncompressed SEC1 on
+    /// P-256 and P-384). Fails for private keys and non-extractable keys.
+    export-raw: func(handle: u32) -> bytes-outcome;
+
+    /// The key-material members of the `jwk` export. Fails for non-extractable keys.
+    export-jwk: func(handle: u32) -> jwk-outcome;
+
+    /// HMAC of `data` with a secret key.
+    hmac-sign: func(handle: u32, hash: string, data: list<u8>) -> bytes-outcome;
+
+    /// Whether `signature` is the HMAC of `data`, compared in constant time.
+    hmac-verify: func(handle: u32, hash: string, data: list<u8>, signature: list<u8>) -> verify-outcome;
+
+    /// HKDF (RFC 5869) output of `length-bits` bits, a multiple of 8, from a secret key.
+    hkdf-derive: func(handle: u32, hash: string, salt: list<u8>, info: list<u8>, length-bits: u32) -> bytes-outcome;
+
+    /// PBKDF2 (RFC 8018) output of `length-bits` bits, a multiple of 8, from a secret key.
+    pbkdf2-derive: func(handle: u32, hash: string, salt: list<u8>, iterations: u32, length-bits: u32) -> bytes-outcome;
+
+    /// AES-GCM encryption with a 16, 24 or 32 byte secret key: the ciphertext followed by a tag
+    /// of `tag-length-bits` bits (32, 64, 96, 104, 112, 120 or 128). `iv` must not be empty.
+    aes-gcm-encrypt: func(handle: u32, iv: list<u8>, additional-data: list<u8>, tag-length-bits: u32, plaintext: list<u8>) -> bytes-outcome;
+
+    /// AES-GCM decryption of a ciphertext followed by its tag; fails with `OperationError` if the
+    /// tag does not match.
+    aes-gcm-decrypt: func(handle: u32, iv: list<u8>, additional-data: list<u8>, tag-length-bits: u32, ciphertext: list<u8>) -> bytes-outcome;
+
+    /// An ECDSA signature (`r` then `s`, each the size of the curve order) of the `hash` digest of
+    /// `data`, with a P-256 or P-384 private key. Nonces are deterministic (RFC 6979).
+    ecdsa-sign: func(handle: u32, hash: string, data: list<u8>) -> bytes-outcome;
+
+    /// Whether `signature` is a valid ECDSA signature of `data` for a P-256 or P-384 public key.
+    ecdsa-verify: func(handle: u32, hash: string, data: list<u8>, signature: list<u8>) -> verify-outcome;
+
+    /// An Ed25519 signature of `data`.
+    ed25519-sign: func(handle: u32, data: list<u8>) -> bytes-outcome;
+
+    /// Whether `signature` is a valid Ed25519 signature of `data`. Small-order public keys and `R`
+    /// values are rejected, and the equation is cofactorless.
+    ed25519-verify: func(handle: u32, data: list<u8>, signature: list<u8>) -> verify-outcome;
+
+    /// The X25519 shared secret of a private and a public key; with `truncate`, only its first
+    /// `length-bits` bits (at most 256). Fails with `OperationError` if the secret is all zeros.
+    x25519-derive: func(private-handle: u32, public-handle: u32, truncate: bool, length-bits: u32) -> bytes-outcome;
+}
+
+/// The component implementing `crypto`.
+world wintertc-crypto {
+    export crypto;
+}
