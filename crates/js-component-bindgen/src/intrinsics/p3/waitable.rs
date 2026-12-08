@@ -549,7 +549,12 @@ impl WaitableIntrinsic {
                             throw new {runtime_error_class}(`non-waitable set returned from component state handles @ [${{waitableSetRep >>> 0}}]`);
                         }}
 
-                        const storeEvent = (event) => {store_event_in_component_memory_fn}({{
+                        const storeEvent = (event) => {{
+                            // Canonical ABI `unpack_event`: the event result must be 4-byte aligned
+                            if (resultPtr % 4 !== 0) {{
+                                throw new {runtime_error_class}('wasm trap: unaligned pointer');
+                            }}
+                            return {store_event_in_component_memory_fn}({{
                                 memory,
                                 ptr: resultPtr,
                                 event,
@@ -557,6 +562,7 @@ impl WaitableIntrinsic {
                                 task,
                                 memoryIdx,
                             }});
+                        }};
                         // Built-in waits never deliver cancellation. Only the
                         // callback event loop's wait is cancellable.
                         const waitOpts = {{ readyFn: () => true, task, cancellable: false }};
@@ -629,6 +635,11 @@ impl WaitableIntrinsic {
                                 waitableSetRep,
                             }});
                             event = wset.getPendingEvent();
+                        }}
+
+                        // Canonical ABI `unpack_event`: the event result must be 4-byte aligned
+                        if (resultPtr % 4 !== 0) {{
+                            throw new {runtime_error_class}('wasm trap: unaligned pointer');
                         }}
 
                         const eventCode = {store_event_in_component_memory_fn}({{
