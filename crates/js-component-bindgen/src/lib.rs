@@ -1102,6 +1102,11 @@ mod tests {
                 source.contains("WebAssembly.promising(exports0.post)"),
                 wrappers
             );
+            // Both wrappers share one test for JSPI.
+            assert_eq!(
+                source.matches("typeof WebAssembly.promising ===").count(),
+                usize::from(wrappers)
+            );
             assert_eq!(source.contains("_jcoMaySuspend:"), markers);
             assert_eq!(source.contains("initializeAsyncSubtaskClass"), wrappers);
             assert_eq!(source.contains("initializeFutureValueClass"), wrappers);
