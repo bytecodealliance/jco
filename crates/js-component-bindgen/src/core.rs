@@ -40,13 +40,13 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
 use wasm_encoder::{
-    CodeSection, EntityType, ExportKind, ExportSection, Function, FunctionSection, ImportSection,
-    Module, TypeSection, reencode::Reencode,
+    CodeSection, EntityType, ExportKind, ExportSection, Function, FunctionSection, GlobalSection,
+    ImportSection, Module, TypeSection, reencode::Reencode,
 };
 use wasmparser::collections::IndexMap;
 use wasmparser::{
-    Export, ExternalKind, FunctionBody, Import, Parser, Payload, TypeRef, Validator, VisitOperator,
-    VisitSimdOperator, WasmFeatures,
+    Export, ExternalKind, FunctionBody, GlobalSectionReader, Import, Parser, Payload, TypeRef,
+    Validator, VisitOperator, VisitSimdOperator, WasmFeatures,
 };
 use wasmtime_environ::component::CoreDef;
 use wasmtime_environ::wasmparser::Operator;
@@ -208,6 +208,7 @@ impl<'a> Translation<'a> {
             imported_funcs: Default::default(),
             imported_memories: Default::default(),
             imports: Default::default(),
+            globals: None,
             exports: Default::default(),
             local_func_tys: Default::default(),
             local_funcs: Default::default(),
@@ -401,6 +402,7 @@ pub struct Augmenter<'a> {
     imports: Vec<Import<'a>>,
     imported_funcs: u32,
     imported_memories: u32,
+    globals: Option<GlobalSectionReader<'a>>,
     exports: Vec<Export<'a>>,
     local_funcs: Vec<FunctionBody<'a>>,
     local_func_tys: Vec<u32>,
@@ -438,6 +440,9 @@ impl Augmenter<'_> {
                         self.imports.push(i);
                     }
                 }
+                Payload::GlobalSection(section) => {
+                    self.globals = Some(section);
+                }
                 Payload::ExportSection(s) => {
                     for e in s {
                         let e = e?;
@@ -457,7 +462,6 @@ impl Augmenter<'_> {
                 // NB: these sections are theoretically possible to handle but
                 // are not required at this time.
                 Payload::DataCountSection { .. }
-                | Payload::GlobalSection(_)
                 | Payload::TableSection(_)
                 | Payload::MemorySection(_)
                 | Payload::ElementSection(_)
@@ -621,6 +625,13 @@ impl Augmenter<'_> {
         module.section(&types);
         module.section(&imports);
         module.section(&funcs);
+        if let Some(section) = &self.globals {
+            // Preserve adapter state, including the hostcall fuel counter.
+            // Initializers can also refer to functions by their remapped indices.
+            let mut globals = GlobalSection::new();
+            reencoder.parse_global_section(&mut globals, section.clone())?;
+            module.section(&globals);
+        }
         module.section(&exports);
         module.section(&code);
 
