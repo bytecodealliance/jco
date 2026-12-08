@@ -138,8 +138,8 @@ suite.skipIf(typeof WebAssembly.Suspending !== 'function')('Canonical ABI traps'
             },
         });
         try {
-            // EVENT_STREAM_READ
-            assert.strictEqual(await instance[fn](1040), 2);
+            // 1044 is 4 modulo 8 and must return EVENT_STREAM_READ.
+            assert.strictEqual(await instance[fn](1044), 2);
         } finally {
             await cleanup();
         }
