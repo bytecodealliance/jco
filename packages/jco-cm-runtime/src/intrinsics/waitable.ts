@@ -440,6 +440,10 @@ export function waitableSetWait(
     }
 
     const storeEvent = (event: WaitableEvent | null) => {
+        // Canonical ABI `unpack_event`: the event result must be 4-byte aligned
+        if (resultPtr % 4 !== 0) {
+            throw new RuntimeError('wasm trap: unaligned pointer');
+        }
         const options: WaitableStoreEventOptions = {
             memory,
             ptr: resultPtr,
@@ -518,6 +522,11 @@ export function waitableSetPoll(
             waitableSetRep,
         });
         event = wset.getPendingEvent();
+    }
+
+    // Canonical ABI `unpack_event`: the event result must be 4-byte aligned
+    if (resultPtr % 4 !== 0) {
+        throw new RuntimeError('wasm trap: unaligned pointer');
     }
 
     const options: WaitableStoreEventOptions = {
