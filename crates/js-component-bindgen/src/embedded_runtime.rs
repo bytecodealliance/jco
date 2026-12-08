@@ -633,7 +633,7 @@ fn is_initializer_value(value: &Expression<'_>) -> bool {
     match value.get_inner_expression() {
         Expression::ArrayExpression(array) => array.elements.iter().all(|e| e.as_expression().is_some_and(is_initializer_value)),
         Expression::ObjectExpression(object) => object.properties.iter().all(|p| matches!(p,
-            ObjectPropertyKind::ObjectProperty(p) if !p.computed && !p.method && is_initializer_value(&p.value))),
+            ObjectPropertyKind::ObjectProperty(p) if !p.key.is_computed() && !p.method && is_initializer_value(&p.value))),
         Expression::NewExpression(new) => matches!(new.callee, Expression::Identifier(_)) &&
             new.arguments.iter().all(|a| a.as_expression().is_some_and(is_initializer_value)),
         Expression::CallExpression(call) => (call.callee.is_specific_id("Symbol") || call.callee.is_specific_member_access("Symbol", "for")) &&
@@ -832,6 +832,17 @@ mod tests {
                 .parse_expression()
                 .unwrap();
             assert!(!super::is_initializer_value(&value), "{source}");
+        }
+    }
+
+    #[test]
+    fn initializer_object_keys_must_be_non_computed() {
+        let allocator = super::Allocator::default();
+        for (source, allowed) in [("({ 'item': 1 })", true), ("({ ['item']: 1 })", false)] {
+            let value = super::Parser::new(&allocator, source, super::SourceType::mjs())
+                .parse_expression()
+                .unwrap();
+            assert_eq!(super::is_initializer_value(&value), allowed, "{source}");
         }
     }
 
