@@ -295,6 +295,7 @@ test.concurrent('wait/poll use live task owners and the static memory writer and
     w.setPendingEvent(() => event);
     expect(waitable.waitableSetPoll(ctx, rep, 8)).toBe(event.code);
     expect(w.hasPendingEvent()).toBe(false);
+    expect(() => waitable.waitableSetPoll(ctx, rep, 9)).toThrow('unaligned pointer');
 });
 
 test.concurrent('invalid handles trap in the selected realm and mismatched task metadata is diagnosed', () => {
