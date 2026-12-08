@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.3
-// generated from commit 4c212df2201b368dd1ba530ccacb82295248d834
+// generated from commit 6c27b3dbf303abdaa5126bd3e2124cf0066e1382
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -4379,6 +4379,7 @@ function waitableSetWait(context, ctx, waitableSetRep, resultPtr, syncOnly = fal
 	const wset = getOrCreateAsyncState(context.lookup, componentIdx).handles.get(waitableSetRep);
 	if (!(wset instanceof WaitableSet)) throw new RuntimeError(`non-waitable set returned from component state handles @ [${waitableSetRep >>> 0}]`);
 	const storeEvent = (event) => {
+		if (resultPtr % 4 !== 0) throw new RuntimeError("wasm trap: unaligned pointer");
 		return storeEventInComponentMemory({
 			memory,
 			ptr: resultPtr,
@@ -4435,6 +4436,7 @@ function waitableSetPoll(context, ctx, waitableSetRep, resultPtr) {
 		});
 		event = wset.getPendingEvent();
 	}
+	if (resultPtr % 4 !== 0) throw new RuntimeError("wasm trap: unaligned pointer");
 	const options = {
 		event,
 		ptr: resultPtr,
