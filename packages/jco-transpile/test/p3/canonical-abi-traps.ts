@@ -106,6 +106,45 @@ suite.skipIf(typeof WebAssembly.Suspending !== 'function')('Canonical ABI traps'
         }
     });
 
+    // A trap poisons the instance, so each call gets its own.
+    test.concurrent.each([
+        { fn: 'wait', ptr: 1041 },
+        { fn: 'poll', ptr: 1041 },
+        { fn: 'wait', ptr: 1042 },
+        { fn: 'poll', ptr: 1042 },
+    ])('waitable-set.$fn with a misaligned event pointer ($ptr) traps', async ({ fn, ptr }) => {
+        const { instance, cleanup } = await setupAsyncTest({
+            asyncMode: 'jspi',
+            component: {
+                name: `waitable-set-${fn}-misaligned-${ptr}`,
+                path: join(P3_COMPONENT_FIXTURES_DIR, 'waitable-set-misaligned-event-ptr.wat'),
+            },
+        });
+        try {
+            const err = await rejection(instance[fn](ptr));
+            assert.instanceOf(err, WebAssembly.RuntimeError);
+            assert.match((err as Error).message, /unaligned pointer/);
+        } finally {
+            await cleanup();
+        }
+    });
+
+    test.concurrent.each(['wait', 'poll'])('waitable-set.%s with an aligned event pointer succeeds', async (fn) => {
+        const { instance, cleanup } = await setupAsyncTest({
+            asyncMode: 'jspi',
+            component: {
+                name: `waitable-set-${fn}-aligned`,
+                path: join(P3_COMPONENT_FIXTURES_DIR, 'waitable-set-misaligned-event-ptr.wat'),
+            },
+        });
+        try {
+            // EVENT_STREAM_READ
+            assert.strictEqual(await instance[fn](1040), 2);
+        } finally {
+            await cleanup();
+        }
+    });
+
     test.concurrent('a stackful lift delivers its result through task.return', async () => {
         const { instance, cleanup } = await setupAsyncTest({
             asyncMode: 'jspi',
