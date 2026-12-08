@@ -7,9 +7,9 @@ import { suite, test, assert, expect } from 'vitest';
 import { WASIShim } from '@bytecodealliance/preview2-shim/instantiation';
 
 import { writeFiles } from '../src/index.js';
-import { transpile } from './transpilation.js';
+import { transpile, transpileBytes } from './transpilation.js';
 
-import { getTmpDir, setupAsyncTest } from './helpers.js';
+import { getTmpDir, nodeExec, setupAsyncTest } from './helpers.js';
 import { AsyncFunction, COMPONENT_FIXTURES_DIR, LOCAL_TEST_COMPONENTS_DIR } from './common.js';
 
 suite('JSPI requirement diagnostics', () => {
@@ -509,6 +509,80 @@ suite('Host Import Async (JSPI)', () => {
             assert.strictEqual(ticks, 3);
         } finally {
             await cleanup();
+        }
+    });
+});
+
+suite('JSPI detection', () => {
+    // A component that is not a synchronous import leaf (it nests a component), so its
+    // bindings keep the JSPI wrappers of its realloc and post-return functions.
+    const component = `(component
+        (component $inner
+            (core module $m
+                (memory (export "mem") 1)
+                (global $n (mut i32) (i32.const 0))
+                (func (export "realloc") (param i32 i32 i32 i32) (result i32) i32.const 64)
+                (func (export "len") (param i32 i32) (result i32) local.get 1)
+                (func (export "count") (result i32) global.get $n)
+                (func (export "post") (param i32) (global.set $n (i32.add (global.get $n) (i32.const 1)))))
+            (core instance $i (instantiate $m))
+            (func (export "len") (param "s" string) (result u32)
+                (canon lift (core func $i "len") (memory (core memory $i "mem"))
+                    (realloc (core func $i "realloc")) (post-return (core func $i "post"))))
+            (func (export "count") (result u32) (canon lift (core func $i "count"))))
+        (instance $c (instantiate $inner))
+        (export "len" (func $c "len"))
+        (export "count" (func $c "count")))`;
+
+    test('initialization tests for JSPI once, and wraps functions only where it exists', async () => {
+        const outDir = await getTmpDir();
+        try {
+            const { files } = await transpileBytes(new TextEncoder().encode(component), {
+                name: 'jspi-detection',
+                instantiation: 'async',
+            });
+            await writeFiles(files, { baseDir: outDir });
+            await writeFile(join(outDir, 'package.json'), JSON.stringify({ type: 'module' }));
+            const script = join(outDir, 'check.mjs');
+            await writeFile(
+                script,
+                `
+                import assert from 'node:assert/strict';
+                import { instantiate } from './jspi-detection.js';
+
+                // Without JSPI: count the reads of WebAssembly.promising during initialization.
+                let reads = 0;
+                Object.defineProperty(WebAssembly, 'promising', {
+                    configurable: true,
+                    get() {
+                        reads += 1;
+                        return undefined;
+                    },
+                });
+                const plain = await instantiate(undefined, {});
+                assert.equal(reads, 1, 'one test for JSPI per instantiation');
+                assert.equal(plain.len('abc'), 3);
+                assert.equal(plain.count(), 1, 'post-return ran');
+
+                // With JSPI: every realloc and post-return function is wrapped, as before.
+                const wrapped = [];
+                Object.defineProperty(WebAssembly, 'promising', {
+                    configurable: true,
+                    writable: true,
+                    value: (fn) => {
+                        wrapped.push(fn);
+                        return fn;
+                    },
+                });
+                const jspi = await instantiate(undefined, {});
+                assert.equal(wrapped.length, 2, 'realloc and post-return are wrapped');
+                assert.equal(jspi.len('abcd'), 4);
+                assert.equal(jspi.count(), 1, 'post-return ran');
+                `,
+            );
+            await nodeExec(script);
+        } finally {
+            await rm(outDir, { recursive: true, force: true });
         }
     });
 });
