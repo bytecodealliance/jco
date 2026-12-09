@@ -4936,9 +4936,15 @@ impl<'a> Instantiator<'a, '_> {
             .get_or_create("has JSPI", "hasJspi");
         let name = name.to_string();
         if !seen {
+            // An injected WebAssembly implementation can have a throwing `promising` getter.
             uwriteln!(
                 self.src.js_init,
-                "const {name} = typeof WebAssembly.promising === 'function';"
+                r#"
+                  let {name} = false;
+                  try {{
+                      {name} = typeof WebAssembly !== 'undefined' && typeof WebAssembly.promising === 'function';
+                  }} catch {{}}
+                "#
             );
         }
         name
