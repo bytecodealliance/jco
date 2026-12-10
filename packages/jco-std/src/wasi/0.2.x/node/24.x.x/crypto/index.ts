@@ -38,7 +38,7 @@ function webCryptoOrThrow(): Crypto {
 /**
  * Create a message digest.
  *
- * @param algorithm - `"sha1"` or `"sha256"`; other algorithms are refused
+ * @param algorithm - `"md5"`, `"sha1"`, `"sha256"`, `"sha384"`, or `"sha512"`; other algorithms are refused
  * @returns a `Hash` that accumulates input until `digest()`
  */
 export function createHash(algorithm: string): Hash {
@@ -48,7 +48,7 @@ export function createHash(algorithm: string): Hash {
 /**
  * Create a keyed message digest.
  *
- * @param algorithm - `"sha1"` or `"sha256"`; other algorithms are refused
+ * @param algorithm - `"md5"`, `"sha1"`, `"sha256"`, `"sha384"`, or `"sha512"`; other algorithms are refused
  * @param key - the HMAC key
  * @param options - Node's options, of which only `encoding` is read
  * @returns an `Hmac` that accumulates input until `digest()`
@@ -60,7 +60,7 @@ export function createHmac(algorithm: string, key: unknown, options?: { encoding
 /**
  * Hash data in one call, as Node's `crypto.hash()` does.
  *
- * @param algorithm - `"sha1"` or `"sha256"`; other algorithms are refused
+ * @param algorithm - `"md5"`, `"sha1"`, `"sha256"`, `"sha384"`, or `"sha512"`; other algorithms are refused
  * @param data - the data to hash
  * @param outputEncoding - digest encoding, defaulting to Node's `"hex"`
  * @returns the encoded digest
@@ -204,7 +204,7 @@ export const subtle: SubtleCrypto = new Proxy({} as SubtleCrypto, {
 
 /** Digest algorithms `createHash()` accepts here. */
 export function getHashes(): string[] {
-  return ["sha1", "sha256", "sha384", "sha512"];
+  return ["md5", "sha1", "sha256", "sha384", "sha512"];
 }
 
 /** Node's FIPS flag, which a component's engine never sets. */
