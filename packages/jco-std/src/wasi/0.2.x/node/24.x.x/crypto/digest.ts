@@ -12,13 +12,22 @@
  * `crypto.subtle`, which the engine implements natively.
  */
 
-/** Digest algorithms implemented here, under the names Node accepts. */
+// `sha384`/`sha512` are `@noble/hashes`, not hand-rolled like `sha1`/
+// `sha256` below - FIPS 180-4's 64-bit words need a `bigint`-based
+// implementation this file doesn't otherwise need. `md5` is also
+// `@noble/hashes` (its own `legacy` entry point, alongside `sha1`): not for
+// integrity or cache validation (Node's own `crypto.createHash` doc warns
+// it off that use), but tools like `cdktn`'s own asset/file hashing still
+// call `crypto.createHash("md5")` for a cheap, non-cryptographic
+// fingerprint, and need it to resolve rather than throw.
+import { md5 } from "@noble/hashes/legacy";
 import { sha384, sha512 } from "@noble/hashes/sha2";
 
-export type DigestAlgorithm = "sha1" | "sha256" | "sha384" | "sha512";
+export type DigestAlgorithm = "md5" | "sha1" | "sha256" | "sha384" | "sha512";
 
 /** Byte length of each algorithm's output. */
 export const DIGEST_LENGTH: Record<DigestAlgorithm, number> = {
+  md5: 16,
   sha1: 20,
   sha256: 32,
   sha384: 48,
@@ -27,6 +36,7 @@ export const DIGEST_LENGTH: Record<DigestAlgorithm, number> = {
 
 /** Byte length of each algorithm's compression block, which HMAC keys are padded to. */
 export const BLOCK_LENGTH: Record<DigestAlgorithm, number> = {
+  md5: 64,
   sha1: 64,
   sha256: 64,
   sha384: 128,
@@ -36,6 +46,9 @@ export const BLOCK_LENGTH: Record<DigestAlgorithm, number> = {
 /** Normalize the algorithm spellings Node accepts, or return `undefined` if unknown. */
 export function normalizeAlgorithm(algorithm: string): DigestAlgorithm | undefined {
   const normalized = algorithm.toLowerCase().replace(/[-_]/g, "");
+  if (normalized === "md5") {
+    return "md5";
+  }
   if (normalized === "sha1") {
     return "sha1";
   }
@@ -55,7 +68,7 @@ export function normalizeAlgorithm(algorithm: string): DigestAlgorithm | undefin
  * @returns the message followed by `0x80`, zero padding, and its bit length
  */
 function padMessage(message: Uint8Array): Uint8Array {
-  const bitLength = BigInt(message.length) * 8n;
+  const bitLength = BigInt(message.length) * BigInt(8);
   const paddedLength = (((message.length + 8) >> 6) + 1) << 6;
   const padded = new Uint8Array(paddedLength);
   padded.set(message);
@@ -193,5 +206,5 @@ export function sha256(message: Uint8Array): Uint8Array {
 
 /** Run one of the implemented digests over a message. */
 export function digest(algorithm: DigestAlgorithm, message: Uint8Array): Uint8Array {
-  return { sha1, sha256, sha384, sha512 }[algorithm](message);
+  return { md5, sha1, sha256, sha384, sha512 }[algorithm](message);
 }

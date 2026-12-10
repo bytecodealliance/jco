@@ -18,7 +18,11 @@ function algorithm(value: string) {
     throw invalidArgType("digest", "string", value);
   }
   const name = normalizeAlgorithm(value);
-  if (!name) {
+  // `md5` is a valid `createHash()`/`createHmac()` digest (see digest.ts),
+  // but not accepted here: a KDF is the one crypto.ts surface where
+  // actual security properties matter, and `@noble/hashes` has no `md5`
+  // under this file's own `pbkdf2`/`hkdf`/`scrypt` entry points anyway.
+  if (!name || name === "md5") {
     throw unsupportedAlgorithm(value);
   }
   return hashes[name];

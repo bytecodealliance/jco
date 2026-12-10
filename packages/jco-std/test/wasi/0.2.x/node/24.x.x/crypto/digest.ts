@@ -15,7 +15,7 @@ import {
  * gets the same bytes it would get on Node, so every case is checked against it rather than
  * against a hard-coded vector.
  */
-const ALGORITHMS = ["sha1", "sha256", "sha384", "sha512"] as const;
+const ALGORITHMS = ["md5", "sha1", "sha256", "sha384", "sha512"] as const;
 
 const INPUTS = [
   "",
@@ -81,10 +81,10 @@ describe("createHash", () => {
   });
 
   test.concurrent("names an algorithm it does not implement", () => {
-    expect(() => createHash("md5")).toThrowError(
+    expect(() => createHash("whirlpool")).toThrowError(
       expect.objectContaining({ code: "ERR_JCO_UNSUPPORTED_NODE_API" }),
     );
-    expect(() => createHash("md5")).toThrowError(/crypto\.subtle\.digest/);
+    expect(() => createHash("whirlpool")).toThrowError(/crypto\.subtle\.digest/);
   });
 
   test.concurrent("reports what it implements", () => {
