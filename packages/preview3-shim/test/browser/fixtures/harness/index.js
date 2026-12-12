@@ -122,8 +122,12 @@ const actions = {
         { create: true },
         { read: true, write: true },
       );
-      const writeResult = await file.writeViaStream(byteStream("buy milk"), 0n);
+      const heading = "Shopping list\n";
+      const text = "buy milk\n".repeat(8 * 1024);
+      const writeResult = await file.writeViaStream(byteStream(heading), 0n);
       assert(writeResult.tag === "ok", `file write failed: ${JSON.stringify(writeResult)}`);
+      const appendResult = await file.appendViaStream(new Blob([text]).stream());
+      assert(appendResult.tag === "ok", `file append failed: ${JSON.stringify(appendResult)}`);
       await root.symlinkAt("notes/todo.txt", "todo-link.txt");
 
       await adapter.flush();
@@ -140,7 +144,10 @@ const actions = {
         {},
         { read: true },
       );
-      assert((await readText(linked)) === "buy milk", "file contents did not survive OPFS reload");
+      assert(
+        (await readText(linked)) === heading + text,
+        "file contents did not survive OPFS reload",
+      );
 
       const [entries, completed] = reloadedRoot.readDirectory();
       const names = [];

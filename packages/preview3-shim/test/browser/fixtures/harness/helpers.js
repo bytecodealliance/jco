@@ -63,11 +63,8 @@ export function byteStream(text) {
 
 export async function readText(descriptor) {
   const [stream, completed] = descriptor.readViaStream(0n);
-  const bytes = [];
-  for await (const byte of stream) {
-    bytes.push(byte);
-  }
+  const text = await new Response(stream).text();
   const result = await completed;
   assert(result.tag === "ok", `file read failed: ${JSON.stringify(result)}`);
-  return new TextDecoder().decode(Uint8Array.from(bytes));
+  return text;
 }

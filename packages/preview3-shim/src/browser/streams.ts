@@ -19,7 +19,10 @@ export type StreamReaderLike = {
   [symbolDispose]?: () => void;
 };
 
-export type ByteStream = ReadableStream<number> | AsyncIterable<unknown> | StreamReaderLike;
+export type ByteStream =
+  | ReadableStream<number | Uint8Array>
+  | AsyncIterable<unknown>
+  | StreamReaderLike;
 
 function byteChunk(value: unknown): Uint8Array {
   if (value instanceof Uint8Array) {
@@ -48,7 +51,7 @@ function isIteratorResult(value: unknown): value is IteratorResult<unknown> {
 }
 
 async function* byteChunks(data: ByteStream): AsyncGenerator<Uint8Array> {
-  const stream = data as ReadableStream<number> &
+  const stream = data as ReadableStream<number | Uint8Array> &
     Partial<StreamReaderLike> &
     Partial<AsyncIterable<unknown>>;
 
@@ -93,6 +96,7 @@ export async function writeToPreview2Output(
 export function readableFromPreview2Input<E>(
   input: Preview2InputStream,
   errorCode: (error: unknown) => E,
+  mode: "scalar" | "chunked" = "scalar",
 ): [ReadableStream<number>, Promise<{ tag: "ok"; val: void } | { tag: "err"; val: E }>] {
   let resolveResult: (result: { tag: "ok"; val: void } | { tag: "err"; val: E }) => void = () => {};
   const result = new Promise<{ tag: "ok"; val: void } | { tag: "err"; val: E }>(
@@ -106,13 +110,17 @@ export function readableFromPreview2Input<E>(
     }
   };
 
-  const readable = new ReadableStream<number>(
+  const readable = new ReadableStream<number | Uint8Array>(
     {
       async pull(controller) {
         try {
           const bytes = await input.blockingRead(BigInt(BYTE_CHUNK_SIZE));
-          for (const byte of bytes) {
-            controller.enqueue(byte);
+          if (mode === "chunked") {
+            controller.enqueue(bytes);
+          } else {
+            for (const byte of bytes) {
+              controller.enqueue(byte);
+            }
           }
         } catch (error) {
           if ((error as { tag?: string })?.tag === "closed") {
@@ -128,10 +136,12 @@ export function readableFromPreview2Input<E>(
         settle({ tag: "ok", val: undefined });
       },
     },
-    // A blocking host read must wait until the consumer asks for another byte.
+    // A blocking host read must wait until the consumer asks for more data.
     { highWaterMark: 0 },
   );
-  return [readable, result];
+  // The component runtime lowers Uint8Array chunks as individual WIT u8 elements.
+  // Keep the generated WIT-facing ReadableStream<number> signature.
+  return [readable as ReadableStream<number>, result];
 }
 
 export function preview2StreamErrorCode(error: unknown): "io" | "illegal-byte-sequence" | "pipe" {
