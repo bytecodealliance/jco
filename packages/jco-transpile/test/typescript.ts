@@ -6,13 +6,57 @@ import { fileURLToPath, URL } from 'node:url';
 
 import { suite, test, assert } from 'vitest';
 
-import { componentNew, componentEmbed } from '../src/wasm-tools.js';
+import { componentNew, componentEmbed, parse } from '../src/wasm-tools.js';
 import { transpileBytes, generateGuestTypes, unlinkedRuntimeBase } from './transpilation.js';
-import { getTmpDir, typeCheck } from './helpers.js';
+import { getTmpDir, loadTranspiledComponent, typeCheck } from './helpers.js';
 
 const typescriptFixturesDir = fileURLToPath(new URL('./fixtures/typescript/', import.meta.url));
 
 suite(`TypeScript`, async () => {
+    test.concurrent('versioned interface imports agree with async instantiation', async () => {
+        const component = await parse(`
+            (component
+                (import "test:versioned/host@0.1.0" (instance $host
+                    (export "greet" (func (result u32)))))
+                (alias export $host "greet" (func $greet))
+                (core func $lowered-greet (canon lower (func $greet)))
+                (import "test:versioned/host@0.2.0" (instance $other-host
+                    (export "answer" (func (result u32)))))
+                (alias export $other-host "answer" (func $answer))
+                (core func $lowered-answer (canon lower (func $answer)))
+                (core module $module
+                    (import "host" "greet" (func $greet (result i32)))
+                    (import "host" "answer" (func $answer (result i32)))
+                    (func (export "run") (result i32) call $greet call $answer i32.add))
+                (core instance $instance (instantiate $module
+                    (with "host" (instance
+                        (export "greet" (func $lowered-greet))
+                        (export "answer" (func $lowered-answer))))))
+                (func (export "run") (result u32) (canon lift (core func $instance "run"))))
+        `);
+        const imports = { 'test:versioned/host': { greet: () => 12, answer: () => 30 } };
+        const { dir, instance, cleanup } = await loadTranspiledComponent(
+            component,
+            { instantiation: 'async' },
+            imports,
+        );
+        try {
+            assert.strictEqual(instance.run(), 42);
+            const testFile = join(dir, 'consumer.mts');
+            await writeFile(
+                testFile,
+                `import { instantiate, type ImportObject } from './component.js';
+                const imports = { 'test:versioned/host': { greet: () => 12, answer: () => 30 } } satisfies ImportObject;
+                export function run(load: (path: string) => Promise<WebAssembly.Module>) {
+                    return instantiate(load, imports);
+                }`,
+            );
+            assert.deepStrictEqual(typeCheck([testFile]), []);
+        } finally {
+            await cleanup();
+        }
+    });
+
     for (const instantiation of ['async', 'sync'] as const) {
         test.concurrent(`custom WebAssembly types (${instantiation})`, async () => {
             const component = await componentNew(

@@ -1,4 +1,3 @@
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
 use std::rc::Rc;
@@ -23,7 +22,9 @@ use crate::names::{
     maybe_quote_id, static_member_name,
 };
 use crate::source::Source;
-use crate::transpile_bindgen::{AsyncMode, InstantiationMode, TranspileOpts, parse_world_key};
+use crate::transpile_bindgen::{
+    AsyncMode, InstantiationMode, TranspileOpts, parse_world_key, unversioned_import_name,
+};
 use crate::{
     TypeGenerationConfig, requires_async_porcelain, requires_async_world_export, uwrite, uwriteln,
 };
@@ -478,16 +479,15 @@ pub fn ts_bindgen(
                         // TODO: map support
                         WorldKey::Interface(id) => {
                             let import_specifier = resolve.id_of(*id).unwrap();
-                            let (_, _, iface) = parse_world_key(&import_specifier).unwrap();
-                            let iface = iface.to_string();
-                            match interface_imports.entry(import_specifier) {
-                                Entry::Vacant(entry) => {
-                                    entry.insert(vec![("*".into(), id)]);
-                                }
-                                Entry::Occupied(ref mut entry) => {
-                                    entry.get_mut().push((iface, id));
-                                }
-                            }
+                            let import_key = if opts.instantiation_mode.is_some() {
+                                unversioned_import_name(&import_specifier).to_string()
+                            } else {
+                                import_specifier
+                            };
+                            interface_imports
+                                .entry(import_key)
+                                .or_insert_with(Vec::new)
+                                .push(*id);
                         }
                     }
                 }
@@ -1046,29 +1046,17 @@ impl TsBindgen {
         &mut self,
         resolve: &Resolve,
         import_name: &str,
-        ifaces: Vec<(String, &InterfaceId)>,
+        ifaces: Vec<InterfaceId>,
         files: &mut Files,
         instantiation: bool,
     ) {
         if instantiation {
-            if ifaces.len() == 1 {
-                let (iface_name, id) = ifaces.first().unwrap();
-                if iface_name == "*" {
-                    uwrite!(self.import_object, "{}: ", maybe_quote_id(import_name));
-                    let name = resolve.interfaces[**id].name.as_ref().unwrap();
-                    let local_name = self.import_interface(
-                        name,
-                        resolve,
-                        **id,
-                        files,
-                        GeneratedTypeMeta { is_export: false },
-                    );
-                    uwriteln!(self.import_object, "typeof {local_name},",);
-                    return;
+            uwrite!(self.import_object, "{}: ", maybe_quote_id(import_name));
+            // Different versions of an unmapped interface share one runtime key.
+            for (index, id) in ifaces.into_iter().enumerate() {
+                if index > 0 {
+                    uwrite!(self.import_object, " & ");
                 }
-            }
-            uwriteln!(self.import_object, "{}: {{", maybe_quote_id(import_name));
-            for (iface_name, &id) in ifaces {
                 let name = resolve.interfaces[id].name.as_ref().unwrap();
                 let local_name = self.import_interface(
                     name,
@@ -1077,17 +1065,13 @@ impl TsBindgen {
                     files,
                     GeneratedTypeMeta { is_export: false },
                 );
-                uwriteln!(
-                    self.import_object,
-                    "{}: typeof {local_name},",
-                    iface_name.to_lower_camel_case()
-                );
+                uwrite!(self.import_object, "typeof {local_name}");
             }
-            uwriteln!(self.import_object, "}},");
+            uwriteln!(self.import_object, ",");
         } else {
             // Generate a type-only export (`export type *` instead of `export *`).
             // so that users can use the interface types, even though there is no runtime code.
-            for (_, &id) in ifaces {
+            for id in ifaces {
                 let id_name = resolve.id_of(id).unwrap();
                 let import_path = self.generate_interface(
                     &id_name,
