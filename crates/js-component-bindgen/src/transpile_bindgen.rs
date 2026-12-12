@@ -7839,10 +7839,7 @@ fn map_import_with_implements(
     {
         let (mapped, member) = map_import(map, target);
         // An unmapped name is returned with just its version stripped
-        let target_sans_version = match target.find('@') {
-            Some(version_idx) => &target[0..version_idx],
-            None => target,
-        };
+        let target_sans_version = unversioned_import_name(target);
         if mapped != target_sans_version || member.is_some() {
             return (mapped, member);
         }
@@ -7850,11 +7847,12 @@ fn map_import_with_implements(
     (specifier, iface_member)
 }
 
+pub(crate) fn unversioned_import_name(name: &str) -> &str {
+    name.split_once('@').map_or(name, |(base, _)| base)
+}
+
 fn map_import(map: &Option<HashMap<String, String>>, impt: &str) -> (String, Option<String>) {
-    let impt_sans_version = match impt.find('@') {
-        Some(version_idx) => &impt[0..version_idx],
-        None => impt,
-    };
+    let impt_sans_version = unversioned_import_name(impt);
     if let Some(map) = map.as_ref() {
         // 1. Exact match (including version)
         if let Some(mapping) = map.get(impt) {
