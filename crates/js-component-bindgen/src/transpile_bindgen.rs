@@ -6804,8 +6804,22 @@ impl<'a> Instantiator<'a, '_> {
             self.export_task_descriptors.push((name, descriptor));
         }
 
-        // Once visiting has completed, write the contents the `FunctionBindgen` generated to output
-        self.src.js(&f.src);
+        let body = f.src;
+        if is_guest_export
+            && !is_async
+            && (requires_async_porcelain
+                || !self.async_exports.is_empty()
+                || self
+                    .async_analysis
+                    .core_functions
+                    .values()
+                    .any(|analysis| !analysis.requires_promise_binding.is_empty()))
+            && self.resolve.wasm_signature(abi, func).retptr
+        {
+            self.emit_indirect_sync_export(&body, opts, requires_async_porcelain);
+        } else {
+            self.src.js(&body);
+        }
         if wrap_async_future_result {
             if tracked_export.is_some() {
                 let tracking = self
@@ -6849,6 +6863,50 @@ impl<'a> Instantiator<'a, '_> {
 
         // Close function body
         self.src.js("}");
+    }
+
+    /// A sync lift can return a pointer into a static return area. JSPI leaves
+    /// a gap between the core return and lifting that pointer. Serialize calls
+    /// sharing the memory through post-return, including across export names.
+    fn emit_indirect_sync_export(
+        &mut self,
+        body: &str,
+        opts: &CanonicalOptions,
+        returns_promise: bool,
+    ) {
+        let (pending, existed) = self
+            .bindgen
+            .local_names
+            .get_or_create(("pending sync return", opts.memory()), "pendingSyncReturn");
+        if !existed {
+            uwriteln!(self.bindgen.src.js, "let {pending};");
+        }
+        if !returns_promise {
+            // A synchronous JS caller cannot wait for a suspended call.
+            uwriteln!(
+                self.src.js,
+                "if ({pending}) throw new Error('cannot reuse the return area while a synchronous call is pending');"
+            );
+            self.src.js(body);
+            return;
+        }
+
+        let pending = pending.to_owned();
+        let new_turn = self
+            .bindgen
+            .intrinsic_call(Intrinsic::PromiseWithResolversPonyfill, "");
+        uwriteln!(
+            self.src.js,
+            "const previous = {pending};
+             const turn = {pending} = {new_turn};
+             try {{
+                 if (previous) await previous.promise;
+                 {body}
+             }} finally {{
+                 if ({pending} === turn) {pending} = undefined;
+                 turn.resolve();
+             }}"
+        );
     }
 
     /// The JS value of an import of a core module, which may be an access to a memory.
