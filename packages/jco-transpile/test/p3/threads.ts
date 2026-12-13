@@ -23,6 +23,74 @@ async function transpiledSource(fixture: string, name: string): Promise<string> 
 // Regression tests for the cooperative threading built-ins (`thread.*`) and
 // the per-thread bookkeeping behind them.
 suite.skipIf(typeof WebAssembly.Suspending !== 'function')('Threads (WASI P3)', () => {
+    test.concurrent.each([undefined, 'jspi'])(
+        'thread.yield keeps sync lifts synchronous (mode %s)',
+        async (asyncMode) => {
+            const { instance, cleanup } = await setupAsyncTest({
+                asyncMode,
+                component: {
+                    name: 'thread-yield-sync',
+                    path: join(P3_COMPONENT_FIXTURES_DIR, 'thread-yield-sync.wat'),
+                },
+            });
+            try {
+                const first = instance.fill(2, false);
+                const second = instance.fill(3, false);
+                assert.deepEqual(first, Uint8Array.of(2));
+                assert.deepEqual(second, Uint8Array.of(3));
+                assert.deepEqual(instance.fill(4, true), Uint8Array.of(4));
+            } finally {
+                await cleanup();
+            }
+        },
+    );
+
+    test.concurrent('a sync lift can yield to a worker in the same instance', async () => {
+        const { instance, cleanup } = await setupAsyncTest({
+            component: {
+                name: 'thread-yield-worker',
+                path: join(P3_COMPONENT_FIXTURES_DIR, 'thread-yield-worker.wat'),
+            },
+        });
+        try {
+            assert.strictEqual(await instance.run(), 42);
+        } finally {
+            await cleanup();
+        }
+    });
+
+    test.concurrent('JSPI calls sharing a sync return area wait through post-return', async () => {
+        const { instance, cleanup } = await setupAsyncTest({
+            asyncMode: 'jspi',
+            component: {
+                name: 'thread-yield-selected',
+                path: join(P3_COMPONENT_FIXTURES_DIR, 'thread-yield-sync.wat'),
+            },
+            jco: { transpile: { extraArgs: { asyncExports: ['fill', 'other'] } } },
+        });
+        try {
+            const first = instance.fill(2, false);
+            const second = instance.fill(3, false);
+            const third = instance.other(4, true);
+            assert.instanceOf(first, Promise);
+            assert.notStrictEqual(first, second);
+            assert.throws(() => instance.sync(5, false), /return area/);
+            assert.deepEqual(await Promise.all([first, second, third]), [
+                Uint8Array.of(2),
+                Uint8Array.of(3),
+                Uint8Array.of(4),
+            ]);
+            assert.deepEqual(instance.sync(5, false), Uint8Array.of(5));
+
+            // An argument conversion failure must release the next caller.
+            const [failed, next] = await Promise.allSettled([instance.fill(Symbol(), false), instance.other(6, false)]);
+            assert.strictEqual(failed.status, 'rejected');
+            assert.deepEqual(next, { status: 'fulfilled', value: Uint8Array.of(6) });
+        } finally {
+            await cleanup();
+        }
+    });
+
     test.concurrent('a stackful export that keeps yielding after task.return delivers its result', async () => {
         let released = false;
         let finish!: () => void;

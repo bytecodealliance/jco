@@ -1,0 +1,26 @@
+(component
+  (core module $table (table (export "workers") 1 funcref))
+  (core instance $table (instantiate $table))
+  (core type $start (func (param i32)))
+  (core func $new (canon thread.new-indirect $start (core table $table "workers")))
+  (core func $resume (canon thread.resume-later))
+  (core func $yield (canon thread.yield))
+
+  (core module $m
+    (import "" "workers" (table 1 funcref))
+    (import "" "new" (func $new (param i32 i32) (result i32)))
+    (import "" "resume" (func $resume (param i32)))
+    (import "" "yield" (func $yield (result i32)))
+    (global $result (mut i32) (i32.const 0))
+    (func $worker (param i32) (global.set $result (local.get 0)))
+    (elem (i32.const 0) $worker)
+    (func (export "run") (result i32)
+      (call $resume (call $new (i32.const 0) (i32.const 42)))
+      (drop (call $yield))
+      (global.get $result)))
+  (core instance $i (instantiate $m (with "" (instance
+    (export "workers" (table $table "workers"))
+    (export "new" (func $new))
+    (export "resume" (func $resume))
+    (export "yield" (func $yield))))))
+  (func (export "run") (result u32) (canon lift (core func $i "run"))))
