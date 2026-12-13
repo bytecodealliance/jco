@@ -2769,12 +2769,22 @@ impl<'a> Instantiator<'a, '_> {
         let suspending_wrap_fn = self
             .bindgen
             .intrinsic_call_prefix(Intrinsic::SuspendingImportWrapperFn);
-        uwriteln!(
-            self.src.js,
-            r#"
-              const trampoline{i} = new WebAssembly.Suspending({suspending_wrap_fn}{instance}, {concede_fn}));
-            "#
-        );
+        let wrapped = format!("{suspending_wrap_fn}{instance}, {concede_fn})");
+        let adapter = if matches!(intrinsic, AsyncTaskIntrinsic::ThreadYield) {
+            // Yield can immediately resume the caller. A nonblocking stack must
+            // reach that path without crossing a JSPI suspending import.
+            let core_type = self.component.trampolines[TrampolineIndex::from_u32(i)];
+            let module = self
+                .bindgen
+                .generate_host_import_module(core_type, self.types);
+            let dispatch = self.bindgen.intrinsic_call_prefix(Intrinsic::JsHelper(
+                JsHelperIntrinsic::ConditionalSuspendingHostImportFn,
+            ));
+            format!("{dispatch}{module}, {instance}, {wrapped})")
+        } else {
+            format!("new WebAssembly.Suspending({wrapped})")
+        };
+        uwriteln!(self.src.js, "const trampoline{i} = {adapter};");
     }
 
     fn trampoline(&mut self, i: TrampolineIndex, trampoline: &'a Trampoline) {
@@ -5151,19 +5161,28 @@ impl<'a> Instantiator<'a, '_> {
             )
         });
         let uses_thread_suspension = args.iter().any(|def| {
-            matches!(
-                def,
-                CoreDef::Trampoline(index)
-                    if matches!(
-                        &self.translation.trampolines[*index],
-                        Trampoline::ThreadYield { .. }
-                            | Trampoline::ThreadSuspend { .. }
-                            | Trampoline::ThreadSuspendThenResume { .. }
-                            | Trampoline::ThreadSuspendThenPromote { .. }
-                            | Trampoline::ThreadYieldThenResume { .. }
-                            | Trampoline::ThreadYieldThenPromote { .. }
-                    )
-            )
+            let CoreDef::Trampoline(index) = def else {
+                return false;
+            };
+            match &self.translation.trampolines[*index] {
+                // Yield may resume the caller immediately. Keep a suspending
+                // stack when a loop can depend on another thread making
+                // progress, including an async task after task.return.
+                Trampoline::ThreadYield { instance } => {
+                    self.translation.trampolines.values().any(|other| {
+                        matches!(other,
+                            Trampoline::ThreadNewIndirect { instance: owner, .. }
+                            | Trampoline::TaskReturn { instance: owner, .. } if owner == instance
+                        )
+                    })
+                }
+                Trampoline::ThreadSuspend { .. }
+                | Trampoline::ThreadSuspendThenResume { .. }
+                | Trampoline::ThreadSuspendThenPromote { .. }
+                | Trampoline::ThreadYieldThenResume { .. }
+                | Trampoline::ThreadYieldThenPromote { .. } => true,
+                _ => false,
+            }
         });
         // Mutable imported/exported tables make indirect calls unsafe to run
         // directly, but do not by themselves change a component export's API
