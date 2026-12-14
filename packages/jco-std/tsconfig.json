@@ -54,6 +54,14 @@
         "./src/wasi/0.2.12/generated/types/interfaces/wasi-cli-environment.d.ts"
       ],
       "jco:wintertc/encoding@0.1.0": ["./src/wintertc/imports/jco-wintertc-encoding.d.ts"],
+      "wasi:clocks/monotonic-clock@0.3.0": [
+        "./src/wintertc/generated/types/interfaces/wasi-clocks-monotonic-clock.d.ts"
+      ],
+      "wasi:clocks/system-clock@0.3.0": [
+        "./src/wintertc/generated/types/interfaces/wasi-clocks-system-clock.d.ts"
+      ],
+      "wasi:cli/stdout@0.3.0": ["./src/wintertc/generated/types/interfaces/wasi-cli-stdout.d.ts"],
+      "wasi:cli/stderr@0.3.0": ["./src/wintertc/generated/types/interfaces/wasi-cli-stderr.d.ts"],
       "wasi:config/store@0.2.0-rc.1": [
         "./src/wasi/0.2.6/generated/types/interfaces/wasi-config-store.d.ts"
       ]

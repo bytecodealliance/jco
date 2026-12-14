@@ -84,6 +84,38 @@ export function utf8EncodeInto(source: string, destination: Uint8Array): EncodeR
   return { read, written };
 }
 
+/**
+ * UTF-8 encode a string. Lone surrogates are encoded as U+FFFD.
+ *
+ * @param source - The string.
+ * @returns The bytes.
+ */
+export function utf8Encode(source: string): Uint8Array {
+  // At most three bytes per UTF-16 code unit.
+  const out = new Uint8Array(source.length * 3);
+  return out.slice(0, utf8EncodeInto(source, out).written);
+}
+
+/**
+ * Concatenate byte arrays into one.
+ *
+ * @param chunks - The arrays, in order.
+ * @returns A new array holding all their bytes.
+ */
+export function concatBytes(chunks: Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const chunk of chunks) {
+    total += chunk.length;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
+}
+
 /** The WHATWG streaming UTF-8 decoder: every maximal ill-formed subsequence is one error. */
 export class Utf8Decoder {
   /** Continuation bytes still needed, the code point so far, and the next byte's allowed range. */

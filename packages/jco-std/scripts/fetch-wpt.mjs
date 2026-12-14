@@ -26,10 +26,17 @@ export const WPT_PATHS = [
   "resources",
   "common",
   "interfaces",
+  "console",
+  "dom/events",
+  "dom/abort",
   "encoding",
   // `base64.json`, the test vectors of `html/webappapis/atob`.
   "fetch/data-urls/resources",
   "html/webappapis/atob",
+  "html/webappapis/microtask-queuing",
+  "html/webappapis/timers",
+  "webmessaging",
+  "hr-time",
 ];
 
 const WPT_REPOSITORY = "https://github.com/web-platform-tests/wpt.git";

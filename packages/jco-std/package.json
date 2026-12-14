@@ -728,9 +728,17 @@
       "types": "./dist/wintertc/index.d.ts",
       "default": "./dist/wintertc/index.js"
     },
+    "./wintertc/abort": {
+      "types": "./dist/wintertc/abort.d.ts",
+      "default": "./dist/wintertc/abort.js"
+    },
     "./wintertc/base64": {
       "types": "./dist/wintertc/base64.d.ts",
       "default": "./dist/wintertc/base64.js"
+    },
+    "./wintertc/console": {
+      "types": "./dist/wintertc/console.d.ts",
+      "default": "./dist/wintertc/console.js"
     },
     "./wintertc/dom-exception": {
       "types": "./dist/wintertc/dom-exception.d.ts",
@@ -740,9 +748,33 @@
       "types": "./dist/wintertc/encoding.d.ts",
       "default": "./dist/wintertc/encoding.js"
     },
+    "./wintertc/events": {
+      "types": "./dist/wintertc/events.d.ts",
+      "default": "./dist/wintertc/events.js"
+    },
+    "./wintertc/messaging": {
+      "types": "./dist/wintertc/messaging.d.ts",
+      "default": "./dist/wintertc/messaging.js"
+    },
+    "./wintertc/microtask": {
+      "types": "./dist/wintertc/microtask.d.ts",
+      "default": "./dist/wintertc/microtask.js"
+    },
     "./wintertc/navigator": {
       "types": "./dist/wintertc/navigator.d.ts",
       "default": "./dist/wintertc/navigator.js"
+    },
+    "./wintertc/performance": {
+      "types": "./dist/wintertc/performance.d.ts",
+      "default": "./dist/wintertc/performance.js"
+    },
+    "./wintertc/report-error": {
+      "types": "./dist/wintertc/report-error.d.ts",
+      "default": "./dist/wintertc/report-error.js"
+    },
+    "./wintertc/timers": {
+      "types": "./dist/wintertc/timers.d.ts",
+      "default": "./dist/wintertc/timers.js"
     },
     "./wasi/0.3.x/node/24.x.x/web-globals": {
       "types": "./dist/wasi/0.2.x/node/24.x.x/web-globals.d.ts",
