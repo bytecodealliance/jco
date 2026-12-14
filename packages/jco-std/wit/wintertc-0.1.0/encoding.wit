@@ -1,0 +1,48 @@
+package jco:wintertc@0.1.0;
+
+/// Decoders for every WHATWG encoding, backing `TextDecoder` for encodings other than UTF-8.
+interface encoding {
+    /// Resolve an encoding label (case-insensitive, surrounding ASCII whitespace ignored) to the
+    /// encoding's name in lowercase, as `TextDecoder.encoding` returns it.
+    ///
+    /// Returns `""` for unknown labels and for labels of the `replacement` encoding, both of which
+    /// make the `TextDecoder` constructor throw.
+    lookup: func(label: string) -> string;
+
+    /// The outcome of `decode`.
+    record decoded {
+        /// `false` if the decoder is fatal and the input is malformed.
+        ok: bool,
+        text: string,
+        /// The state to pass to the next `decode` of this stream, or 0 if the stream ended.
+        handle: u32,
+    }
+
+    /// Decode a chunk of a stream in `encoding` (a label `lookup` accepts).
+    ///
+    /// `handle` is 0 for the first chunk of a stream, or the `handle` the previous chunk returned
+    /// (`encoding`, `fatal` and `ignore-bom` are then ignored). With `fatal`, malformed input fails
+    /// instead of becoming U+FFFD. Unless `ignore-bom`, a leading byte order mark of the encoding
+    /// itself (UTF-16LE or UTF-16BE) is removed.
+    ///
+    /// Unless `more` (`{ stream: true }`), the chunk ends the stream: incomplete trailing input is
+    /// malformed. When the stream ends or decoding fails, its state is released and the returned
+    /// handle is 0, so a stream holds a handle only between chunks. Unknown encodings and handles
+    /// decode nothing and fail.
+    decode: func(
+        encoding: string,
+        fatal: bool,
+        ignore-bom: bool,
+        handle: u32,
+        input: list<u8>,
+        more: bool,
+    ) -> decoded;
+
+    /// Release the state of a stream that won't be continued. Unknown handles are ignored.
+    free: func(handle: u32);
+}
+
+/// The component implementing `encoding`.
+world wintertc-encoding {
+    export encoding;
+}
