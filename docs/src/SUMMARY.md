@@ -14,6 +14,7 @@
         - [CLI helpers](./wasi/preview2-shim/helpers/cli.md)
         - [Filesystem helpers](./wasi/preview2-shim/helpers/filesystem.md)
     - [Preview 3 shim](./wasi/preview3-shim.md)
+    - [WinterTC APIs](./wasi/wintertc.md)
 - [JavaScript ecosystem interoperability](./interop/index.md)
     - [`jco-std`](./interop/jco-std.md)
     - [Node.js built-in compatibility](./interop/nodejs-builtins.md)
