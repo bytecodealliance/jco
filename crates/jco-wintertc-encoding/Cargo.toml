@@ -1,0 +1,15 @@
+[package]
+name = "jco-wintertc-encoding"
+publish = false
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 WITH LLVM-exception"
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+encoding_rs = "0.8"
+wit-bindgen = { workspace = true, features = ["macros", "realloc"] }
