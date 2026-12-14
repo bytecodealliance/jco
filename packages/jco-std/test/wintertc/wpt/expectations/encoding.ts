@@ -73,7 +73,8 @@ export default {
     ],
   },
   "idlharness.any.js": {
-    comment: "The IDL setup needs the stream interfaces, which are not implemented yet",
+    comment:
+      "runner: the IDL files are loaded through fetch(), which needs Response, not implemented yet",
     expectedFailures: ["idl_test setup"],
   },
   "iso-2022-jp-decoder.any.js": {},

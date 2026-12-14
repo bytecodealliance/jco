@@ -57,11 +57,30 @@
 
 import type { WptArea } from "./types.js";
 
+import consoleExpectations from "./expectations/console.js";
+import domAbort from "./expectations/dom-abort.js";
+import domEvents from "./expectations/dom-events.js";
 import encoding from "./expectations/encoding.js";
+import hrTime from "./expectations/hr-time.js";
 import htmlAtob from "./expectations/html-atob.js";
+import htmlMicrotaskQueuing from "./expectations/html-microtask-queuing.js";
+import htmlTimers from "./expectations/html-timers.js";
+import webmessaging from "./expectations/webmessaging.js";
 
 /** All areas, in run order. */
 export const AREAS: WptArea[] = [
+  {
+    name: "dom-events",
+    root: "dom/events",
+    requires: ["Event", "EventTarget"],
+    expectations: domEvents,
+  },
+  {
+    name: "dom-abort",
+    root: "dom/abort",
+    requires: ["AbortController", "AbortSignal"],
+    expectations: domAbort,
+  },
   {
     name: "encoding",
     root: "encoding",
@@ -74,4 +93,24 @@ export const AREAS: WptArea[] = [
     requires: ["atob", "btoa"],
     expectations: htmlAtob,
   },
+  {
+    name: "html-microtask-queuing",
+    root: "html/webappapis/microtask-queuing",
+    requires: ["queueMicrotask"],
+    expectations: htmlMicrotaskQueuing,
+  },
+  {
+    name: "html-timers",
+    root: "html/webappapis/timers",
+    requires: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+    expectations: htmlTimers,
+  },
+  {
+    name: "webmessaging",
+    root: "webmessaging",
+    requires: ["MessageChannel", "MessagePort", "MessageEvent"],
+    expectations: webmessaging,
+  },
+  { name: "hr-time", root: "hr-time", requires: ["performance"], expectations: hrTime },
+  { name: "console", root: "console", requires: ["console"], expectations: consoleExpectations },
 ];
