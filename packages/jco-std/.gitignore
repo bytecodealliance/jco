@@ -2,6 +2,7 @@ dist
 *.tgz
 
 # WinterTC: generated type declarations (scripts/generate-wintertc-types.mjs)
+src/wintertc/generated
 src/wintertc/imports
 # WinterTC components, built from crates/jco-wintertc-* at the repository root
 /wasm

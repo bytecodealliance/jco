@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "es2022",
-    "lib": ["es2024"],
+    "lib": ["es2024", "esnext.disposable"],
     "types": [],
     "module": "nodenext",
     "moduleResolution": "nodenext",
@@ -16,7 +16,15 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "paths": {
-      "jco:wintertc/encoding@0.1.0": ["./imports/jco-wintertc-encoding.d.ts"]
+      "jco:wintertc/encoding@0.1.0": ["./imports/jco-wintertc-encoding.d.ts"],
+      "wasi:clocks/monotonic-clock@0.3.0": [
+        "./generated/types/interfaces/wasi-clocks-monotonic-clock.d.ts"
+      ],
+      "wasi:clocks/system-clock@0.3.0": [
+        "./generated/types/interfaces/wasi-clocks-system-clock.d.ts"
+      ],
+      "wasi:cli/stdout@0.3.0": ["./generated/types/interfaces/wasi-cli-stdout.d.ts"],
+      "wasi:cli/stderr@0.3.0": ["./generated/types/interfaces/wasi-cli-stderr.d.ts"]
     }
   },
   "include": ["**/*.ts"]

@@ -8,7 +8,7 @@
  * - `Symbol.toStringTag` is an accessor on the prototype, not a data property.
  */
 import { ComponentDecoder } from "./internal/legacy-decoder.js";
-import { Utf8Decoder, utf8EncodeInto } from "./internal/utf8.js";
+import { Utf8Decoder, utf8Encode, utf8EncodeInto } from "./internal/utf8.js";
 import { toDictionary, toDOMString } from "./internal/webidl.js";
 
 /**
@@ -159,9 +159,7 @@ export class TextEncoder {
    * @returns The bytes.
    */
   encode(input: string = ""): Uint8Array {
-    const text = toDOMString(input);
-    const out = new Uint8Array(text.length * 3);
-    return out.slice(0, utf8EncodeInto(text, out).written);
+    return utf8Encode(toDOMString(input));
   }
 
   /**
