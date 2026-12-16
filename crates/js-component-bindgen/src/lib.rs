@@ -76,6 +76,11 @@ macro_rules! uwriteln {
     };
 }
 
+/// Generated files that are unchanged ranges of the input component, by name.
+///
+/// See [`transpile_with_input_ranges`].
+pub type InputFiles = Vec<(String, Range<usize>)>;
+
 pub struct Transpiled {
     pub files: Vec<(String, Vec<u8>)>,
     pub imports: Vec<String>,
@@ -283,11 +288,7 @@ pub fn transpile_with_diagnostics(
 pub fn transpile_with_input_ranges(
     component: &[u8],
     mut config: TranspileConfig,
-) -> Result<(
-    Transpiled,
-    Vec<(String, Range<usize>)>,
-    TranspileDiagnostics,
-)> {
+) -> Result<(Transpiled, InputFiles, TranspileDiagnostics)> {
     // `component` is shadowed by its translation below
     let input = component;
     use wasmtime_environ::component::{Component, Translator};
@@ -474,7 +475,7 @@ pub fn transpile_with_input_ranges(
     }
 
     let mut files_out: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut input_files: Vec<(String, Range<usize>)> = Vec::new();
+    let mut input_files: InputFiles = Vec::new();
     for (name, source) in files.into_entries() {
         #[cfg(feature = "embedded-cm-runtime")]
         if bundle_runtime && name.ends_with(".js") {
@@ -488,7 +489,11 @@ pub fn transpile_with_input_ranges(
                 continue;
             }
         }
-        match input_range(input, &source) {
+        let range = match &source {
+            Cow::Borrowed(contents) => input_range(input, contents),
+            Cow::Owned(_) => None,
+        };
+        match range {
             Some(range) => input_files.push((name, range)),
             None => files_out.push((name, source.into_owned())),
         }
@@ -507,12 +512,9 @@ pub fn transpile_with_input_ranges(
     ))
 }
 
-/// The range of `input` that `contents` borrows, if it borrows from it.
+/// The range of `input` that `contents` is, if it is part of it.
 #[cfg(feature = "transpile-bindgen")]
-fn input_range(input: &[u8], contents: &Cow<'_, [u8]>) -> Option<Range<usize>> {
-    let Cow::Borrowed(contents) = contents else {
-        return None;
-    };
+fn input_range(input: &[u8], contents: &[u8]) -> Option<Range<usize>> {
     let input_start = input.as_ptr() as usize;
     let start = (contents.as_ptr() as usize).checked_sub(input_start)?;
     let end = start + contents.len();
