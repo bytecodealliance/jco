@@ -1,3 +1,4 @@
+import { blockingWriteAllAndFlush } from "../../../internal/wasi-io.js";
 import {
   dispose,
   type WasiInputStream,
@@ -181,7 +182,7 @@ export function dataPayload(frame: Http2Frame): Uint8Array {
 }
 
 export function write(output: WasiOutputStream, frame: Http2Frame): void {
-  output.blockingWriteAndFlush(encodeFrame(frame));
+  blockingWriteAllAndFlush(output, encodeFrame(frame));
 }
 
 export function writeHeaders(

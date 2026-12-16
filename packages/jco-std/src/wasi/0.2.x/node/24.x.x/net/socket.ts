@@ -10,6 +10,7 @@
 import { Buffer } from "node:buffer";
 
 import { bodyBytes } from "../internal/bytes.js";
+import { blockingWriteAllAndFlush } from "../internal/wasi-io.js";
 import { StringDecoder } from "../string-decoder.js";
 import { EventEmitter } from "../internal/event-emitter.js";
 import {
@@ -467,7 +468,7 @@ export class SocketBase extends EventEmitter implements AsyncIterable<Uint8Array
         throw invalidArgValue("encoding", encoding);
       }
       const bytes = typeof chunk === "string" ? Buffer.from(chunk, encoding) : bodyBytes(chunk);
-      this.#output.blockingWriteAndFlush(bytes);
+      blockingWriteAllAndFlush(this.#output, bytes);
       this.#bytesWritten += bytes.byteLength;
       this.#refreshTimeout();
       queueMicrotask(() => done?.(null));

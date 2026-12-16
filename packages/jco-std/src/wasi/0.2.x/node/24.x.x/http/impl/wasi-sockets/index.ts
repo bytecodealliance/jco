@@ -5,6 +5,7 @@ import {
   type WasiTlsProvider,
   type WasiTlsConnection,
 } from "./tls.js";
+import { blockingWriteAllAndFlush } from "../../../internal/wasi-io.js";
 import { concatBytes } from "../../body.js";
 import { fromImplementationError, invalidArgValue, unsupported } from "../../errors.js";
 import {
@@ -267,7 +268,8 @@ class WasiSocketsHttpServer implements HttpServerImplementation {
         request.httpVersion === "1.1" &&
         !request.headers.some(({ name }) => name.toLowerCase() === "host")
       ) {
-        output.blockingWriteAndFlush(
+        blockingWriteAllAndFlush(
+          output,
           serializeHttp1Response({
             statusCode: 400,
             statusMessage: "Bad Request",
@@ -284,7 +286,7 @@ class WasiSocketsHttpServer implements HttpServerImplementation {
         request.remotePort = address.port;
       }
       const response = await this.#handler(request);
-      output.blockingWriteAndFlush(serializeHttp1Response(response));
+      blockingWriteAllAndFlush(output, serializeHttp1Response(response));
     } catch (error) {
       throw socketError(error, "accept");
     } finally {
@@ -376,11 +378,7 @@ export function createWasiSocketsHttpImplementation(
             tcp.output,
           );
         }
-        const bytes = serializeHttp1Request(request);
-        // wasi:io blocking-write-and-flush accepts at most 4096 bytes per call.
-        for (let offset = 0; offset < bytes.length; offset += 4096) {
-          output!.blockingWriteAndFlush(bytes.subarray(offset, offset + 4096));
-        }
+        blockingWriteAllAndFlush(output!, serializeHttp1Request(request));
         return readResponse(provider, input!, request);
       } catch (error) {
         if (error instanceof Error && "code" in error) {
