@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.0.4] - 2026-12-16
+
+### 🚀 Features
+
+- _(runtime)_ execute component binding plans in JavaScript by @vados-cosmonic
+
+- _(runtime)_ start export tasks from static descriptors by @vados-cosmonic
+
+- _(runtime)_ trace guarded built-in calls in the debug profile by @vados-cosmonic
+
+### 🐛 Bug Fixes
+
+- _(runtime)_ trap on a misaligned waitable-set event pointer by @seunghyun-24
+
+### 🧪 Testing
+
+- _(runtime)_ cover a misaligned waitable-set.poll pointer by @seunghyun-24
+
 ## [0.0.3] - 2026-11-29
 
 ### 🐛 Bug Fixes
