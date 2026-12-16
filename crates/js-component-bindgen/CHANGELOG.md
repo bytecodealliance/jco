@@ -1,5 +1,97 @@
 # Changelog
 
+## [2.21.0] - 2026-12-16
+
+### 🚀 Features
+
+- _(bindgen)_ return unchanged core modules as ranges of the input by @vados-cosmonic
+
+- _(bindgen)_ share synchronous export adapters across bindings by @vados-cosmonic
+
+- _(bindgen)_ report why generated bindings need JSPI by @vados-cosmonic
+
+- _(bindgen)_ support WIT getters and setters by @vados-cosmonic
+
+
+### 🐛 Bug Fixes
+
+- _(bindgen)_ type numeric streams with typed-array chunks by @vados-cosmonic in #2641
+
+- _(bindgen)_ align versioned import object keys by @cdmurph32
+
+- _(bindgen)_ adapt to oxc 0.161 object method split by @vados-cosmonic in #2638
+
+- _(bindgen)_ protect shared return areas across JSPI calls by @vados-cosmonic
+
+- _(bindgen)_ keep sync exports synchronous with thread.yield by @vados-cosmonic
+
+- _(bindgen)_ guard the optional JSPI probe by @vados-cosmonic in #2631
+
+- _(bindgen)_ check JSPI once before wrapping realloc and post-return by @lucasavila00
+
+- _(bindgen)_ preserve globals in multi-memory adapters by @vados-cosmonic in #2624
+
+- _(bindgen)_ support wasmtime-environ 51 by @vados-cosmonic
+
+- _(bindgen)_ adapt to oxc property keys by @vados-cosmonic in #2623
+
+- _(bindgen)_ match the CLI fast-path default in Rust presets by @vados-cosmonic
+
+- _(bindgen)_ declare interfaces without items as modules by @vados-cosmonic
+
+- _(bindgen)_ validate WIT accessor pairs when generating types by @vados-cosmonic in #2595
+
+- _(bindgen)_ reject accessors in script engine worlds by @vados-cosmonic
+
+- _(bindgen)_ diagnose unsupported accessor import bindings by @vados-cosmonic
+
+- _(bindgen)_ quote reserved method names and gate property setters by @vados-cosmonic
+
+- _(bindgen)_ decode with the wit-component matching wit_parser_262 by @vados-cosmonic
+
+- _(bindgen)_ pass the profile's dropped labels to tree-shaking by @vados-cosmonic in #2592
+
+- _(bindgen)_ keep profile labels when linking the embedded runtime by @vados-cosmonic
+
+
+### 🚜 Refactor
+
+- _(bindgen)_ name the input files type and pass slices by @vados-cosmonic
+
+- _(bindgen)_ iterate over deduplicated module entries by @vados-cosmonic
+
+
+### ⚡ Performance
+
+- _(bindgen)_ keep per-call stream metadata on shared getters by @vados-cosmonic
+
+- _(bindgen)_ emit and compile a repeated core module once by @vados-cosmonic
+
+- _(bindgen)_ share export task and lift/lower metadata per instance by @vados-cosmonic
+
+
+### 🧪 Testing
+
+- _(bindgen)_ polyfill imported memories in the input range fixture by @vados-cosmonic
+
+- _(bindgen)_ cover core modules returned as input ranges by @vados-cosmonic
+
+- _(bindgen)_ pass canonical_names to wit_component::encode by @vados-cosmonic in #2593
+
+
+### ⚙️ Miscellaneous Tasks
+
+- _(bindgen)_ update the embedded jco-cm-runtime by @seunghyun-24
+
+- _(bindgen)_ refresh the embedded synchronous export runner by @vados-cosmonic
+
+- _(bindgen)_ record the embedded adapter source revision by @vados-cosmonic
+
+- _(bindgen)_ update the embedded jco-cm-runtime by @vados-cosmonic
+
+
+
+
 ## [2.20.2] - 2026-11-29
 
 ### 🐛 Bug Fixes
