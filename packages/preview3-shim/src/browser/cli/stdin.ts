@@ -2,7 +2,7 @@ import { stdin } from "@bytecodealliance/preview2-shim/cli";
 import type { Result, ErrorCode } from "../../../types/interfaces/wasi-cli-stdin.d.ts";
 import { readableFromPreview2Input } from "../streams.js";
 
-function readViaStream(): [ReadableStream<number>, Promise<Result<void, ErrorCode>>] {
+function readViaStream(): [ReadableStream<Uint8Array>, Promise<Result<void, ErrorCode>>] {
   return readableFromPreview2Input(stdin.getStdin(), () => "io");
 }
 

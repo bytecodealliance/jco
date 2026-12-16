@@ -139,7 +139,7 @@ export class TcpSocket implements TcpSocketT {
     });
   }
 
-  async send(data: ReadableStream<number>): Promise<Result<void, ErrorCode>> {
+  async send(data: AsyncIterable<number | Uint8Array>): Promise<Result<void, ErrorCode>> {
     if (!this.#output) {
       return { tag: "err", val: { tag: "invalid-state" } };
     }
@@ -151,10 +151,10 @@ export class TcpSocket implements TcpSocketT {
     }
   }
 
-  receive(): [ReadableStream<number>, Promise<Result<void, ErrorCode>>] {
+  receive(): [ReadableStream<Uint8Array>, Promise<Result<void, ErrorCode>>] {
     if (!this.#input) {
       const error = { tag: "invalid-state" } as ErrorCode;
-      const stream = new ReadableStream<number>({
+      const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           controller.error(new SocketError(error));
         },

@@ -96,7 +96,7 @@ export async function writeToPreview2Output(
 export function readableFromPreview2Input<E>(
   input: Preview2InputStream,
   errorCode: (error: unknown) => E,
-): [ReadableStream<number>, Promise<{ tag: "ok"; val: void } | { tag: "err"; val: E }>] {
+): [ReadableStream<Uint8Array>, Promise<{ tag: "ok"; val: void } | { tag: "err"; val: E }>] {
   let resolveResult: (result: { tag: "ok"; val: void } | { tag: "err"; val: E }) => void = () => {};
   const result = new Promise<{ tag: "ok"; val: void } | { tag: "err"; val: E }>(
     (resolve) => (resolveResult = resolve),
@@ -109,7 +109,7 @@ export function readableFromPreview2Input<E>(
     }
   };
 
-  const readable = new ReadableStream<number | Uint8Array>(
+  const readable = new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
         try {
@@ -131,9 +131,9 @@ export function readableFromPreview2Input<E>(
     // A blocking host read must wait until the consumer asks for more data.
     { highWaterMark: 0 },
   );
-  // The component runtime lowers Uint8Array chunks as individual WIT u8 elements.
-  // Keep the generated WIT-facing ReadableStream<number> signature.
-  return [readable as ReadableStream<number>, result];
+  // Chunks match what the component runtime and the Node.js shim give hosts for `stream<u8>`.
+  // The runtime lowers each chunk as individual u8 elements.
+  return [readable, result];
 }
 
 export function preview2StreamErrorCode(error: unknown): "io" | "illegal-byte-sequence" | "pipe" {

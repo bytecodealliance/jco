@@ -367,7 +367,7 @@ export class TcpSocket {
   * - <https://man.freebsd.org/cgi/man.cgi?query=listen&sektion=2>
   * - <https://man.freebsd.org/cgi/man.cgi?query=accept&sektion=2>
   */
-  listen(): ReadableStream<TcpSocket>;
+  listen(): AsyncIterable<TcpSocket>;
   /**
   * Transmit data to peer.
   * 
@@ -392,7 +392,7 @@ export class TcpSocket {
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-send>
   * - <https://man.freebsd.org/cgi/man.cgi?query=send&sektion=2>
   */
-  send(data: ReadableStream<number>): Promise<Result<void, ErrorCode>>;
+  send(data: AsyncIterable<number | Uint8Array>): Promise<Result<void, ErrorCode>>;
   /**
   * Read data from peer.
   * 
@@ -422,7 +422,7 @@ export class TcpSocket {
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-recv>
   * - <https://man.freebsd.org/cgi/man.cgi?query=recv&sektion=2>
   */
-  receive(): [ReadableStream<number>, Promise<Result<void, ErrorCode>>];
+  receive(): [AsyncIterable<number | Uint8Array>, Promise<Result<void, ErrorCode>>];
   /**
   * Get the bound local address.
   * 

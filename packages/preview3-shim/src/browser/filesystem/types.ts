@@ -124,12 +124,12 @@ export class Descriptor implements DescriptorT {
     return wrapped;
   }
 
-  readViaStream(offset: Filesize): [ReadableStream<number>, Promise<Result<void, ErrorCode>>] {
+  readViaStream(offset: Filesize): [ReadableStream<Uint8Array>, Promise<Result<void, ErrorCode>>] {
     return readableFromPreview2Input(this.#descriptor.readViaStream(offset), filesystemErrorCode);
   }
 
   async writeViaStream(
-    data: ReadableStream<number>,
+    data: AsyncIterable<number | Uint8Array>,
     offset: Filesize,
   ): Promise<Result<void, ErrorCode>> {
     try {
@@ -140,7 +140,9 @@ export class Descriptor implements DescriptorT {
     }
   }
 
-  async appendViaStream(data: ReadableStream<number>): Promise<Result<void, ErrorCode>> {
+  async appendViaStream(
+    data: AsyncIterable<number | Uint8Array>,
+  ): Promise<Result<void, ErrorCode>> {
     try {
       await writeToPreview2Output(data, this.#descriptor.appendViaStream());
       return { tag: "ok", val: undefined };

@@ -441,7 +441,7 @@ export class Request {
   * 
   * The returned future resolves to result of transmission of this request.
   */
-  static 'new'(headers: Headers, contents: ReadableStream<number> | undefined, trailers: Promise<Result<Trailers | undefined, ErrorCode>>, options: RequestOptions | undefined): [Request, Promise<Result<void, ErrorCode>>];
+  static 'new'(headers: Headers, contents: AsyncIterable<number | Uint8Array> | undefined, trailers: Promise<Result<Trailers | undefined, ErrorCode>>, options: RequestOptions | undefined): [Request, Promise<Result<void, ErrorCode>>];
   /**
   * Get the Method for the Request.
   */
@@ -518,7 +518,7 @@ export class Request {
   * Note that function will move the `request`, but references to headers or
   * request options acquired from it previously will remain valid.
   */
-  static consumeBody(this_: Request, res: Promise<Result<void, ErrorCode>>): [ReadableStream<number>, Promise<Result<Trailers | undefined, ErrorCode>>];
+  static consumeBody(this_: Request, res: Promise<Result<void, ErrorCode>>): [AsyncIterable<number | Uint8Array>, Promise<Result<Trailers | undefined, ErrorCode>>];
 }
 
 export class RequestOptions {
@@ -584,7 +584,7 @@ export class Response {
   * 
   * The returned future resolves to result of transmission of this response.
   */
-  static 'new'(headers: Headers, contents: ReadableStream<number> | undefined, trailers: Promise<Result<Trailers | undefined, ErrorCode>>): [Response, Promise<Result<void, ErrorCode>>];
+  static 'new'(headers: Headers, contents: AsyncIterable<number | Uint8Array> | undefined, trailers: Promise<Result<Trailers | undefined, ErrorCode>>): [Response, Promise<Result<void, ErrorCode>>];
   /**
   * Get the HTTP Status Code for the Response.
   */
@@ -615,5 +615,5 @@ export class Response {
   * Note that function will move the `response`, but references to headers
   * acquired from it previously will remain valid.
   */
-  static consumeBody(this_: Response, res: Promise<Result<void, ErrorCode>>): [ReadableStream<number>, Promise<Result<Trailers | undefined, ErrorCode>>];
+  static consumeBody(this_: Response, res: Promise<Result<void, ErrorCode>>): [AsyncIterable<number | Uint8Array>, Promise<Result<Trailers | undefined, ErrorCode>>];
 }

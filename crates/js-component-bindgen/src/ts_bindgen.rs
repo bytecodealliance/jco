@@ -1922,6 +1922,12 @@ impl<'a> TsInterface<'a> {
         self.src
             .push_str(&format!("{}<", self.names.global("AsyncIterable")));
         self.print_optional_ty(element);
+        // Host reads of numeric streams yield typed-array chunks, and host
+        // writers may provide them.
+        if let Some(typed_array) = element.and_then(|ty| js_array_ty(self.resolve, ty)) {
+            self.src
+                .push_str(&format!(" | {}", self.names.global(typed_array)));
+        }
         self.src.push_str(">");
     }
 

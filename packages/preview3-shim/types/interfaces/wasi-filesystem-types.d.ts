@@ -530,7 +530,7 @@ export class Descriptor {
   * 
   * Note: This is similar to `pread` in POSIX.
   */
-  readViaStream(offset: Filesize): [ReadableStream<number>, Promise<Result<void, ErrorCode>>];
+  readViaStream(offset: Filesize): [AsyncIterable<number | Uint8Array>, Promise<Result<void, ErrorCode>>];
   /**
   * Return a stream for writing to a file, if available.
   * 
@@ -545,7 +545,7 @@ export class Descriptor {
   * 
   * Note: This is similar to `pwrite` in POSIX.
   */
-  writeViaStream(data: ReadableStream<number>, offset: Filesize): Promise<Result<void, ErrorCode>>;
+  writeViaStream(data: AsyncIterable<number | Uint8Array>, offset: Filesize): Promise<Result<void, ErrorCode>>;
   /**
   * Return a stream for appending to a file, if available.
   * 
@@ -556,7 +556,7 @@ export class Descriptor {
   * 
   * Note: This is similar to `write` with `O_APPEND` in POSIX.
   */
-  appendViaStream(data: ReadableStream<number>): Promise<Result<void, ErrorCode>>;
+  appendViaStream(data: AsyncIterable<number | Uint8Array>): Promise<Result<void, ErrorCode>>;
   /**
   * Provide file advisory information on a descriptor.
   * 
@@ -623,7 +623,7 @@ export class Descriptor {
   * This function returns a future, which will resolve to an error code if
   * reading full contents of the directory fails.
   */
-  readDirectory(): [ReadableStream<DirectoryEntry>, Promise<Result<void, ErrorCode>>];
+  readDirectory(): [AsyncIterable<DirectoryEntry>, Promise<Result<void, ErrorCode>>];
   /**
   * Synchronize the data and metadata of a file to disk.
   * 
