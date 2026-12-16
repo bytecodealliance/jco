@@ -6,10 +6,8 @@ export function createCryptoBuiltin({ options, worldMetadata, stdModule }: Built
     const versions = providerVersions(worldMetadata, "random", "random");
     const requirement = options.wasiVersion === "0.3.x" ? RANDOM_P3_WIT_REQUIREMENT : RANDOM_WIT_REQUIREMENT;
     const randomImport = versions.length ? `wasi:random/random@${versions[0]}` : requirement.witImport;
-    // QuickJS uses its legacy number binding for P2 randomness and a WIT u64 for P3.
-    const provider = randomImport.startsWith("wasi:random/random@0.3.")
-        ? "getRandomBytes"
-        : "length => getRandomBytes(Number(length))";
+    // `get-random-bytes` takes a u64 in every wasi:random version, which QuickJS binds only to a
+    // BigInt. createRandomCrypto passes one, so the import is used as is.
     return builtin(
         "node:crypto",
         () =>
@@ -23,7 +21,7 @@ setDerivationHost(kdfHost);
                 ? `
 import { getRandomBytes } from ${JSON.stringify(randomImport)};
 import { createRandomCrypto } from ${JSON.stringify(stdModule(undefined, "crypto/random"))};
-globalThis.crypto ??= createRandomCrypto(${provider});
+globalThis.crypto ??= createRandomCrypto(getRandomBytes);
 `
                 : "") +
             starReexportAdapter(stdModule(options.cryptoModule, "crypto"), "implementation"),
