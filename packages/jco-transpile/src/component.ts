@@ -89,7 +89,36 @@ function call<T>(run: (instance: Component) => T): T {
     }
 }
 
-export const generate: typeof Bindgen.generate = (...args) => call((instance) => instance.generate(...args));
+/** The output of {@link generate}, with every generated file in `files`. */
+export type Generated = Omit<Bindgen.Transpiled, 'inputFiles'>;
+
+/**
+ * Generate the bindings of a component.
+ *
+ * The bindgen returns core modules it emits unchanged as ranges of `component`
+ * rather than as bytes, as a component cannot return a list of 2^28 bytes or
+ * more. Copy each from `component` into `files`, in name order.
+ *
+ * @param component - Component binary or WAT
+ * @param options - Bindgen options
+ * @returns The generated files, imports, exports and diagnostics
+ */
+export function generate(component: Uint8Array, options: Bindgen.GenerateOptions): Generated {
+    const { inputFiles, ...generated } = call((instance) => instance.generate(component, options));
+    if (inputFiles.length === 0) {
+        return generated;
+    }
+
+    // View the input as the bindgen's lowering of a `list<u8>` does
+    const input = new Uint8Array(component.buffer || component, component.byteOffset, component.byteLength);
+    const files = [...generated.files];
+    for (const [name, { offset, length }] of inputFiles) {
+        files.push([name, input.slice(offset, offset + length)]);
+    }
+    files.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+    return { ...generated, files };
+}
+
 export const generateTypes: typeof Bindgen.generateTypes = (...args) =>
     call((instance) => instance.generateTypes(...args));
 export const unpackWit: typeof Bindgen.unpackWit = (...args) => call((instance) => instance.unpackWit(...args));

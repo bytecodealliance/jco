@@ -330,6 +330,12 @@ world js-component-bindgen {
 
   }
 
+  /// A byte range of the component passed to `generate`
+  record input-range {
+    offset: u32,
+    length: u32,
+  }
+
   enum export-type {
     function,
     instance,
@@ -345,6 +351,11 @@ world js-component-bindgen {
     /// The boundary of the bindings that needs JavaScript Promise Integration
     /// (`WebAssembly.Suspending` and `WebAssembly.promising`), if any.
     jspi-requirement: option<string>,
+    /// Generated files whose contents are an unchanged range of the input
+    /// component, such as the core modules it embeds, which `files` leaves out.
+    /// A `list<u8>` returned by a component cannot exceed 2^28 - 1 bytes, which
+    /// a core module can.
+    input-files: list<tuple<string, input-range>>,
   }
 
   /// Generate the file structure for the transpiled of a component
