@@ -1,10 +1,12 @@
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{borrow::Cow, collections::BTreeMap, path::PathBuf};
 
 use anyhow::{Context as _, Result};
 
 use js_component_bindgen::wit_parser_262::wit_component::{self, DecodedWasm, WitPrinter};
 use js_component_bindgen::wit_parser_262::wit_parser::{Resolve, UnresolvedPackageGroup};
-use js_component_bindgen::{TranspileConfig, transpile_with_diagnostics};
+use js_component_bindgen::{
+    TranspileConfig, transpile_with_diagnostics, transpile_with_input_ranges,
+};
 
 /// Calls [`write!`] with the passed arguments and unwraps the result.
 ///
@@ -57,8 +59,8 @@ use bindings::exports::local::js_component_bindgen::scripts::{
 };
 use bindings::{
     AsyncImportsExports, AsyncMode, BindingsMode, EnabledFeatureSet, ExportType, GenerateOptions,
-    InstantiationMode, PackageMismatch, RuntimeProfile, Transpiled, TypeGenerationOptions,
-    UnpackError, Wit,
+    InputRange, InstantiationMode, PackageMismatch, RuntimeProfile, Transpiled,
+    TypeGenerationOptions, UnpackError, Wit,
 };
 
 /// Implementation of the `js-component-bindgen` world
@@ -66,9 +68,23 @@ struct JsComponentBindgenComponent;
 
 impl bindings::Guest for JsComponentBindgenComponent {
     fn generate(component: Vec<u8>, options: GenerateOptions) -> Result<Transpiled, String> {
-        let component = wat::parse_bytes(&component).map_err(|e| format!("{e}"))?;
-        let (output, diagnostics) =
-            transpile_with_diagnostics(&component, options.into()).map_err(|e| format!("{e:?}"))?;
+        let parsed = wat::parse_bytes(&component).map_err(|e| format!("{e}"))?;
+        // Files that are ranges of a binary input are returned as those ranges,
+        // which the caller holds. WAT input is not the binary those ranges index.
+        let (output, input_files, diagnostics) = match parsed {
+            Cow::Borrowed(binary) => transpile_with_input_ranges(binary, options.into()),
+            Cow::Owned(binary) => transpile_with_diagnostics(&binary, options.into())
+                .map(|(output, diagnostics)| (output, Vec::new(), diagnostics)),
+        }
+        .map_err(|e| format!("{e:?}"))?;
+        let input_files = input_files
+            .into_iter()
+            .map(|(name, range)| {
+                let offset = u32::try_from(range.start).map_err(|e| format!("{e}"))?;
+                let length = u32::try_from(range.len()).map_err(|e| format!("{e}"))?;
+                Ok((name, InputRange { offset, length }))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         let js_component_bindgen::Transpiled {
             files,
             imports,
@@ -95,6 +111,7 @@ impl bindings::Guest for JsComponentBindgenComponent {
                 .collect(),
             sync_fast_path_blocker: diagnostics.sync_fast_path_blocker,
             jspi_requirement: diagnostics.jspi_requirement,
+            input_files,
         })
     }
 
