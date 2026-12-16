@@ -188,7 +188,7 @@ export async function instantiate() {
     );
     const runner = fileURLToPath(new URL("../fixtures/componentize/node-http2/run.js", import.meta.url));
     await expect(exec(runner, component)).rejects.toThrow(/HTTP\/2 server exited before announcing its port/);
-}, 10_000);
+});
 
 describe.skipIf(!hasJspi)("node:http2 in a fully formed component", () => {
     const expectedLocalReport = {
