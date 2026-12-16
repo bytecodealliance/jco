@@ -23,6 +23,7 @@ import type {
   Http2IncomingStreamData,
   Http2OutgoingResponseData,
 } from "../../../../../../src/wasi/0.2.x/node/24.x.x/http2/types.js";
+import { recordingOutput } from "../helpers/wasi-io.js";
 import { http2ImplementationConformance } from "./helpers/conformance.js";
 
 const encoder = new TextEncoder();
@@ -120,7 +121,7 @@ function socketsHarness() {
       return result;
     },
   };
-  const output = { blockingWriteAndFlush: (value: Uint8Array) => writes.push(value.slice()) };
+  const output = recordingOutput(writes);
   const connection = {
     startConnect() {},
     finishConnect: () => [input, output] as const,

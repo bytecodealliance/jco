@@ -9,6 +9,9 @@
 
 import { codedError, invalidArgValue, unsupportedNodeApi } from "../errors/core.js";
 import { canonicalIpv6, isIP, parseIpv4, parseIpv6 } from "../net/ip.js";
+import type { WasiOutputStream } from "./wasi-io.js";
+
+export type { WasiOutputStream };
 
 export type WasiIpAddress =
   | { tag: "ipv4"; val: [number, number, number, number] }
@@ -39,11 +42,6 @@ export interface WasiPollable {
 
 export interface WasiInputStream {
   blockingRead(length: bigint): Uint8Array;
-  [Symbol.dispose]?(): void;
-}
-
-export interface WasiOutputStream {
-  blockingWriteAndFlush(contents: Uint8Array): void;
   [Symbol.dispose]?(): void;
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { createNet } from "../../../../../../src/wasi/0.2.x/node/24.x.x/net/core.js";
+import { patternBytes } from "../helpers/wasi-io.js";
 import { createProvider } from "./helpers/provider.js";
 import type {
   WasiInputStream,
@@ -190,7 +191,7 @@ describe("node:net Socket", () => {
     const { provider, writes } = createProvider();
     const socket = createNet(provider).connect(80, "127.0.0.1");
     await Promise.resolve();
-    const payload = Uint8Array.from({ length: 10_000 }, (_, index) => index % 251);
+    const payload = patternBytes(10_000);
     const written = new Promise<Error | null | undefined>((resolve) =>
       socket.write(payload, resolve),
     );

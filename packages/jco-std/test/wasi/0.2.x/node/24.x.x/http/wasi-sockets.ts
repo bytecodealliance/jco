@@ -8,92 +8,101 @@ import type {
   WasiSocketsProvider,
   WasiTcpSocket,
 } from "../../../../../../src/wasi/0.2.x/node/24.x.x/internal/wasi-sockets.js";
+import { recordingOutput } from "../helpers/wasi-io.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 describe("node:http wasi:sockets implementation", () => {
-  test("accepts an HTTP/1.1 request and dispatches it to http.Server", async () => {
-    const writes: Uint8Array[] = [];
-    let scheduled: (() => void | Promise<void>) | undefined;
-    let accepted = false;
-    const connection: WasiTcpSocket = {
-      startConnect: () => undefined,
-      finishConnect: () => {
-        throw new Error("not used");
-      },
-      remoteAddress: () => ({
-        tag: "ipv4",
-        val: { address: [192, 0, 2, 10], port: 1234 },
-      }),
-      subscribe: () => ({ block: () => undefined }),
-      shutdown: () => undefined,
-    };
-    const listener: WasiTcpSocket = {
-      startBind: () => undefined,
-      finishBind: () => undefined,
-      startConnect: () => undefined,
-      finishConnect: () => {
-        throw new Error("not used");
-      },
-      startListen: () => undefined,
-      finishListen: () => undefined,
-      accept: () => {
-        if (accepted) {
-          throw { tag: "would-block" };
-        }
-        accepted = true;
-        return [
-          connection,
-          {
-            blockingRead: () =>
-              encoder.encode(
-                "POST /items HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nhello",
-              ),
-          },
-          { blockingWriteAndFlush: (contents) => writes.push(contents.slice()) },
-        ];
-      },
-      localAddress: () => ({
-        tag: "ipv4",
-        val: { address: [127, 0, 0, 1], port: 8080 },
-      }),
-      subscribe: () => ({ block: () => undefined }),
-      shutdown: () => undefined,
-    };
-    const provider: WasiSocketsProvider = {
-      instanceNetwork: { instanceNetwork: () => ({}) },
-      ipNameLookup: {
-        resolveAddresses: () => {
+  test.each([0, 10_000])(
+    "accepts an HTTP/1.1 request and dispatches it to http.Server (%i bytes of padding)",
+    async (padding) => {
+      const writes: Uint8Array[] = [];
+      let scheduled: (() => void | Promise<void>) | undefined;
+      let accepted = false;
+      const connection: WasiTcpSocket = {
+        startConnect: () => undefined,
+        finishConnect: () => {
           throw new Error("not used");
         },
-      },
-      tcpCreateSocket: { createTcpSocket: () => listener },
-      schedule: (task) => {
-        scheduled = task;
-      },
-    };
-    const http = createHttp(createWasiSocketsHttpImplementation(provider));
-    const server = http.createServer((request, response) => {
-      expect(request.socket).toMatchObject({
-        remoteAddress: "192.0.2.10",
-        remotePort: 1234,
+        remoteAddress: () => ({
+          tag: "ipv4",
+          val: { address: [192, 0, 2, 10], port: 1234 },
+        }),
+        subscribe: () => ({ block: () => undefined }),
+        shutdown: () => undefined,
+      };
+      const listener: WasiTcpSocket = {
+        startBind: () => undefined,
+        finishBind: () => undefined,
+        startConnect: () => undefined,
+        finishConnect: () => {
+          throw new Error("not used");
+        },
+        startListen: () => undefined,
+        finishListen: () => undefined,
+        accept: () => {
+          if (accepted) {
+            throw { tag: "would-block" };
+          }
+          accepted = true;
+          return [
+            connection,
+            {
+              blockingRead: () =>
+                encoder.encode(
+                  "POST /items HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nhello",
+                ),
+            },
+            recordingOutput(writes),
+          ];
+        },
+        localAddress: () => ({
+          tag: "ipv4",
+          val: { address: [127, 0, 0, 1], port: 8080 },
+        }),
+        subscribe: () => ({ block: () => undefined }),
+        shutdown: () => undefined,
+      };
+      const provider: WasiSocketsProvider = {
+        instanceNetwork: { instanceNetwork: () => ({}) },
+        ipNameLookup: {
+          resolveAddresses: () => {
+            throw new Error("not used");
+          },
+        },
+        tcpCreateSocket: { createTcpSocket: () => listener },
+        schedule: (task) => {
+          scheduled = task;
+        },
+      };
+      const http = createHttp(createWasiSocketsHttpImplementation(provider));
+      const server = http.createServer((request, response) => {
+        expect(request.socket).toMatchObject({
+          remoteAddress: "192.0.2.10",
+          remotePort: 1234,
+        });
+        response.writeHead(200, { "Content-Type": "text/plain" });
+        response.end(`${request.method} ${request.url}${"x".repeat(padding)}`);
       });
-      response.writeHead(200, { "Content-Type": "text/plain" });
-      response.end(`${request.method} ${request.url}`);
-    });
-    server.listen(8080, "127.0.0.1");
-    await scheduled?.();
-    expect(decoder.decode(writes[0])).toContain(
-      "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 11",
-    );
-    expect(decoder.decode(writes[0]).endsWith("POST /items")).toBe(true);
-    server.close();
-  });
+      server.listen(8080, "127.0.0.1");
+      await scheduled?.();
+      const written = decoder.decode(Buffer.concat(writes));
+      expect(written).toContain(
+        `HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${11 + padding}`,
+      );
+      expect(written.endsWith(`POST /items${"x".repeat(padding)}`)).toBe(true);
+      server.close();
+    },
+  );
 
-  test.each(["raw", "wrapped"])(
-    "resolves, connects, writes HTTP/1.1, and reads a response with %s errors",
-    (representation) => {
+  test.each([
+    ["raw", 0],
+    ["wrapped", 0],
+    ["raw", 10_000],
+  ])(
+    "resolves, connects, writes HTTP/1.1, and reads a response with %s errors and a %i-byte body",
+    (representation, bodyLength) => {
       const writes: Uint8Array[] = [];
       let shutdown: string | undefined;
       let connectBlocked = 0;
@@ -102,11 +111,7 @@ describe("node:http wasi:sockets implementation", () => {
           return encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Test: yes\r\n\r\nok");
         },
       };
-      const output: WasiOutputStream = {
-        blockingWriteAndFlush(contents) {
-          writes.push(contents.slice());
-        },
-      };
+      const output: WasiOutputStream = recordingOutput(writes);
       const socket: WasiTcpSocket = {
         startConnect(_network, address) {
           expect(address).toEqual({
@@ -154,11 +159,13 @@ describe("node:http wasi:sockets implementation", () => {
         authority: "example.com:8080",
         pathWithQuery: "/",
         headers: [{ name: "Host", value: encoder.encode("example.com:8080") }],
-        body: new Uint8Array(),
+        body: encoder.encode("x".repeat(bodyLength)),
       });
 
       expect(connectBlocked).toBe(2);
-      expect(decoder.decode(writes[0])).toContain("GET / HTTP/1.1\r\n");
+      const written = decoder.decode(Buffer.concat(writes));
+      expect(written).toContain("GET / HTTP/1.1\r\n");
+      expect(written.endsWith(`\r\n\r\n${"x".repeat(bodyLength)}`)).toBe(true);
       expect(decoder.decode(response.body)).toBe("ok");
       expect(response.headers).toEqual([
         { name: "Content-Length", value: encoder.encode("2") },

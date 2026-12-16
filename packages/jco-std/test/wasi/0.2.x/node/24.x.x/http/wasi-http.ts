@@ -11,6 +11,7 @@ import type {
   WasiHttpProvider,
   WasiHttpRequestOptions,
 } from "../../../../../../src/wasi/0.2.x/node/24.x.x/http/impl/wasi-http.js";
+import { recordingOutput } from "../helpers/wasi-io.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -30,14 +31,18 @@ describe("node:http wasi:http implementation", () => {
     ).toThrow(expect.objectContaining({ code: "ERR_JCO_UNSUPPORTED_NODE_API" }));
   });
 
-  test.concurrent.each(["raw", "wrapped"])(
-    "translates a buffered exchange and disposes child streams with %s errors",
-    (representation) => {
+  test.concurrent.each([
+    ["raw", "hello"],
+    ["wrapped", "hello"],
+    ["raw", "x".repeat(10_000)],
+  ])(
+    "translates a buffered exchange and disposes child streams with %s errors (%#)",
+    (representation, body) => {
       const events: string[] = [];
       let requestMethod: unknown;
       let requestAuthority: string | undefined;
       let requestPath: string | undefined;
-      let requestBody = new Uint8Array();
+      const requestBody: Uint8Array[] = [];
 
       class Fields implements WasiHttpFields {
         constructor(readonly values: Array<[string, Uint8Array]>) {}
@@ -53,14 +58,11 @@ describe("node:http wasi:http implementation", () => {
 
       const outgoingBody: WasiHttpOutgoingBody = {
         write() {
-          return {
-            blockingWriteAndFlush(contents) {
-              requestBody = contents.slice();
-            },
+          return Object.assign(recordingOutput(requestBody), {
             [Symbol.dispose]() {
               events.push("output disposed");
             },
-          };
+          });
         },
         [Symbol.dispose]() {
           events.push("outgoing body disposed");
@@ -183,14 +185,14 @@ describe("node:http wasi:http implementation", () => {
           name,
           value: encoder.encode(value),
         })),
-        body: encoder.encode("hello"),
+        body: encoder.encode(body),
         connectTimeoutMs: 100,
       });
 
       expect(requestMethod).toEqual({ tag: "post" });
       expect(requestAuthority).toBe("example.com");
       expect(requestPath).toBe("/submit");
-      expect(decoder.decode(requestBody)).toBe("hello");
+      expect(decoder.decode(Buffer.concat(requestBody))).toBe(body);
       expect(response.statusCode).toBe(201);
       expect(decoder.decode(response.body)).toBe("world");
       expect(events.indexOf("output disposed")).toBeLessThan(
