@@ -197,7 +197,7 @@ jobs:
           WEVAL_VERSION: ${{ steps.weval-meta.outputs.version }}
         run: |
           curl -LO "https://github.com/bytecodealliance/weval/releases/download/${WEVAL_VERSION}/weval-${WEVAL_VERSION}-x86_64-windows.zip"
-          unzip "weval-${WEVAL_VERSION}-x86_64-windows.zip"
+          7z x -y "weval-${WEVAL_VERSION}-x86_64-windows.zip"
           mv "weval-${WEVAL_VERSION}-x86_64-windows" .weval-bin
 
       - name: Install NPM packages
