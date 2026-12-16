@@ -36,6 +36,7 @@
 //! Additionally core wasm sections such as data sections and tables are not
 //! supported because, again, Wasmtime doesn't use it at this time.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
@@ -231,6 +232,15 @@ impl<'a> Translation<'a> {
         match self {
             Translation::Normal(translation) => translation.wasm,
             Translation::Augmented { wasm, .. } => wasm,
+        }
+    }
+
+    /// Returns the same wasm as [`Translation::wasm`], borrowing it from the
+    /// data the module was translated from unless it was augmented.
+    pub fn wasm_contents(&self) -> Cow<'a, [u8]> {
+        match self {
+            Translation::Normal(translation) => Cow::Borrowed(translation.wasm),
+            Translation::Augmented { wasm, .. } => Cow::Owned(wasm.clone()),
         }
     }
 
