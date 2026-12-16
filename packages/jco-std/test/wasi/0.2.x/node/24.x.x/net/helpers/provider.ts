@@ -12,6 +12,7 @@ export function createProvider(chunks: Uint8Array[] = []): {
   writes: Uint8Array[];
   readLengths: bigint[];
   failRead(error: unknown): void;
+  failWrite(afterWrites: number, error: unknown): void;
 } {
   const tasks: Array<() => void | Promise<void>> = [];
   const disposed: string[] = [];
@@ -19,6 +20,8 @@ export function createProvider(chunks: Uint8Array[] = []): {
   const readLengths: bigint[] = [];
   const queue = chunks.map((chunk) => chunk.slice());
   let readError: unknown;
+  let writeFailure: { afterWrites: number; error: unknown } | undefined;
+  const output = recordingOutput(writes);
   const socket: WasiTcpSocket = {
     startConnect: () => undefined,
     finishConnect: () => [
@@ -42,11 +45,17 @@ export function createProvider(chunks: Uint8Array[] = []): {
           disposed.push("input");
         },
       },
-      Object.assign(recordingOutput(writes), {
+      {
+        blockingWriteAndFlush(bytes) {
+          if (writeFailure && writes.length >= writeFailure.afterWrites) {
+            throw writeFailure.error;
+          }
+          output.blockingWriteAndFlush(bytes);
+        },
         [Symbol.dispose]: () => {
           disposed.push("output");
         },
-      }),
+      },
     ],
     subscribe: () => ({ block: () => undefined }),
     shutdown: () => undefined,
@@ -79,6 +88,9 @@ export function createProvider(chunks: Uint8Array[] = []): {
     readLengths,
     failRead: (error) => {
       readError = error;
+    },
+    failWrite: (afterWrites, error) => {
+      writeFailure = { afterWrites, error };
     },
   };
 }

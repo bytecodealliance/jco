@@ -202,6 +202,20 @@ describe("node:net Socket", () => {
     socket.destroy();
   });
 
+  test("counts only the pieces written before a large write fails", async () => {
+    const { provider, writes, failWrite } = createProvider();
+    const socket = createNet(provider).connect(80, "127.0.0.1");
+    socket.on("error", () => undefined);
+    await Promise.resolve();
+    failWrite(1, { tag: "closed" });
+    const written = new Promise<Error | null | undefined>((resolve) =>
+      socket.write(patternBytes(10_000), resolve),
+    );
+    await expect(written).resolves.toBeInstanceOf(Error);
+    expect(writes.map((chunk) => chunk.byteLength)).toEqual([4096]);
+    expect(socket.bytesWritten).toBe(4096);
+  });
+
   test("destroySoon closes a half-open socket after its writes finish", async () => {
     const { provider, disposed, writes } = createProvider();
     const socket = createNet(provider).connect({

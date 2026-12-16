@@ -19,6 +19,14 @@ describe("blockingWriteAllAndFlush", () => {
     expect(Uint8Array.from(writes.flatMap((chunk) => [...chunk]))).toEqual(bytes);
   });
 
+  test("reports each piece once it is flushed", () => {
+    const flushed: number[] = [];
+    blockingWriteAllAndFlush(recordingOutput(), new Uint8Array(10_000), (count) =>
+      flushed.push(count),
+    );
+    expect(flushed).toEqual([4096, 4096, 1808]);
+  });
+
   test("stops at the first write that fails", () => {
     let calls = 0;
     const output = {
@@ -74,7 +82,9 @@ describe("blockingWriteAllAndFlush", () => {
 
     test("writes larger buffers in permitted pieces and flushes once", () => {
       const { output, calls } = batchingOutput([6000n, 0n, 0n, 65_536n]);
-      blockingWriteAllAndFlush(output, new Uint8Array(10_000));
+      const flushed: number[] = [];
+      blockingWriteAllAndFlush(output, new Uint8Array(10_000), (count) => flushed.push(count));
+      expect(flushed).toEqual([10_000]);
       expect(calls).toEqual([
         "check-write 6000",
         "write 6000",
