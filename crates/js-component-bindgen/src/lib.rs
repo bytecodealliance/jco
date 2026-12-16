@@ -1,4 +1,6 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
+use std::ops::Range;
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use engine::{ts_bindgen::ts_bindgen, wit_component, wit_parser};
@@ -251,8 +253,43 @@ pub fn transpile_with_config(component: &[u8], config: TranspileConfig) -> Resul
 #[cfg(feature = "transpile-bindgen")]
 pub fn transpile_with_diagnostics(
     component: &[u8],
-    mut config: TranspileConfig,
+    config: TranspileConfig,
 ) -> Result<(Transpiled, TranspileDiagnostics)> {
+    let (mut transpiled, input_files, diagnostics) =
+        transpile_with_input_ranges(component, config)?;
+    if !input_files.is_empty() {
+        transpiled.files.extend(
+            input_files
+                .into_iter()
+                .map(|(name, range)| (name, component[range].to_vec())),
+        );
+        transpiled
+            .files
+            .sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+    }
+    Ok((transpiled, diagnostics))
+}
+
+/// Transpile like [`transpile_with_diagnostics`], but return each generated
+/// file whose contents are an unchanged byte range of `component` as that
+/// range instead of a copy in [`Transpiled::files`].
+///
+/// Each core module the component embeds is such a file, unless it had to be
+/// rewritten (for example to polyfill multiple memories). A caller that holds
+/// `component` can slice these files from it, which avoids copying large core
+/// modules, and lets a caller whose output buffers are limited in size (such
+/// as a component returning a `list<u8>`) return core modules of any size.
+#[cfg(feature = "transpile-bindgen")]
+pub fn transpile_with_input_ranges(
+    component: &[u8],
+    mut config: TranspileConfig,
+) -> Result<(
+    Transpiled,
+    Vec<(String, Range<usize>)>,
+    TranspileDiagnostics,
+)> {
+    // `component` is shadowed by its translation below
+    let input = component;
     use wasmtime_environ::component::{Component, Translator};
 
     normalize_transpile_config(&mut config)?;
@@ -390,7 +427,7 @@ pub fn transpile_with_diagnostics(
     // Insert all core wasm modules into the generated `Files` which will
     // end up getting used in the `generate_instantiate` method.
     for (i, module) in modules.iter() {
-        files.push(&core_file_name(&name, i.as_u32()), module.wasm());
+        files.insert(&core_file_name(&name, i.as_u32()), module.wasm_contents());
     }
 
     let TranspileBindgenResult {
@@ -437,20 +474,24 @@ pub fn transpile_with_diagnostics(
     }
 
     let mut files_out: Vec<(String, Vec<u8>)> = Vec::new();
-    for (name, source) in files.iter() {
+    let mut input_files: Vec<(String, Range<usize>)> = Vec::new();
+    for (name, source) in files.into_entries() {
         #[cfg(feature = "embedded-cm-runtime")]
         if bundle_runtime && name.ends_with(".js") {
-            let source = std::str::from_utf8(source)
+            let source = std::str::from_utf8(&source)
                 .with_context(|| format!("generated module {name} is not UTF-8"))?;
             if let Some(linked) =
                 embedded_runtime::link(source, opts.instantiation_mode.is_some(), runtime_profile)
                     .with_context(|| format!("failed to bundle the runtime into {name}"))?
             {
-                files_out.push((name.to_string(), linked.into_bytes()));
+                files_out.push((name, linked.into_bytes()));
                 continue;
             }
         }
-        files_out.push((name.to_string(), source.to_vec()));
+        match input_range(input, &source) {
+            Some(range) => input_files.push((name, range)),
+            None => files_out.push((name, source.into_owned())),
+        }
     }
     Ok((
         Transpiled {
@@ -458,11 +499,24 @@ pub fn transpile_with_diagnostics(
             imports,
             exports,
         },
+        input_files,
         TranspileDiagnostics {
             sync_fast_path_blocker,
             jspi_requirement,
         },
     ))
+}
+
+/// The range of `input` that `contents` borrows, if it borrows from it.
+#[cfg(feature = "transpile-bindgen")]
+fn input_range(input: &[u8], contents: &Cow<'_, [u8]>) -> Option<Range<usize>> {
+    let Cow::Borrowed(contents) = contents else {
+        return None;
+    };
+    let input_start = input.as_ptr() as usize;
+    let start = (contents.as_ptr() as usize).checked_sub(input_start)?;
+    let end = start + contents.len();
+    (end <= input.len()).then_some(start..end)
 }
 
 fn normalize_namespace_object_options(opts: &mut TranspileOpts) -> Result<()> {

@@ -1076,7 +1076,7 @@ impl JsBindgen<'_> {
                     assert!(removed.remove(&replacement) && removed.insert(i));
                     let data = files.remove(&name_idx).unwrap();
                     name_idx = core_file_name(name, replacement as u32);
-                    files.push(&name_idx, &data);
+                    files.insert(&name_idx, data);
                 }
                 uwriteln!(
                     compilation_promises,
