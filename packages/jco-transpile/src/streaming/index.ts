@@ -190,7 +190,7 @@ export async function loadComponent(
     let bindings = key !== undefined ? await options.cache!.get(key) : undefined;
     const cached = bindings?.version === BINDINGS_VERSION;
     if (!cached) {
-        bindings = await generateBindings(bytes, stream.modules, name, runtime, bindingOptions);
+        bindings = await generateBindings(bytes, name, runtime, bindingOptions);
         if (key !== undefined) {
             await options.cache!.set(key, bindings);
         }
@@ -244,18 +244,18 @@ export async function generateBindingPlan(bytes: Uint8Array): Promise<GeneratedB
  * Generate bindings with the bindgen of `jco transpile`, imported on first use.
  *
  * Core modules the bindgen emits unchanged from the component are recorded by
- * their place in it, so they are neither copied nor compiled again.
+ * their place in it, as the bindgen reports it, so they are neither copied nor
+ * compiled again.
  */
 async function generateBindings(
     bytes: Uint8Array,
-    streamed: StreamedModule[],
     name: string,
     runtime: string,
     options: StreamingBindingOptions,
 ): Promise<StreamingBindings> {
-    const { callBindgen, generate } = await import('../component.js');
+    const { callBindgen, generateWithInputFiles } = await import('../component.js');
     const generated = await callBindgen(() =>
-        generate(
+        generateWithInputFiles(
             bytes,
             bindgenOptions({
                 ...options,
@@ -280,14 +280,15 @@ async function generateBindings(
         if (file === `${name}.js`) {
             source = new TextDecoder().decode(contents);
         } else if (file.endsWith('.wasm')) {
-            const original = streamed.find((module) => sameBytes(bytes, module, contents));
-            modules.push(
-                original
-                    ? { name: file, offset: original.offset, length: original.length }
-                    : { name: file, bytes: contents },
-            );
+            modules.push({ name: file, bytes: contents });
         }
     }
+    for (const [file, { offset, length }] of generated.inputFiles) {
+        if (file.endsWith('.wasm')) {
+            modules.push({ name: file, offset, length });
+        }
+    }
+    modules.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
     if (source === undefined) {
         throw new Error(`bindgen produced no ${name}.js`);
     }
@@ -298,20 +299,6 @@ async function generateBindings(
         imports: generated.imports,
         exports: generated.exports,
     };
-}
-
-/** Whether `contents` are the bytes of a module streamed from the component. */
-function sameBytes(component: Uint8Array, module: StreamedModule, contents: Uint8Array): boolean {
-    if (module.length !== contents.byteLength) {
-        return false;
-    }
-    const original = component.subarray(module.offset, module.offset + module.length);
-    for (let index = 0; index < original.length; index++) {
-        if (original[index] !== contents[index]) {
-            return false;
-        }
-    }
-    return true;
 }
 
 /** The `getCoreModule` of generated bindings: streamed modules are reused, others compiled once. */
