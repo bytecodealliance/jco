@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.32.1] - 2026-12-16
+
+### 🧪 Testing
+
+- _(p2-shim)_ load the built filesystem for Windows directory checks by @vados-cosmonic
+
 ## [0.32.0] - 2026-11-27
 
 ### 🚀 Features
