@@ -40,18 +40,28 @@ type WasiBatchingOutputStream = Required<
  *
  * @param output - stream to write to
  * @param bytes - bytes to write; an empty buffer writes nothing
+ * @param onFlushed - called with each count of bytes once they are flushed, so a caller can
+ *   count what went out before a later piece fails
  */
-export function blockingWriteAllAndFlush(output: WasiOutputStream, bytes: Uint8Array): void {
+export function blockingWriteAllAndFlush(
+  output: WasiOutputStream,
+  bytes: Uint8Array,
+  onFlushed?: (byteLength: number) => void,
+): void {
   if (bytes.byteLength === 0) {
     return;
   }
   if (bytes.byteLength <= MAX_BLOCKING_WRITE_BYTES) {
     output.blockingWriteAndFlush(bytes);
+    onFlushed?.(bytes.byteLength);
   } else if (output.checkWrite && output.write && output.blockingFlush && output.subscribe) {
     writeAllAndFlush(output as WasiBatchingOutputStream, bytes);
+    onFlushed?.(bytes.byteLength);
   } else {
     for (let offset = 0; offset < bytes.byteLength; offset += MAX_BLOCKING_WRITE_BYTES) {
-      output.blockingWriteAndFlush(bytes.subarray(offset, offset + MAX_BLOCKING_WRITE_BYTES));
+      const piece = bytes.subarray(offset, offset + MAX_BLOCKING_WRITE_BYTES);
+      output.blockingWriteAndFlush(piece);
+      onFlushed?.(piece.byteLength);
     }
   }
 }

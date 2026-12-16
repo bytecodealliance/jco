@@ -16,7 +16,12 @@ import {
   encodeHeaders,
   HpackDecoder,
 } from "../../../../../../src/wasi/0.2.x/node/24.x.x/http2/impl/hpack.js";
-import type { WasiSocketsProvider } from "../../../../../../src/wasi/0.2.x/node/24.x.x/internal/wasi-sockets.js";
+import type {
+  WasiInputStream,
+  WasiOutputStream,
+  WasiSocketsProvider,
+  WasiTcpSocket,
+} from "../../../../../../src/wasi/0.2.x/node/24.x.x/internal/wasi-sockets.js";
 import type {
   DirectHttp2Settings,
   DirectHttp2StreamListener,
@@ -124,7 +129,7 @@ function socketsHarness() {
   const output = recordingOutput(writes);
   const connection = {
     startConnect() {},
-    finishConnect: () => [input, output] as const,
+    finishConnect: (): [WasiInputStream, WasiOutputStream] => [input, output],
     remoteAddress: () => ({
       tag: "ipv4" as const,
       val: { address: [192, 0, 2, 1] as [number, number, number, number], port: 1234 },
@@ -138,12 +143,12 @@ function socketsHarness() {
     finishBind() {},
     startListen() {},
     finishListen() {},
-    accept() {
+    accept(): [WasiTcpSocket, WasiInputStream, WasiOutputStream] {
       if (accepted) {
         throw { tag: "would-block" };
       }
       accepted = true;
-      return [connection, input, output] as const;
+      return [connection, input, output];
     },
     localAddress: () => ({
       tag: "ipv4" as const,

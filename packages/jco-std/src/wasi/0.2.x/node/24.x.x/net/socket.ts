@@ -139,6 +139,9 @@ export class SocketBase extends EventEmitter implements AsyncIterable<Uint8Array
   #keepAliveCount: number | undefined;
   #bytesRead = 0;
   #bytesWritten = 0;
+  readonly #countFlushed = (byteLength: number): void => {
+    this.#bytesWritten += byteLength;
+  };
   #connecting = false;
   #readable: boolean;
   #writable: boolean;
@@ -468,8 +471,7 @@ export class SocketBase extends EventEmitter implements AsyncIterable<Uint8Array
         throw invalidArgValue("encoding", encoding);
       }
       const bytes = typeof chunk === "string" ? Buffer.from(chunk, encoding) : bodyBytes(chunk);
-      blockingWriteAllAndFlush(this.#output, bytes);
-      this.#bytesWritten += bytes.byteLength;
+      blockingWriteAllAndFlush(this.#output, bytes, this.#countFlushed);
       this.#refreshTimeout();
       queueMicrotask(() => done?.(null));
       return true;
