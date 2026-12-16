@@ -633,7 +633,7 @@ fn is_initializer_value(value: &Expression<'_>) -> bool {
     match value.get_inner_expression() {
         Expression::ArrayExpression(array) => array.elements.iter().all(|e| e.as_expression().is_some_and(is_initializer_value)),
         Expression::ObjectExpression(object) => object.properties.iter().all(|p| matches!(p,
-            ObjectPropertyKind::ObjectProperty(p) if !p.key.is_computed() && !p.method && is_initializer_value(&p.value))),
+            ObjectPropertyKind::ObjectProperty(p) if !p.key.is_computed() && is_initializer_value(&p.value))),
         Expression::NewExpression(new) => matches!(new.callee, Expression::Identifier(_)) &&
             new.arguments.iter().all(|a| a.as_expression().is_some_and(is_initializer_value)),
         Expression::CallExpression(call) => (call.callee.is_specific_id("Symbol") || call.callee.is_specific_member_access("Symbol", "for")) &&
