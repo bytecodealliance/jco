@@ -122,6 +122,18 @@ const imports = {
 };
 ```
 
+Bindings declare a `stream<u8>` as `AsyncIterable<number | Uint8Array>`, and other numeric
+streams likewise with their typed array. A host may provide single values or chunks. A host
+reading such a stream, from a guest or from a shim, receives chunks:
+
+```js
+const chunks = [];
+for await (const chunk of contents) {
+    chunks.push(chunk);
+}
+const text = await new Blob(chunks).text();
+```
+
 On Node.js, `stream()` and `future()` build a paired writer and reader so host code can push
 values into a guest-visible stream over time:
 

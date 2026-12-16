@@ -22,7 +22,7 @@ declare const signal: SignalFuture;
 declare const pipelineStream: PipelineStream;
 declare const pipelineFuture: PipelineFuture;
 
-expectType<AsyncIterable<number>>(bytes);
+expectType<AsyncIterable<number | Uint8Array>>(bytes);
 expectType<PromiseLike<void>>(ready);
 expectType<AsyncIterable<Message>>(messages);
 expectType<PromiseLike<Message>>(message);
@@ -31,9 +31,11 @@ expectType<PromiseLike<void>>(signal);
 
 // Plain promises and async iterables remain valid host-provided values.
 declare const byteSource: AsyncIterable<number>;
+declare const byteChunks: AsyncIterable<Uint8Array>;
 declare const messageSource: AsyncIterable<Message>;
 declare const signalSource: AsyncIterable<void>;
 expectType<ByteStream>(byteSource);
+expectType<ByteStream>(byteChunks);
 expectType<Ready>(Promise.resolve());
 expectType<MessageStream>(messageSource);
 expectType<MessageFuture>(Promise.resolve({ text: 'hello' }));

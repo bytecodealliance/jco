@@ -14,6 +14,6 @@
  * Multiple streams may be active at the same time. The behavior of concurrent
  * reads is implementation-specific.
  */
-export function readViaStream(): [ReadableStream<number>, Promise<Result<void, ErrorCode>>];
+export function readViaStream(): [AsyncIterable<number | Uint8Array>, Promise<Result<void, ErrorCode>>];
 export type ErrorCode = import('./wasi-cli-types.js').ErrorCode;
 export type Result<T, E> = { tag: 'ok', val: T } | { tag: 'err', val: E };

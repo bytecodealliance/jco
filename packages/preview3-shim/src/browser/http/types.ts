@@ -174,8 +174,8 @@ export class RequestOptions implements RequestOptionsT {
 type TransmissionResult = Result<void, ErrorCode>;
 type TrailersResult = Result<Trailers | undefined, ErrorCode>;
 
-function emptyByteStream(): ReadableStream<number> {
-  return new ReadableStream<number>({
+function emptyByteStream(): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
     start(controller) {
       controller.close();
     },
@@ -188,7 +188,7 @@ export class Request implements RequestT {
   #scheme: Scheme | undefined;
   #authority: string | undefined;
   #headers!: Fields;
-  #contents: ReadableStream<number> | undefined;
+  #contents: AsyncIterable<number | Uint8Array> | undefined;
   #trailers!: Promise<TrailersResult>;
   #options: RequestOptions | undefined;
   #resolveTransmission!: (result: TransmissionResult) => void;
@@ -197,7 +197,7 @@ export class Request implements RequestT {
 
   static new(
     headers: Headers,
-    contents: ReadableStream<number> | undefined,
+    contents: AsyncIterable<number | Uint8Array> | undefined,
     trailers: Promise<TrailersResult>,
     options: RequestOptions | undefined,
   ): [Request, Promise<TransmissionResult>] {
@@ -265,7 +265,7 @@ export class Request implements RequestT {
   static consumeBody(
     this_: Request,
     res: Promise<TransmissionResult>,
-  ): [ReadableStream<number>, Promise<TrailersResult>] {
+  ): [AsyncIterable<number | Uint8Array>, Promise<TrailersResult>] {
     if (this_.#consumed) {
       throw new Error("request body has already been consumed");
     }
@@ -274,7 +274,7 @@ export class Request implements RequestT {
     return [this_.#contents ?? emptyByteStream(), this_.#trailers];
   }
 
-  _body(): ReadableStream<number> | undefined {
+  _body(): AsyncIterable<number | Uint8Array> | undefined {
     return this.#contents;
   }
 
@@ -293,13 +293,13 @@ export class Request implements RequestT {
 export class Response implements ResponseT {
   #statusCode: StatusCode = 200;
   #headers!: Fields;
-  #contents: ReadableStream<number> | undefined;
+  #contents: AsyncIterable<number | Uint8Array> | undefined;
   #trailers!: Promise<TrailersResult>;
   #consumed = false;
 
   static new(
     headers: Headers,
-    contents: ReadableStream<number> | undefined,
+    contents: AsyncIterable<number | Uint8Array> | undefined,
     trailers: Promise<TrailersResult>,
   ): [Response, Promise<TransmissionResult>] {
     if (!(headers instanceof Fields)) {
@@ -331,7 +331,7 @@ export class Response implements ResponseT {
   static consumeBody(
     this_: Response,
     res: Promise<TransmissionResult>,
-  ): [ReadableStream<number>, Promise<TrailersResult>] {
+  ): [AsyncIterable<number | Uint8Array>, Promise<TrailersResult>] {
     if (this_.#consumed) {
       throw new Error("response body has already been consumed");
     }
