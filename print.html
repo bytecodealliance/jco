@@ -41,7 +41,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "searchindex-896fdf4e.js";
+            window.path_to_searchindex_js = "searchindex-a73bbc5a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-e0c14f52.js"></script>
@@ -1878,8 +1878,10 @@ Use <code>sandbox.env</code> for environment variables and <code>initialCwd</cod
 working directory. Browsers accept stream handlers and a
 <code>browserFilesystem: { adapter, preopens }</code> with adapter-specific capabilities.
 Use a separate adapter for each independently disposable filesystem.</p>
-<p><code>getImportObject()</code> uses unversioned interface names. Pass
-<code>{ asVersion: "0.3.0" }</code> when the generated bindings expect versioned names.
+<p><code>getImportObject()</code> uses unversioned interface names, which is what
+<code>jco transpile --instantiation</code> looks up for imports without a <code>--map</code> entry.
+Pass <code>{ asVersion: "0.3.0" }</code> only when your import object needs versioned
+names, such as <code>--map</code> targets that keep the version.
 For mixed Preview 2 and Preview 3 guests, map overlapping interfaces to distinct
 names when transpiling. See <a href="#manual-wasm-instantiation-with-wasi-overrides">Manual Wasm instantiation with WASI overrides</a>.</p>
 <h2 id="working-with-asynchronous-values"><a class="header" href="#working-with-asynchronous-values">Working with asynchronous values</a></h2>
@@ -1904,6 +1906,15 @@ const imports = {
         ready: () =&gt; Promise.resolve({ tag: "ok", val: undefined }),
     },
 };
+</code></pre>
+<p>Bindings declare a <code>stream&lt;u8&gt;</code> as <code>AsyncIterable&lt;number | Uint8Array&gt;</code>, and other numeric
+streams likewise with their typed array. A host may provide single values or chunks. A host
+reading such a stream, from a guest or from a shim, receives chunks:</p>
+<pre><code class="language-js">const chunks = [];
+for await (const chunk of contents) {
+    chunks.push(chunk);
+}
+const text = await new Blob(chunks).text();
 </code></pre>
 <p>On Node.js, <code>stream()</code> and <code>future()</code> build a paired writer and reader so host code can push
 values into a guest-visible stream over time:</p>
@@ -6406,6 +6417,10 @@ const versioned: VersionedWASIImportObject&lt;'0.2.3'&gt; = shim.getImportObject
 //console.log('versioned', versioned);
 versioned satisfies VersionedWASIImportObject&lt;'0.2.3'&gt;;
 </code></pre>
+<p>Transpiled bindings look up imports without a <code>--map</code> entry by unversioned name, so pass the
+unversioned object to <code>instantiate()</code>. One object serves every version of a WASI interface the
+component imports. Use <code>asVersion</code> only for import names that keep their version, such as
+versioned <code>--map</code> targets.</p>
 <h2 id="sandboxing-with-wasishim"><a class="header" href="#sandboxing-with-wasishim">Sandboxing with <code>WASIShim</code></a></h2>
 <p>By default on Node.js, the <code>preview2-shim</code> gives a guest no filesystem preopens, but does provide
 the host’s environment variables and network. Use the <code>sandbox</code> option to grant directories and

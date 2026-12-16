@@ -40,7 +40,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "../searchindex-896fdf4e.js";
+            window.path_to_searchindex_js = "../searchindex-a73bbc5a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-e0c14f52.js"></script>
@@ -339,6 +339,10 @@ const versioned: VersionedWASIImportObject&lt;'0.2.3'&gt; = shim.getImportObject
 //console.log('versioned', versioned);
 versioned satisfies VersionedWASIImportObject&lt;'0.2.3'&gt;;
 </code></pre>
+<p>Transpiled bindings look up imports without a <code>--map</code> entry by unversioned name, so pass the
+unversioned object to <code>instantiate()</code>. One object serves every version of a WASI interface the
+component imports. Use <code>asVersion</code> only for import names that keep their version, such as
+versioned <code>--map</code> targets.</p>
 <h2 id="sandboxing-with-wasishim"><a class="header" href="#sandboxing-with-wasishim">Sandboxing with <code>WASIShim</code></a></h2>
 <p>By default on Node.js, the <code>preview2-shim</code> gives a guest no filesystem preopens, but does provide
 the host’s environment variables and network. Use the <code>sandbox</code> option to grant directories and
