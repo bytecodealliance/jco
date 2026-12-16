@@ -1,4 +1,8 @@
-import { blockingWriteAllAndFlush, type WasiOutputStream } from "../../internal/wasi-io.js";
+import {
+  blockingWriteAllAndFlush,
+  type WasiOutputStream,
+  type WasiPollable,
+} from "../../internal/wasi-io.js";
 import { concatBytes } from "../body.js";
 import { STATUS_CODES } from "../constants.js";
 import { fromImplementationError, unsupported, wasiErrorCode } from "../errors.js";
@@ -11,10 +15,7 @@ export type WasiHttpMethod =
 export type WasiHttpScheme = { tag: "HTTP" | "HTTPS" } | { tag: "other"; val: string };
 export type WasiResult<T, E> = { tag: "ok"; val: T } | { tag: "err"; val: E };
 
-export interface WasiHttpPollable {
-  block(): void;
-  [Symbol.dispose]?(): void;
-}
+export type WasiHttpPollable = WasiPollable;
 
 export interface WasiHttpInputStream {
   blockingRead(length: bigint): Uint8Array;
