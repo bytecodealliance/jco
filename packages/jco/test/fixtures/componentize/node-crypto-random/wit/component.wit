@@ -1,0 +1,5 @@
+package test:crypto-random;
+
+world component {
+    export run: func() -> string;
+}
