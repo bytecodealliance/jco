@@ -25,6 +25,6 @@
     "devDependencies": {
         "puppeteer": "catalog:",
         "typescript": "catalog:",
-        "vite": "^7.3.7"
+        "vite": "^7.3.8"
     }
 }
