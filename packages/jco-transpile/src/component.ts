@@ -89,6 +89,19 @@ function call<T>(run: (instance: Component) => T): T {
     }
 }
 
+/**
+ * Generate the bindings of a component, returning the files that are unchanged
+ * ranges of `component`, such as the core modules it embeds, as those ranges in
+ * `inputFiles` rather than in `files`.
+ *
+ * @param component - Component binary or WAT (whose output has no `inputFiles`)
+ * @param options - Bindgen options
+ * @returns The generated files, input files, imports, exports and diagnostics
+ */
+export function generateWithInputFiles(component: Uint8Array, options: Bindgen.GenerateOptions): Bindgen.Transpiled {
+    return call((instance) => instance.generate(component, options));
+}
+
 /** The output of {@link generate}, with every generated file in `files`. */
 export type Generated = Omit<Bindgen.Transpiled, 'inputFiles'>;
 
@@ -104,7 +117,7 @@ export type Generated = Omit<Bindgen.Transpiled, 'inputFiles'>;
  * @returns The generated files, imports, exports and diagnostics
  */
 export function generate(component: Uint8Array, options: Bindgen.GenerateOptions): Generated {
-    const { inputFiles, ...generated } = call((instance) => instance.generate(component, options));
+    const { inputFiles, ...generated } = generateWithInputFiles(component, options);
     if (inputFiles.length === 0) {
         return generated;
     }
