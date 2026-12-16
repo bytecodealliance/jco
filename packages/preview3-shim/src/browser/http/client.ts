@@ -147,11 +147,7 @@ async function send(request: RequestT): Promise<ResponseT> {
       incoming.headers().clone() as InstanceType<typeof preview2Http.types.Fields>,
     );
     const incomingBody = incoming.consume();
-    const [contents, bodyResult] = readableFromPreview2Input(
-      incomingBody.stream(),
-      internalError,
-      "chunked",
-    );
+    const [contents, bodyResult] = readableFromPreview2Input(incomingBody.stream(), internalError);
     const [response] = Response.new(headers, contents, responseTrailers(incomingBody, bodyResult));
     response.setStatusCode(incoming.status());
     return response;

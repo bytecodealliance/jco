@@ -88,8 +88,10 @@ working directory. Browsers accept stream handlers and a
 `browserFilesystem: { adapter, preopens }` with adapter-specific capabilities.
 Use a separate adapter for each independently disposable filesystem.
 
-`getImportObject()` uses unversioned interface names. Pass
-`{ asVersion: "0.3.0" }` when the generated bindings expect versioned names.
+`getImportObject()` uses unversioned interface names, which is what
+`jco transpile --instantiation` looks up for imports without a `--map` entry.
+Pass `{ asVersion: "0.3.0" }` only when your import object needs versioned
+names, such as `--map` targets that keep the version.
 For mixed Preview 2 and Preview 3 guests, map overlapping interfaces to distinct
 names when transpiling. See [Manual Wasm instantiation with WASI overrides](../advanced/manual-wasm-instantiation-with-wasi-overrides.md).
 
