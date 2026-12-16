@@ -1,3 +1,4 @@
+import { blockingWriteAllAndFlush } from "../../internal/wasi-io.js";
 import type { WasiInputStream, WasiOutputStream } from "../../internal/wasi-sockets.js";
 
 export const FRAME = {
@@ -57,7 +58,7 @@ export function encodeFrame(frame: Http2Frame): Uint8Array {
 }
 
 export function writeFrame(output: WasiOutputStream, frame: Http2Frame): void {
-  output.blockingWriteAndFlush(encodeFrame(frame));
+  blockingWriteAllAndFlush(output, encodeFrame(frame));
 }
 
 export class FrameReader {

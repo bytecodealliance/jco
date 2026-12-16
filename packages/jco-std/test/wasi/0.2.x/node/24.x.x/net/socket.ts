@@ -186,6 +186,21 @@ describe("node:net Socket", () => {
     expect(disposed.sort()).toEqual(["input", "network", "output", "socket"]);
   });
 
+  test("writes a buffer larger than the WASI write limit in pieces", async () => {
+    const { provider, writes } = createProvider();
+    const socket = createNet(provider).connect(80, "127.0.0.1");
+    await Promise.resolve();
+    const payload = Uint8Array.from({ length: 10_000 }, (_, index) => index % 251);
+    const written = new Promise<Error | null | undefined>((resolve) =>
+      socket.write(payload, resolve),
+    );
+    await expect(written).resolves.toBeFalsy();
+    expect(writes.map((chunk) => chunk.byteLength)).toEqual([4096, 4096, 1808]);
+    expect(Uint8Array.from(writes.flatMap((chunk) => [...chunk]))).toEqual(payload);
+    expect(socket.bytesWritten).toBe(10_000);
+    socket.destroy();
+  });
+
   test("destroySoon closes a half-open socket after its writes finish", async () => {
     const { provider, disposed, writes } = createProvider();
     const socket = createNet(provider).connect({

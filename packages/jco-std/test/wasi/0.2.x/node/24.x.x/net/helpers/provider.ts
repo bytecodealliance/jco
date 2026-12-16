@@ -2,8 +2,9 @@ import type {
   WasiSocketsProvider,
   WasiTcpSocket,
 } from "../../../../../../../src/wasi/0.2.x/node/24.x.x/internal/wasi-sockets.js";
+import { MAX_BLOCKING_WRITE_BYTES } from "../../../../../../../src/wasi/0.2.x/node/24.x.x/internal/wasi-io.js";
 
-/** Deterministic transport that obeys the WASI read limit and tracks resource ownership. */
+/** Deterministic transport that obeys the WASI read and write limits and tracks resource ownership. */
 export function createProvider(chunks: Uint8Array[] = []): {
   provider: WasiSocketsProvider;
   tasks: Array<() => void | Promise<void>>;
@@ -43,6 +44,10 @@ export function createProvider(chunks: Uint8Array[] = []): {
       },
       {
         blockingWriteAndFlush: (bytes) => {
+          // A real host traps the component instead of writing more than this.
+          if (bytes.byteLength > MAX_BLOCKING_WRITE_BYTES) {
+            throw new Error(`blocking-write-and-flush given ${bytes.byteLength} bytes`);
+          }
           writes.push(Uint8Array.from(bytes));
         },
         [Symbol.dispose]: () => {

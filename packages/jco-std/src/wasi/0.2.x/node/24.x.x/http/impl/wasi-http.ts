@@ -1,3 +1,4 @@
+import { blockingWriteAllAndFlush } from "../../internal/wasi-io.js";
 import { concatBytes } from "../body.js";
 import { STATUS_CODES } from "../constants.js";
 import { fromImplementationError, unsupported, wasiErrorCode } from "../errors.js";
@@ -274,7 +275,7 @@ export function createWasiHttpImplementation(provider: WasiHttpProvider): HttpIm
         const output = body.write();
         try {
           if (request.body.byteLength > 0) {
-            output.blockingWriteAndFlush(request.body);
+            blockingWriteAllAndFlush(output, request.body);
           }
         } finally {
           dispose(output);
