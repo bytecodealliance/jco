@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.1] - 2026-12-16
+
+### 🚀 Features
+
+- _(std)_ add md5 digest algorithm support by @eduardomourar in #2632
+
 ## [0.12.0] - 2026-11-30
 
 ### 🚀 Features
