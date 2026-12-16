@@ -28,6 +28,13 @@
   at 100 characters; body line length is a warning, footer line length is an error.
 - Mark breaking changes only with a `BREAKING CHANGE:` footer; do not use `!`
   in the commit title.
+- Never invent scopes such as a platform or OS name (e.g. `ci(windows): ...` fails
+  `scope-enum`). If no listed scope fits, omit the scope (e.g. `ci: ...`).
+- Before pushing, check every commit on the branch with
+  `COMMITLINT_START_REF=<base> COMMITLINT_END_REF=HEAD node scripts/lint-cc.mjs`
+  (after `pnpm install -D`). It prints errors but exits 0, so read its output.
+- On release branches, keep the `release: ...` commit last; put fixes needed to
+  get CI green in separate commits before it.
 
 ## Rust
 
