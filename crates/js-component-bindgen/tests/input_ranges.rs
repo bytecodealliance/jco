@@ -5,17 +5,23 @@ use js_component_bindgen::{
     transpile_with_input_ranges,
 };
 
-/// A component with a core module that validates without multiple memories,
-/// and one that needs them polyfilled unless multi-memory output is enabled.
+/// A component with core modules that validate without multiple memories, and
+/// one that imports two memories, which is polyfilled unless multi-memory output
+/// is enabled.
 const COMPONENT: &str = r#"
 (component
   (core module $single (func (export "run") (result i32) i32.const 42))
+  (core module $memory (memory (export "memory") 1))
   (core module $multi
-    (memory 1)
-    (memory $second 1)
-    (func (export "run") (result i32) (i32.load $second (i32.const 0))))
+    (import "first" "memory" (memory 1))
+    (import "second" "memory" (memory 1))
+    (func (export "run") (result i32) (i32.load 1 (i32.const 0))))
   (core instance $single (instantiate $single))
-  (core instance $multi (instantiate $multi))
+  (core instance $first (instantiate $memory))
+  (core instance $second (instantiate $memory))
+  (core instance $multi (instantiate $multi
+    (with "first" (instance $first))
+    (with "second" (instance $second))))
   (func (export "single") (result u32) (canon lift (core func $single "run")))
   (func (export "multi") (result u32) (canon lift (core func $multi "run"))))
 "#;
@@ -45,7 +51,14 @@ fn unchanged_core_modules_are_input_ranges() {
         transpile_with_input_ranges(&component, config(true)).expect("fixture should transpile");
 
     let names: Vec<_> = input_files.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["component.core.wasm", "component.core2.wasm"]);
+    assert_eq!(
+        names,
+        [
+            "component.core.wasm",
+            "component.core2.wasm",
+            "component.core3.wasm"
+        ]
+    );
     for (_, range) in &input_files {
         assert!(is_core_module(&component[range.clone()]));
     }
@@ -65,11 +78,11 @@ fn augmented_core_modules_are_bytes() {
         transpile_with_input_ranges(&component, config(false)).expect("fixture should transpile");
 
     let names: Vec<_> = input_files.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["component.core.wasm"]);
+    assert_eq!(names, ["component.core.wasm", "component.core2.wasm"]);
     let (_, augmented) = transpiled
         .files
         .iter()
-        .find(|(name, _)| name == "component.core2.wasm")
+        .find(|(name, _)| name == "component.core3.wasm")
         .expect("the augmented core module is a file");
     assert!(is_core_module(augmented));
 }
