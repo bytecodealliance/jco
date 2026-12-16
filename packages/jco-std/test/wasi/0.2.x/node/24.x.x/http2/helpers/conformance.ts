@@ -21,6 +21,8 @@ export interface Http2ConformanceOptions {
 }
 
 const encoder = new TextEncoder();
+/** A small body, and one larger than a default 16 KiB frame and the 4096-byte `wasi:io` write. */
+const BODY_LENGTHS = [8, 20_000];
 
 export function http2ImplementationConformance(
   name: string,
@@ -59,60 +61,69 @@ export function http2ImplementationConformance(
       },
     );
 
-    test("implements or explicitly rejects clients", async () => {
-      const harness = options.createHarness();
-      const http2 = createHttp2(harness.implementation);
-      if (!options.client.supported) {
-        expect(() => http2.connect("http://example.com")).toThrow(
-          expect.objectContaining({ code: options.client.errorCode }),
-        );
-        return;
-      }
-      const session = http2.connect("http://example.com");
-      const stream = session.request({ ":method": "POST", ":path": "/conformance" });
-      const completed = new Promise<string>((resolve, reject) => {
-        const chunks: Uint8Array[] = [];
-        stream.on("data", (chunk: Uint8Array) => chunks.push(chunk));
-        stream.once("error", reject);
-        stream.once("end", () =>
-          resolve(chunks.map((chunk) => new TextDecoder().decode(chunk)).join("")),
-        );
-      });
-      stream.end("request");
-      await expect(completed).resolves.toBe("response");
-      session.close();
-    });
+    test.each(BODY_LENGTHS)(
+      "implements or explicitly rejects clients (%i-byte request)",
+      async (length) => {
+        const harness = options.createHarness();
+        const http2 = createHttp2(harness.implementation);
+        if (!options.client.supported) {
+          expect(() => http2.connect("http://example.com")).toThrow(
+            expect.objectContaining({ code: options.client.errorCode }),
+          );
+          return;
+        }
+        const session = http2.connect("http://example.com");
+        const stream = session.request({ ":method": "POST", ":path": "/conformance" });
+        const completed = new Promise<string>((resolve, reject) => {
+          const chunks: Uint8Array[] = [];
+          stream.on("data", (chunk: Uint8Array) => chunks.push(chunk));
+          stream.once("error", reject);
+          stream.once("end", () =>
+            resolve(chunks.map((chunk) => new TextDecoder().decode(chunk)).join("")),
+          );
+        });
+        stream.end("x".repeat(length));
+        await expect(completed).resolves.toBe("response");
+        session.close();
+      },
+    );
 
-    test("implements or explicitly rejects servers", async () => {
-      const harness = options.createHarness();
-      const http2 = createHttp2(harness.implementation);
-      if (!options.server.supported) {
-        expect(() => http2.createServer()).toThrow(
-          expect.objectContaining({ code: options.server.errorCode }),
+    test.each(BODY_LENGTHS)(
+      "implements or explicitly rejects servers (%i-byte response)",
+      async (length) => {
+        const harness = options.createHarness();
+        const http2 = createHttp2(harness.implementation);
+        if (!options.server.supported) {
+          expect(() => http2.createServer()).toThrow(
+            expect.objectContaining({ code: options.server.errorCode }),
+          );
+          return;
+        }
+        if (!harness.dispatch) {
+          throw new Error(`${name} did not provide a server dispatch harness`);
+        }
+        const server = http2.createServer();
+        server.on(
+          "stream",
+          (stream: { respond(headers: object): void; end(body: string): void }) => {
+            stream.respond({ ":status": 202 });
+            stream.end("x".repeat(length));
+          },
         );
-        return;
-      }
-      if (!harness.dispatch) {
-        throw new Error(`${name} did not provide a server dispatch harness`);
-      }
-      const server = http2.createServer();
-      server.on("stream", (stream: { respond(headers: object): void; end(body: string): void }) => {
-        stream.respond({ ":status": 202 });
-        stream.end("accepted");
-      });
-      server.listen(8080);
-      await expect(
-        harness.dispatch({
-          sessionId: 1,
-          id: 1,
-          headers: [
-            { name: ":method", value: encoder.encode("POST") },
-            { name: ":path", value: encoder.encode("/conformance") },
-          ],
-          body: encoder.encode("request"),
-        }),
-      ).resolves.toMatchObject({ body: encoder.encode("accepted") });
-      server.close();
-    });
+        server.listen(8080);
+        await expect(
+          harness.dispatch({
+            sessionId: 1,
+            id: 1,
+            headers: [
+              { name: ":method", value: encoder.encode("POST") },
+              { name: ":path", value: encoder.encode("/conformance") },
+            ],
+            body: encoder.encode("request"),
+          }),
+        ).resolves.toMatchObject({ body: encoder.encode("x".repeat(length)) });
+        server.close();
+      },
+    );
   });
 }

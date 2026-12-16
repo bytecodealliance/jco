@@ -1,4 +1,4 @@
-import { blockingWriteAllAndFlush } from "../../internal/wasi-io.js";
+import { blockingWriteAllAndFlush, type WasiOutputStream } from "../../internal/wasi-io.js";
 import { concatBytes } from "../body.js";
 import { STATUS_CODES } from "../constants.js";
 import { fromImplementationError, unsupported, wasiErrorCode } from "../errors.js";
@@ -21,10 +21,7 @@ export interface WasiHttpInputStream {
   [Symbol.dispose]?(): void;
 }
 
-export interface WasiHttpOutputStream {
-  blockingWriteAndFlush(contents: Uint8Array): void;
-  [Symbol.dispose]?(): void;
-}
+export type WasiHttpOutputStream = WasiOutputStream;
 
 export interface WasiHttpFields {
   entries(): Array<[string, Uint8Array]>;
@@ -274,9 +271,7 @@ export function createWasiHttpImplementation(provider: WasiHttpProvider): HttpIm
         const body = outgoing.body();
         const output = body.write();
         try {
-          if (request.body.byteLength > 0) {
-            blockingWriteAllAndFlush(output, request.body);
-          }
+          blockingWriteAllAndFlush(output, request.body);
         } finally {
           dispose(output);
         }
