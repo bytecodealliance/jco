@@ -186,6 +186,11 @@ const versioned: VersionedWASIImportObject<'0.2.3'> = shim.getImportObject({
 versioned satisfies VersionedWASIImportObject<'0.2.3'>;
 ```
 
+Transpiled bindings look up imports without a `--map` entry by unversioned name, so pass the
+unversioned object to `instantiate()`. One object serves every version of a WASI interface the
+component imports. Use `asVersion` only for import names that keep their version, such as
+versioned `--map` targets.
+
 ## Sandboxing with `WASIShim`
 
 By default on Node.js, the `preview2-shim` gives a guest no filesystem preopens, but does provide

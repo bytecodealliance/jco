@@ -125,11 +125,7 @@ export class Descriptor implements DescriptorT {
   }
 
   readViaStream(offset: Filesize): [ReadableStream<number>, Promise<Result<void, ErrorCode>>] {
-    return readableFromPreview2Input(
-      this.#descriptor.readViaStream(offset),
-      filesystemErrorCode,
-      "chunked",
-    );
+    return readableFromPreview2Input(this.#descriptor.readViaStream(offset), filesystemErrorCode);
   }
 
   async writeViaStream(

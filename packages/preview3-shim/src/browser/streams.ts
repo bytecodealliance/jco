@@ -96,7 +96,6 @@ export async function writeToPreview2Output(
 export function readableFromPreview2Input<E>(
   input: Preview2InputStream,
   errorCode: (error: unknown) => E,
-  mode: "scalar" | "chunked" = "scalar",
 ): [ReadableStream<number>, Promise<{ tag: "ok"; val: void } | { tag: "err"; val: E }>] {
   let resolveResult: (result: { tag: "ok"; val: void } | { tag: "err"; val: E }) => void = () => {};
   const result = new Promise<{ tag: "ok"; val: void } | { tag: "err"; val: E }>(
@@ -114,14 +113,7 @@ export function readableFromPreview2Input<E>(
     {
       async pull(controller) {
         try {
-          const bytes = await input.blockingRead(BigInt(BYTE_CHUNK_SIZE));
-          if (mode === "chunked") {
-            controller.enqueue(bytes);
-          } else {
-            for (const byte of bytes) {
-              controller.enqueue(byte);
-            }
-          }
+          controller.enqueue(await input.blockingRead(BigInt(BYTE_CHUNK_SIZE)));
         } catch (error) {
           if ((error as { tag?: string })?.tag === "closed") {
             controller.close();

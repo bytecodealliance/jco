@@ -5,7 +5,7 @@ import stdin from "../dist/browser/cli/stdin.js";
 
 vi.mock("@bytecodealliance/preview2-shim/cli", () => ({ stdin: { getStdin: vi.fn() } }));
 
-test("stdin waits for another read after delivering the last byte of a line", async () => {
+test("stdin delivers each line as a chunk and waits for the next read", async () => {
   const lines = ["hello\n", "world\n"].map((line) => new TextEncoder().encode(line));
   const blockingRead = vi.fn(() => {
     throw { tag: "closed" };
@@ -18,10 +18,8 @@ test("stdin waits for another read after delivering the last byte of a line", as
   const [stream, completed] = stdin.readViaStream();
   const reader = stream.getReader();
   for (const [index, line] of lines.entries()) {
-    for (const byte of line) {
-      expect(await reader.read()).toEqual({ value: byte, done: false });
-      expect(blockingRead).toHaveBeenCalledTimes(index + 1);
-    }
+    expect(await reader.read()).toEqual({ value: line, done: false });
+    expect(blockingRead).toHaveBeenCalledTimes(index + 1);
   }
 
   expect(await reader.read()).toEqual({ value: undefined, done: true });

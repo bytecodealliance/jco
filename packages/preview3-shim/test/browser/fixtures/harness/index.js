@@ -176,11 +176,8 @@ const actions = {
       client.write(encoder.encode("in-memory TCP"));
       const { value: connection } = await accepted.read();
       const [contents] = connection.receive();
-      const bytes = [];
-      for await (const byte of contents) {
-        bytes.push(byte);
-      }
-      assert(decoder.decode(Uint8Array.from(bytes)) === "in-memory TCP", "TCP data mismatch");
+      const received = await new Response(contents).text();
+      assert(received === "in-memory TCP", "TCP data mismatch");
     } finally {
       sockets._setTcpProvider(previousTcp);
     }

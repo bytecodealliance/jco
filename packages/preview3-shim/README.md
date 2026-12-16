@@ -91,8 +91,9 @@ when each guest owns its storage lifetime.
 
 Each shim tracks its own output readers. After stopping a guest, await its
 shim's `shutdown()` to drain output and dispose its filesystem. The caller
-owns the output destinations. For versioned import names, call
-`getImportObject({ asVersion: "0.3.0" })`. For mixed Preview 2 and Preview 3
+owns the output destinations. Transpiled bindings look up imports without a
+`--map` entry by unversioned name, as `getImportObject()` returns them. For
+versioned names, call `getImportObject({ asVersion: "0.3.0" })`. For mixed Preview 2 and Preview 3
 components, give overlapping interfaces distinct module mappings.
 
 ### Contribution
