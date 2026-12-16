@@ -25,7 +25,9 @@
   "files": [
     "dist",
     "wit/node-0.1.0",
-    "wit/tls-0.2.0-draft"
+    "wit/tls-0.2.0-draft",
+    "wit/wintertc-0.1.0",
+    "wasm"
   ],
   "type": "module",
   "exports": {
@@ -717,6 +719,118 @@
       "types": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.d.ts",
       "node": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.js"
     },
+    "./wintertc": {
+      "types": "./dist/wintertc/index.d.ts",
+      "default": "./dist/wintertc/index.js"
+    },
+    "./wintertc/abort": {
+      "types": "./dist/wintertc/abort.d.ts",
+      "default": "./dist/wintertc/abort.js"
+    },
+    "./wintertc/base64": {
+      "types": "./dist/wintertc/base64.d.ts",
+      "default": "./dist/wintertc/base64.js"
+    },
+    "./wintertc/blob": {
+      "types": "./dist/wintertc/blob.d.ts",
+      "default": "./dist/wintertc/blob.js"
+    },
+    "./wintertc/body": {
+      "types": "./dist/wintertc/body.d.ts",
+      "default": "./dist/wintertc/body.js"
+    },
+    "./wintertc/compression": {
+      "types": "./dist/wintertc/compression.d.ts",
+      "default": "./dist/wintertc/compression.js"
+    },
+    "./wintertc/console": {
+      "types": "./dist/wintertc/console.d.ts",
+      "default": "./dist/wintertc/console.js"
+    },
+    "./wintertc/crypto": {
+      "types": "./dist/wintertc/crypto.d.ts",
+      "default": "./dist/wintertc/crypto.js"
+    },
+    "./wintertc/dom-exception": {
+      "types": "./dist/wintertc/dom-exception.d.ts",
+      "default": "./dist/wintertc/dom-exception.js"
+    },
+    "./wintertc/encoding-streams": {
+      "types": "./dist/wintertc/encoding-streams.d.ts",
+      "default": "./dist/wintertc/encoding-streams.js"
+    },
+    "./wintertc/encoding": {
+      "types": "./dist/wintertc/encoding.d.ts",
+      "default": "./dist/wintertc/encoding.js"
+    },
+    "./wintertc/events": {
+      "types": "./dist/wintertc/events.d.ts",
+      "default": "./dist/wintertc/events.js"
+    },
+    "./wintertc/fetch": {
+      "types": "./dist/wintertc/fetch.d.ts",
+      "default": "./dist/wintertc/fetch.js"
+    },
+    "./wintertc/form-data": {
+      "types": "./dist/wintertc/form-data.d.ts",
+      "default": "./dist/wintertc/form-data.js"
+    },
+    "./wintertc/headers": {
+      "types": "./dist/wintertc/headers.d.ts",
+      "default": "./dist/wintertc/headers.js"
+    },
+    "./wintertc/messaging": {
+      "types": "./dist/wintertc/messaging.d.ts",
+      "default": "./dist/wintertc/messaging.js"
+    },
+    "./wintertc/microtask": {
+      "types": "./dist/wintertc/microtask.d.ts",
+      "default": "./dist/wintertc/microtask.js"
+    },
+    "./wintertc/navigator": {
+      "types": "./dist/wintertc/navigator.d.ts",
+      "default": "./dist/wintertc/navigator.js"
+    },
+    "./wintertc/performance": {
+      "types": "./dist/wintertc/performance.d.ts",
+      "default": "./dist/wintertc/performance.js"
+    },
+    "./wintertc/report-error": {
+      "types": "./dist/wintertc/report-error.d.ts",
+      "default": "./dist/wintertc/report-error.js"
+    },
+    "./wintertc/request": {
+      "types": "./dist/wintertc/request.d.ts",
+      "default": "./dist/wintertc/request.js"
+    },
+    "./wintertc/response": {
+      "types": "./dist/wintertc/response.d.ts",
+      "default": "./dist/wintertc/response.js"
+    },
+    "./wintertc/subtle-crypto": {
+      "types": "./dist/wintertc/subtle-crypto.d.ts",
+      "default": "./dist/wintertc/subtle-crypto.js"
+    },
+    "./wintertc/timers": {
+      "types": "./dist/wintertc/timers.d.ts",
+      "default": "./dist/wintertc/timers.js"
+    },
+    "./wintertc/url-pattern": {
+      "types": "./dist/wintertc/url-pattern.d.ts",
+      "default": "./dist/wintertc/url-pattern.js"
+    },
+    "./wintertc/url-search-params": {
+      "types": "./dist/wintertc/url-search-params.d.ts",
+      "default": "./dist/wintertc/url-search-params.js"
+    },
+    "./wintertc/url": {
+      "types": "./dist/wintertc/url.d.ts",
+      "default": "./dist/wintertc/url.js"
+    },
+    "./wintertc/streams": {
+      "types": "./dist/wintertc/streams/index.d.ts",
+      "default": "./dist/wintertc/streams/index.js"
+    },
     "./wasi/0.3.x/node/24.x.x/web-globals": {
       "types": "./dist/wasi/0.2.x/node/24.x.x/web-globals.d.ts",
       "default": "./dist/wasi/0.2.x/node/24.x.x/web-globals.js"
@@ -1311,12 +1425,17 @@
     "build:bindings:wasi:http:0.2.6": "WIT_PATH=wit/http-v0m2p6 OUTPUT_DIR_PATH=src/wasi/0.2.6/generated/types node scripts/generate-wasi-bindings.mjs",
     "build:bindings:wasi:http:0.2.12": "WIT_PATH=wit/http-v0m2p12 OUTPUT_DIR_PATH=src/wasi/0.2.12/generated/types node scripts/generate-wasi-bindings.mjs",
     "build:bindings:wasi:http:0.2.3": "WIT_PATH=wit/http-v0m2p3 OUTPUT_DIR_PATH=src/wasi/0.2.3/generated/types node scripts/generate-wasi-bindings.mjs",
-    "build:bindings": "pnpm run build:bindings:wasi:http:0.2.3 && pnpm run build:bindings:wasi:http:0.2.6 && pnpm run build:bindings:wasi:http:0.2.12 && pnpm run build:bindings:wasi:tls",
-    "build:ts": "node scripts/sync-p3-node-exports.mjs --check && tsc",
+    "build:bindings:wintertc": "node scripts/generate-wintertc-types.mjs",
+    "build:bindings": "pnpm run build:bindings:wasi:http:0.2.3 && pnpm run build:bindings:wasi:http:0.2.6 && pnpm run build:bindings:wasi:http:0.2.12 && pnpm run build:bindings:wasi:tls && pnpm run build:bindings:wintertc",
+    "build:ts": "node scripts/sync-p3-node-exports.mjs --check && node scripts/generate-wintertc-types.mjs && tsc",
     "build": "pnpm run setup:jco-transpile:build && pnpm run build:bindings && pnpm run build:ts",
     "test": "vitest run -c test/vitest.ts",
-    "prepack": "pnpm run build",
-    "build:bindings:wasi:tls": "node scripts/generate-tls-bindings.mjs"
+    "prepack": "pnpm run build && pnpm run build:wintertc:components",
+    "build:bindings:wasi:tls": "node scripts/generate-tls-bindings.mjs",
+    "check:wintertc": "node scripts/generate-wintertc-types.mjs && tsc -p src/wintertc",
+    "test:wintertc": "vitest run -c test/wintertc/vitest.ts",
+    "fetch:wpt": "node scripts/fetch-wpt.mjs",
+    "build:wintertc:components": "node scripts/build-wintertc-components.mjs"
   },
   "dependencies": {
     "@noble/hashes": "1.8.0",

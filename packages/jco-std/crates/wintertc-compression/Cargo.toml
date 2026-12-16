@@ -1,0 +1,13 @@
+[package]
+name = "wintertc-compression"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+miniz_oxide = "0.9"
+wit-bindgen.workspace = true

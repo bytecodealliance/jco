@@ -1,0 +1,16 @@
+/// World of the WPT runner components: a command that may use every WinterTC API. Dependencies
+/// (`wasi:*@0.3.0` and `jco:wintertc`) are copied next to this file by `component/build.ts`.
+/// Imports the bundle doesn't use are left out of the component, and only the `jco:wintertc`
+/// components it does import are plugged in.
+package jco-test:wintertc-wpt;
+
+world wpt {
+  include wasi:cli/imports@0.3.0;
+  import wasi:http/client@0.3.0;
+  import jco:wintertc/url@0.1.0;
+  import jco:wintertc/urlpattern@0.1.0;
+  import jco:wintertc/encoding@0.1.0;
+  import jco:wintertc/compression@0.1.0;
+  import jco:wintertc/crypto@0.1.0;
+  export wasi:cli/run@0.3.0;
+}

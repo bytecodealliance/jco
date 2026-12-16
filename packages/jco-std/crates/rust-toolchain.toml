@@ -1,0 +1,4 @@
+# The components are built for wasm32-wasip3, which is stable from Rust 1.100.0.
+[toolchain]
+channel = "1.100.0"
+targets = ["wasm32-wasip3"]

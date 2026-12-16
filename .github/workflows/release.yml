@@ -479,6 +479,13 @@ jobs:
         run: |
           pnpm install
 
+      # jco-std's prepack builds its WinterTC components with the Rust toolchain pinned in
+      # packages/jco-std/crates/rust-toolchain.toml.
+      - name: Install the jco-std components' Rust toolchain
+        if: ${{ needs.meta.outputs.project == 'jco-std' }}
+        working-directory: packages/jco-std/crates
+        run: rustup toolchain install --no-self-update
+
       - name: Create release package
         working-directory: ${{ needs.meta.outputs.project-dir }}
         env:

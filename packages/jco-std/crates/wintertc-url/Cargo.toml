@@ -1,0 +1,13 @@
+[package]
+name = "wintertc-url"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+url = "2.5.9"
+wit-bindgen.workspace = true

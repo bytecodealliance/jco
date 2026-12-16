@@ -1,0 +1,29 @@
+[package]
+name = "wintertc-crypto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+aes = "0.9"
+base64ct = { version = "1.8", features = ["alloc"] }
+ctr = "0.10"
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
+ghash = "0.6"
+hkdf = "0.13"
+hmac = "0.13"
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "arithmetic"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "arithmetic"] }
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+rand_chacha = { version = "0.10", default-features = false }
+rand_core = "0.10"
+sha1 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+subtle = { version = "2.6", default-features = false }
+wit-bindgen.workspace = true
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
+zeroize = "1.8"

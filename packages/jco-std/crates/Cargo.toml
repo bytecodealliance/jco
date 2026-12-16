@@ -1,0 +1,29 @@
+# Rust components behind jco-std's WinterTC implementation (`jco:wintertc` WIT package).
+# Built for wasm32-wasip3 (see rust-toolchain.toml), which produces components directly; besides
+# their jco:wintertc export they import only WASI 0.3. See scripts/build-wintertc-components.mjs.
+[workspace]
+resolver = "3"
+members = [
+  "wintertc-compression",
+  "wintertc-crypto",
+  "wintertc-encoding",
+  "wintertc-url",
+  "wintertc-urlpattern",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 WITH LLVM-exception"
+publish = false
+
+[workspace.dependencies]
+wit-bindgen = { version = "0.64.0", default-features = false, features = ["macros", "realloc"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false

@@ -1,3 +1,9 @@
 {
-  "ignorePatterns": ["src/wasi/**/generated/**/*"]
+  "ignorePatterns": [
+    "src/wasi/**/generated/**/*",
+    "src/wintertc/generated/**/*",
+    "src/wintertc/imports/**/*",
+    "test/wintertc/wpt/.cache/**/*",
+    "test/wintertc/wpt/.cache.partial/**/*"
+  ]
 }

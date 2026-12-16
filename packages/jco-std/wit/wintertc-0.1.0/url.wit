@@ -1,0 +1,43 @@
+package jco:wintertc@0.1.0;
+
+/// WHATWG URL parsing, setters and serialization, backing the `URL` class.
+interface url {
+    /// A parsed URL, with each field as the matching `URL` getter returns it.
+    record url-record {
+        /// Whether parsing (or the setter) succeeded; if not, every other field is empty.
+        ok: bool,
+        href: string,
+        origin: string,
+        protocol: string,
+        username: string,
+        password: string,
+        host: string,
+        hostname: string,
+        port: string,
+        pathname: string,
+        search: string,
+        hash: string,
+    }
+
+    /// Parse `input`, resolved against `base` if `has-base` (the `URL` constructor).
+    ///
+    /// Not `ok` if `input` or `base` is not a valid URL.
+    parse: func(input: string, has-base: bool, base: string) -> url-record;
+
+    /// Whether `parse` would succeed (`URL.canParse`).
+    can-parse: func(input: string, has-base: bool, base: string) -> bool;
+
+    /// Parse `href` (a URL's current serialization), run the setter of the `URL` attribute named
+    /// `attribute` (`href`, `protocol`, `username`, `password`, `host`, `hostname`, `port`,
+    /// `pathname`, `search` or `hash`) with `value`, and return the result.
+    ///
+    /// Not `ok` only when `href` is not a valid URL, `attribute` is unknown, or `attribute` is
+    /// `href` and `value` is not a valid URL. The other setters ignore invalid values, as the URL
+    /// standard specifies, and return the URL unchanged.
+    set: func(href: string, attribute: string, value: string) -> url-record;
+}
+
+/// The component implementing `url`.
+world wintertc-url {
+    export url;
+}

@@ -1,0 +1,13 @@
+[package]
+name = "wintertc-encoding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+encoding_rs = "0.8"
+wit-bindgen.workspace = true

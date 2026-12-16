@@ -28,6 +28,13 @@ Below is a list of adapters provided by `@bytecodealliance/jco-std`:
 | -------------------- | ---------------------------------------------------- |
 | `http/adapters/hono` | Enables easier building of [Hono][hono] HTTP servers |
 
+## WinterTC APIs (in development)
+
+The WinterTC Minimum Common API for WASI 0.3 components lives in `src/wintertc/`. A few APIs
+(`URL`, `URLPattern`, compression streams, non-UTF-8 `TextDecoder`, `crypto.subtle`) are backed by
+Rust components in `wasm/` that you compose with your component; see
+[WinterTC APIs](https://bytecodealliance.github.io/jco/wasi/wintertc.html) in the jco book.
+
 ## NodeJS API (experimental)
 
 `jco-std` also makes available an experimental NodeJS API that is used by tools like `jco` to
