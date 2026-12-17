@@ -262,7 +262,7 @@ interface TranspilationResult {
     jspiRequirement?: string;
 }
 
-const SUPPORTED_P3_VERSIONS = ['0.3.0-rc-2026-03-15', '0.3.0'];
+const SUPPORTED_P3_VERSIONS = ['0.3.0-rc-2026-03-15', '0.3.0', '0.3.1', '0.3.2', '0.3.3'];
 
 /**
  * Transpile a provided WebAssembly component to an ES module
