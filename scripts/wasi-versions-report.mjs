@@ -103,7 +103,7 @@ function buildReport({ releases, keys, shims }) {
             : [
                   '',
                   '- Missing mappings: update `packages/jco-transpile/src/wasi-shims.ts`, then run `node packages/jco-transpile/scripts/sync-cli-imports.mjs`.',
-                  '- Older shim WIT: raise the version in `packages/jco/test/fixtures/p{2,3}/wit/world.wit`, run `scripts/update-wasi-p{2,3}.sh`, and implement anything new.',
+                  '- Older shim WIT: regenerate `types/` in the shim package from the newer WIT and implement anything it adds.',
               ]),
         '',
         'This is advisory and does not block merging.',
