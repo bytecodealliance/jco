@@ -166,6 +166,15 @@ export const TLS_WIT_REQUIREMENT: NodeWitRequirement = {
     ],
 };
 
+export const TLS_WASI_TLS_WIT_REQUIREMENT: NodeWitRequirement = {
+    nodeSpecifier: "node:tls",
+    witImport: "wasi:tls/client@0.3.0-draft",
+    dependencyDirectory: "wasi-tls-0.3.0-draft",
+    dependencySources: ["world.wit", "client.wit", "types.wit"].map((name) =>
+        fileURLToPath(new URL(`../lib/wit/builtin/wasi-tls-0.3.0-draft/${name}`, import.meta.url)),
+    ),
+};
+
 export const V8_WIT_REQUIREMENT = nodeRequirement("node:v8", "v8");
 
 export const OS_WIT_REQUIREMENT = nodeRequirement("node:os", "os");

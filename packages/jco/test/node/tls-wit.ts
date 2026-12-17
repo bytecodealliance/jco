@@ -2,7 +2,11 @@ import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test } from "vitest";
-import { injectNodeWitImports, HTTPS_WASI_SOCKETS_WIT_REQUIREMENTS } from "../../src/node-wit.js";
+import {
+    injectNodeWitImports,
+    HTTPS_WASI_SOCKETS_WIT_REQUIREMENTS,
+    TLS_WASI_TLS_WIT_REQUIREMENT,
+} from "../../src/node-wit.js";
 import { worldMetadataFor } from "../../src/cmd/componentize.js";
 
 test.concurrent("TLS WIT injection is idempotent and shares IO 0.2.12 without feature handling", async (): Promise<void> => {
@@ -45,6 +49,26 @@ test.concurrent("TLS WIT injection is idempotent and shares IO 0.2.12 without fe
         expect((await worldMetadataFor(root, "component")).imports).toContainEqual(
             expect.objectContaining({ package: "tls" }),
         );
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
+test.concurrent("the wasi:tls 0.3 requirement injects the client interface and its types", async (): Promise<void> => {
+    const root = await mkdtemp(join(tmpdir(), "jco-tls-wit-"));
+    try {
+        await writeFile(join(root, "world.wit"), "package tests:tls; world component { export run: func(); }\n");
+        await injectNodeWitImports(root, "component", [TLS_WASI_TLS_WIT_REQUIREMENT]);
+        const client = await readFile(join(root, "deps/wasi-tls-0.3.0-draft/client.wit"), "utf8");
+        expect(client).toContain("connect: static async func(this: connector, server-name: string)");
+        expect(await injectNodeWitImports(root, "component", [TLS_WASI_TLS_WIT_REQUIREMENT])).toBeUndefined();
+        const metadata = await worldMetadataFor(root, "component");
+        for (const iface of ["client", "types"]) {
+            expect(metadata.imports).toContainEqual(
+                expect.objectContaining({ namespace: "wasi", package: "tls", interface: iface }),
+            );
+        }
+        expect(metadata.imports).not.toContainEqual(expect.objectContaining({ namespace: "jco" }));
     } finally {
         await rm(root, { recursive: true, force: true });
     }

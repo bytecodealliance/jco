@@ -115,6 +115,12 @@ program
     )
     .addOption(
         new Option(
+            "--with-nodejs-tls-via <implementation>",
+            "implementation used by bundled node:tls code (default: direct)",
+        ).choices(["direct", "wasi-tls"]),
+    )
+    .addOption(
+        new Option(
             "--with-nodejs-crypto-via <implementation>",
             "key derivation implementation used by bundled node:crypto code (default: portable)",
         ).choices(["portable", "direct"]),

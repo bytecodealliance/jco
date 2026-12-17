@@ -16,6 +16,7 @@ import {
     nodeGlobals,
     type NodejsHttp2Via,
     type NodejsHttpVia,
+    type NodejsTlsVia,
     type NodejsVfsVia,
     type NodeWasiVersion,
     type WorldMetadata,
@@ -67,6 +68,7 @@ export interface ComponentizeOptions {
     withNodejsVfsVia?: NodejsVfsVia;
     withNodejsVfsWasiConfig?: string;
     nodejsHttp2Via?: NodejsHttp2Via;
+    nodejsTlsVia?: NodejsTlsVia;
     /**
      * The CLI spelling of {@link nodejsHttpVia}.
      *
@@ -76,6 +78,7 @@ export interface ComponentizeOptions {
     withNodejsHttpVia?: NodejsHttpVia;
     withNodejsCryptoVia?: "portable" | "direct";
     withNodejsHttp2Via?: NodejsHttp2Via;
+    withNodejsTlsVia?: NodejsTlsVia;
     backend?: ComponentizeJSBackend;
     /** Project-installed npm package exposing Perry's CLI (supports npm aliases). */
     backendPerryPackage?: string;
@@ -329,6 +332,7 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
                         ? resolve(opts.withNodejsVfsWasiConfig)
                         : undefined,
                     nodejsHttp2Via: opts.nodejsHttp2Via ?? opts.withNodejsHttp2Via,
+                    nodejsTlsVia: opts.nodejsTlsVia ?? opts.withNodejsTlsVia,
                     // Match the socket bindings supplied by the selected component engine.
                     wasiSocketsVersion: backend === "starlingmonkey" ? "0.2.10" : "0.2.12",
                     withRequiredWitImports(requirement: NodeWitRequirement) {
@@ -612,6 +616,16 @@ function validateBackendOptions(backend: ComponentizeJSBackend, opts: Omit<Compo
     }
     if (backend === "perry" && opts.engine !== undefined) {
         throw new Error("--engine is only supported by the starlingmonkey and quickjs backends");
+    }
+    // The wasi:tls 0.3 client moves bytes over component-model streams, which need async QuickJS.
+    if (
+        (opts.nodejsTlsVia ?? opts.withNodejsTlsVia) === "wasi-tls" &&
+        backend !== "perry" &&
+        (backend !== "quickjs" || opts.backendQjsDisableAsync)
+    ) {
+        throw new Error(
+            "--with-nodejs-tls-via wasi-tls is only supported by the quickjs backend without --backend-qjs-disable-async",
+        );
     }
     if (backend === "starlingmonkey") {
         return;

@@ -10,7 +10,8 @@ Node compatibility entry points pin both the WASI preview and the Node major.
 Use `wasi/0.2.x/node/24.x.x` or `wasi/0.3.x/node/24.x.x` for the Node 24 modules.
 The `ffi` and `vfs` adapters use `node/26.x.x` under both previews. Portable and direct
 host-backed modules share their implementation across previews. The WASI socket, HTTP,
-TLS and filesystem transports listed below use Preview 2 resources.
+TLS and filesystem transports listed below use Preview 2 resources, except the
+`wasi:tls` 0.3 client for `node:tls`, which exists only under Preview 3.
 
 When bundling, Jco selects the P3 adapters if the WIT world imports or exports a
 WASI 0.3 interface. For a world without WASI interfaces, the default is P2.
@@ -64,7 +65,7 @@ compatibility limits. Related submodules share their parent API page. See the
 | [`node:string_decoder`](./string-decoder.md) | Guest-local streaming decoder for Node 24. Requires no WIT capability. |
 | [`node:test`](./test.md), [`node:test/reporters`](./test.md) | Serial component tests, hooks, assertions, mocks, and reporters. No additional WIT imports. Runner requires engine `AbortController`; see the API page for engine limits. |
 | [`node:timers`](./timers.md), [`node:timers/promises`](./timers.md) | Node 24 timer handles and promise timers over engine task scheduling; see the API page for runtime limits. |
-| [`node:tls`](./tls.md) | Encrypted sockets, contexts, and inspection over `jco:node/tls`; denied by default. |
+| [`node:tls`](./tls.md) | Encrypted sockets, contexts, and inspection over `jco:node/tls`; denied by default. Clients can instead use WASI 0.3 `wasi:tls` (`--with-nodejs-tls-via wasi-tls`). |
 | [`node:trace_events`](./trace-events.md) | Category control and real host trace capture through an explicitly mapped provider. Denied by default. |
 | [`node:tty`](./tty.md) | Node 24.20 `isatty`, `ReadStream` and `WriteStream` over the host process's descriptors through an explicit host capability; denied by default. |
 | [`node:url`](./url.md) | Node 24 URL, URLSearchParams, URLPattern, domain and file conversions; relative file paths use optional WASI environment imports. |
