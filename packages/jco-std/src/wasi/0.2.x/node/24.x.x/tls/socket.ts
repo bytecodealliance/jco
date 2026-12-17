@@ -76,14 +76,18 @@ export function createTlsSocketClass(runtime: TlsRuntime): InternalTlsSocketCons
       }
     }
 
-    start(options: ConnectionOptions): this {
+    start(options: ConnectionOptions, transport?: unknown): this {
       try {
         const normalized = normalizeOptions(options);
         if (this.#options.signal?.aborted) {
           queueMicrotask(this.#abort!);
           return this;
         }
-        hostCall(() => host.connect(this.id, normalized));
+        hostCall(() =>
+          transport === undefined
+            ? host.connect(this.id, normalized)
+            : host.connectSocket!(this.id, normalized, transport),
+        );
         this.#started = true;
       } catch (error) {
         listeners.delete(this.id);

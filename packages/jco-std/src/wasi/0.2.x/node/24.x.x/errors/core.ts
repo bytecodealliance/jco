@@ -51,7 +51,8 @@ export type ErrorCode =
   | "ERR_JCO_WASI_HOST"
   | "ERR_JCO_WASI_HTTP"
   | "ERR_JCO_WASI_HTTP_STATE"
-  | "ERR_JCO_WASI_SOCKET";
+  | "ERR_JCO_WASI_SOCKET"
+  | "ERR_JCO_WASI_TLS";
 
 export type CodedError<T extends Error = Error, C extends string = string> = T & { code: C };
 

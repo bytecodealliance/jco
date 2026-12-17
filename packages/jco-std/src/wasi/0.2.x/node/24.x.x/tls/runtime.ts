@@ -1,4 +1,4 @@
-import type { TlsHost } from "./host-types.js";
+import type { TlsHost, TlsTransportHost } from "./host-types.js";
 import type {
   ConnectionOptions,
   SecureContextLike,
@@ -8,7 +8,7 @@ import type {
 } from "./types.js";
 
 export interface TlsRuntime {
-  host: TlsHost;
+  host: TlsHost & Partial<TlsTransportHost>;
   allocate(): number;
   listeners: Map<number, (name: string, value: unknown, data: Uint8Array) => void>;
   call<T>(operation: () => string): T;
@@ -18,7 +18,8 @@ export interface TlsRuntime {
 }
 
 export interface InternalTlsSocket extends TlsSocket {
-  start(options: ConnectionOptions): this;
+  /** Starts the client handshake, over `transport` when the caller supplied one. */
+  start(options: ConnectionOptions, transport?: unknown): this;
 }
 
 export interface InternalTlsSocketConstructor {
