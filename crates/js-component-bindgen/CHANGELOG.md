@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.21.1] - 2026-12-17
+
+### 🚀 Features
+
+- _(bindgen)_ map wasi:*@0.3.2 imports to preview3-shim by @eduardomourar in #2655
+
+
+### 🐛 Bug Fixes
+
+- _(bindgen)_ match compatible versions before unversioned wildcards by @vados-cosmonic
+
+
+
+
 ## [2.21.0] - 2026-12-16
 
 ### 🚀 Features
