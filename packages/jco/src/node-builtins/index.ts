@@ -56,6 +56,7 @@ export type {
     NodejsHttpVia,
     NodejsVfsVia,
     NodejsHttp2Via,
+    NodejsTlsVia,
     WorldMetadata,
     NodeErrorGlobalsOptions,
     NodeGlobalsOptions,

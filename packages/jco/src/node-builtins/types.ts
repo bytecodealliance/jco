@@ -126,8 +126,6 @@ export interface NodeBuiltinOptions {
     httpWasiHttpImplementationModule?: string;
     /** Paths to jco-std's HTTPS modules (overridable for tests). */
     httpsModule?: string;
-    /** Path to the versioned node:tls facade (overridable for tests). */
-    tlsModule?: string;
     httpsCoreModule?: string;
     /** Path to jco-std's portable `node:net` core module (overridable for tests). */
     netCoreModule?: string;
@@ -140,6 +138,13 @@ export interface NodeBuiltinOptions {
     http2CoreModule?: string;
     http2WasiSocketsImplementationModule?: string;
     http2WasiHttpImplementationModule?: string;
+    /** Implementation used for `node:tls` host operations. */
+    nodejsTlsVia?: NodejsTlsVia;
+    /** Path to the versioned node:tls facade (overridable for tests). */
+    tlsModule?: string;
+    /** Paths to jco-std's portable TLS modules (overridable for tests). */
+    tlsCoreModule?: string;
+    tlsWasiTlsImplementationModule?: string;
 
     /**
      * Receives each WIT import the finished bundle requires for the Node builtins it uses.
@@ -163,6 +168,8 @@ export interface NodeBuiltinOptions {
 export type NodejsHttpVia = "direct" | "wasi-sockets" | "wasi-http";
 
 export type NodejsHttp2Via = NodejsHttpVia;
+
+export type NodejsTlsVia = "direct" | "wasi-tls";
 
 export interface NodeErrorGlobalsOptions {
     /** Path to jco-std's versioned Errors globals module (overridable for tests). */

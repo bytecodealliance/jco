@@ -16,9 +16,44 @@ capability plus the `tls-callbacks` guest export. Cryptography, certificate pars
 and the TLS protocol run in the injected provider. Importing the module does not
 open sockets or read the host's trust store.
 
+## Selecting the implementation
+
+```console
+jco componentize component.js --wit wit --bundle --backend quickjs \
+  --with-nodejs-tls-via wasi-tls -o component.wasm
+```
+
+| Value              | Component boundary                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `direct` (default) | Typed `jco:node/tls@0.1.0`, as described below.                                     |
+| `wasi-tls`         | `wasi:tls/client@0.3.0-draft`; clients only, for WASI 0.3 worlds and async QuickJS. |
+
+## Clients over `wasi:tls` 0.3
+
+With `wasi-tls`, Jco builds `node:tls` from the same core as `direct`, but
+implements its `jco:node/tls` capability inside the component with
+`@bytecodealliance/jco-std/wasi/0.3.x/node/24.x.x/tls/impl/wasi-tls`. The
+component imports `wasi:tls/client@0.3.0-draft` instead of `jco:node/tls`, and
+exports no `tls-callbacks`. The host's connector encrypts and decrypts byte
+streams. The guest copies TLS records between those streams and a TCP socket
+from `node:net`, or the `socket` passed to `tls.connect`. This lets PostgreSQL
+clients upgrade an existing connection after `SSLRequest`. Because `node:net`
+uses `wasi:sockets`, the world must also import `wasi:sockets@0.2.12`.
+
+The host verifies the server against its own trust policy, using `servername`,
+or `host` when no `servername` is given. Options that would change trust,
+client identity or protocol negotiation throw `ERR_JCO_UNSUPPORTED_NODE_API`
+instead of being ignored. These include `ca`, `cert`, `key`, `ALPNProtocols`,
+`checkServerIdentity`, `rejectUnauthorized: false`, and `ciphers`, `minVersion`
+or `maxVersion` other than Node's defaults. So do servers, secure contexts and
+certificate or cipher inspection. `authorized` is `true` once `secureConnect` is
+emitted.
+
 ## Shared TLS provider
 
-`node:tls`, direct HTTPS, and secure direct HTTP/2 use `jco:node/tls`.
+`node:tls` with `direct`, direct HTTPS, and secure direct HTTP/2 use `jco:node/tls`.
+`--with-nodejs-tls-via` selects only the `node:tls` implementation: HTTPS and HTTP/2
+follow `--with-nodejs-http-via` and `--with-nodejs-http2-via`.
 HTTP protocols pass one-use TLS configuration handles to their transport host,
 so their WIT interfaces no longer duplicate certificate and cipher options.
 Bind those HTTP hosts to the **same TLS provider instance**. The native provider
