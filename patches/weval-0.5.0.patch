@@ -1,0 +1,22 @@
+diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -19,12 +19,10 @@
+   if (assetSuffix === "tar.xz") {
+     const tarBuf = await xz.decompress(buf);
+-    await pipeline(
+-      Readable.from(Buffer.from(tarBuf)),
+-      tar.extract({
+-        cwd: exeDir,
+-        strip: 1,
+-        filter: (filePath) => parse(filePath).base === exeName,
+-      })
+-    );
++    await tar.extract({
++      input: tarBuf,
++      cwd: exeDir,
++      strip: 1,
++      filter: (filePath) => parse(filePath).base === exeName,
++    });
+   } else {
+     const entries = unzipSync(buf);

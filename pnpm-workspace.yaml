@@ -5,15 +5,21 @@ allowBuilds:
   esbuild: true
   puppeteer: true
 
+# weval 0.5.0 expects the tar 7 stream API; tar 8 takes an input option.
+patchedDependencies:
+  '@bytecodealliance/weval@0.5.0': patches/weval-0.5.0.patch
+
 overrides:
   # ComponentizeJS 0.23's engine metadata needs the older WASI sockets encoder.
   '@bytecodealliance/componentize-js@0.23.0>@bytecodealliance/jco': 1.31.0
   '@bytecodealliance/weval': 0.5.0
+  '@bytecodealliance/weval@0.5.0>tar': 8.1.6
   brace-expansion: 5.0.12
   'cookie@<1': 0.7.2
   devalue: 5.9.4
   fast-uri: 3.1.9
   js-yaml: 4.3.2
+  'minimatch@>=7 <11.0.8': 11.0.10
   nanoid: 3.3.19
   qs: 6.16.1
   'tinypool@<2.1.2': 2.1.2
