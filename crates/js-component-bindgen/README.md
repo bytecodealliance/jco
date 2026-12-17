@@ -147,6 +147,13 @@ The files are kept current with the runtime package:
   and opens a pull request with the result;
 - `cargo xtask update-embedded-runtime --check` reports whether they differ.
 
+The same commands also generate and check `src/config/cli-imports.tsv` from
+`packages/jco/src/cmd/node-capability-map.ts` and
+`packages/jco-transpile/src/wasi-shims.ts`. To support another stable WASI 0.3
+patch release, raise `LAST_SUPPORTED_P3_PATCH` in `wasi-shims.ts`. To refresh
+only the preset, run `node packages/jco-transpile/scripts/sync-cli-imports.mjs`
+from the repository root (Node 24). Add `--check` to detect drift without writing.
+
 CI fails a pull request whose files differ from the runtime package.
 A crate release may still deliberately ship an older runtime,
 so on the crate's release pull request CI only warns when they differ,

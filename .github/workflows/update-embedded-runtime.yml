@@ -53,13 +53,15 @@ jobs:
           token: ${{ secrets.RELEASE_PAT || secrets.GITHUB_TOKEN }}
           add-paths: |
             crates/js-component-bindgen/runtime
+            crates/js-component-bindgen/src/config/cli-imports.tsv
           commit-message: |
             chore(bindgen): update the embedded jco-cm-runtime
           title: |
             chore(bindgen): update the embedded jco-cm-runtime
           signoff: true
           body: |
-            This updates the Component Model runtime that `js-component-bindgen` bundles into generated bindings.
+            This updates the Component Model runtime that `js-component-bindgen` bundles into generated bindings
+            and synchronizes its CLI preset import mappings.
 
             - Runtime version: `${{ steps.runtime-meta.outputs.version }}`
             - Generated from commit: ${{ steps.runtime-meta.outputs.commit }}

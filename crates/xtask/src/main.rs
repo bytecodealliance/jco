@@ -23,10 +23,9 @@ enum Cmd {
         /// Path to the given .wast file
         path: PathBuf,
     },
-    /// Update the Component Model runtime embedded in js-component-bindgen
-    /// from the jco-cm-runtime package
+    /// Update the embedded Component Model runtime and CLI import preset in js-component-bindgen
     UpdateEmbeddedRuntime {
-        /// Check whether the embedded runtime differs without updating it
+        /// Check for stale generated files without updating them
         #[structopt(long)]
         check: bool,
     },

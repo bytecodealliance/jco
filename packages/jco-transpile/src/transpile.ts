@@ -4,6 +4,7 @@ import { extname, basename, resolve } from 'node:path';
 
 import { minify } from 'oxc-minify';
 
+import { defaultWasiShims } from './wasi-shims.js';
 import { bindgenOptions } from './bindgen-options.js';
 import { callBindgen, generate } from './component.js';
 import type {
@@ -262,8 +263,6 @@ interface TranspilationResult {
     jspiRequirement?: string;
 }
 
-const SUPPORTED_P3_VERSIONS = ['0.3.0-rc-2026-03-15', '0.3.0', '0.3.1', '0.3.2', '0.3.3'];
-
 /**
  * Transpile a provided WebAssembly component to an ES module
  * that can be run in JS environments
@@ -337,36 +336,7 @@ export async function transpileBytes(
 
     // If WASI shimming has not been explicitly disabled set up shims
     if (opts.wasiShim !== false) {
-        const shims = {
-            'wasi:cli/*': '@bytecodealliance/preview2-shim/cli#*',
-            'wasi:clocks/*': '@bytecodealliance/preview2-shim/clocks#*',
-            'wasi:filesystem/*': '@bytecodealliance/preview2-shim/filesystem#*',
-            'wasi:http/*': '@bytecodealliance/preview2-shim/http#*',
-            'wasi:io/*': '@bytecodealliance/preview2-shim/io#*',
-            'wasi:random/*': '@bytecodealliance/preview2-shim/random#*',
-            'wasi:sockets/*': '@bytecodealliance/preview2-shim/sockets#*',
-        };
-
-        // To avoid breaking compatibility with earlier version of p3 (including draft versions),
-        // we over-populate the map with references to the *current* preview3-shim that has been
-        // imported.
-        //
-        // This implicitly upgrades versions of P3 in use (a component that asks for 0.3.0 will get 0.3.1 if that
-        // is the current version in preview3-shim0, but that should be acceptable as p3 should not have breaking
-        // changes going forward.
-        //
-        for (const version of SUPPORTED_P3_VERSIONS) {
-            Object.assign(shims, {
-                [`wasi:cli/*@${version}`]: '@bytecodealliance/preview3-shim/cli#*',
-                [`wasi:clocks/*@${version}`]: '@bytecodealliance/preview3-shim/clocks#*',
-                [`wasi:filesystem/*@${version}`]: '@bytecodealliance/preview3-shim/filesystem#*',
-                [`wasi:http/*@${version}`]: '@bytecodealliance/preview3-shim/http#*',
-                [`wasi:random/*@${version}`]: '@bytecodealliance/preview3-shim/random#*',
-                [`wasi:sockets/*@${version}`]: '@bytecodealliance/preview3-shim/sockets#*',
-            });
-        }
-
-        opts.map = Object.assign(shims, opts.map || {});
+        opts.map = Object.assign(defaultWasiShims(), opts.map);
     }
 
     // Build the options for calling into the js-component-bindgen's `generate()` export
