@@ -15,7 +15,3 @@ packages:
 
 catalog:
   puppeteer: ^25.1.0
-
-minimumReleaseAgeExclude:
-  - '@bytecodealliance/componentize-js@0.22.0'
-  - '@bytecodealliance/weval@0.5.0'
