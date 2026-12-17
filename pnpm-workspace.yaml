@@ -94,3 +94,4 @@ catalog:
 
 minimumReleaseAgeExclude:
   - '@bytecodealliance/preview2-shim@0.32.2'
+  - '@bytecodealliance/preview3-shim@0.15.1'

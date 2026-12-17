@@ -90,8 +90,8 @@
         "check:embedded-runtime": "node scripts/sync-cli-imports.mjs --check && pnpm --filter @bytecodealliance/jco-cm-runtime build && node scripts/build-embedded-runtime.mjs --check"
     },
     "dependencies": {
-        "@bytecodealliance/preview2-shim": "^0.32.0",
-        "@bytecodealliance/preview3-shim": "^0.15.0",
+        "@bytecodealliance/preview2-shim": "^0.32.2",
+        "@bytecodealliance/preview3-shim": "^0.15.1",
         "binaryen": "^132.0.0",
         "oxc-minify": "^0.151.0"
     },
