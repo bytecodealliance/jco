@@ -83,7 +83,6 @@ suite("Browser CLI", () => {
 
         let caught: unknown;
         try {
-            // @ts-expect-error - Available only wasi-cli v0.2.12
             cli.exit.exitWithCode(42);
         } catch (err) {
             caught = err;
