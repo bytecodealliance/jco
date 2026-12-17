@@ -805,7 +805,7 @@ dependencies = [
 
 [[package]]
 name = "js-component-bindgen"
-version = "2.21.0"
+version = "2.21.1"
 dependencies = [
  "anyhow",
  "base64",
