@@ -754,8 +754,8 @@ importers:
         specifier: 0.3.2
         version: 0.3.2
       '@bytecodealliance/preview2-shim':
-        specifier: ^0.32.0
-        version: 0.32.0
+        specifier: ^0.32.1
+        version: 0.32.1
     devDependencies:
       '@bytecodealliance/jco':
         specifier: 1.25.2
@@ -1256,6 +1256,9 @@ packages:
 
   '@bytecodealliance/preview2-shim@0.32.0':
     resolution: {integrity: sha512-yQJSilILbENZP0iRlqzyizzJAPRsGryyfQELNx0YD3vGaEPjJLLbFMqZyX3Vvo2XPDw4T2X6BeU4wuWyceSY9g==}
+
+  '@bytecodealliance/preview2-shim@0.32.1':
+    resolution: {integrity: sha512-NawSZPeTZN+ZOkXcFvfDD3g2A8GXAPohw9uZdhiHmUPv+HlyiRHk/tPCe8V+FB8iSl24KFlvsHU5wI47VBTWbA==}
 
   '@bytecodealliance/preview3-shim@0.1.2':
     resolution: {integrity: sha512-5twfO5h6zVkJ2QLxrLR21qyLS3jY35XvY0f+jZV4e9FkI6qa2RdPfNDgC50HYhGCtWmbH4TlN1puIyHfEemSNg==}
@@ -6088,6 +6091,10 @@ snapshots:
       '@bytecodealliance/jco-node-fs': 0.3.2
 
   '@bytecodealliance/preview2-shim@0.32.0':
+    dependencies:
+      '@bytecodealliance/jco-node-fs': 0.3.3
+
+  '@bytecodealliance/preview2-shim@0.32.1':
     dependencies:
       '@bytecodealliance/jco-node-fs': 0.3.3
 
