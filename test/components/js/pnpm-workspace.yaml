@@ -2,8 +2,13 @@ minimumReleaseAge: 10080
 blockExoticSubdeps: true
 allowBuilds: {}
 
+# weval 0.5.0 expects the tar 7 stream API; tar 8 takes an input option.
+patchedDependencies:
+  '@bytecodealliance/weval@0.5.0': ../../../patches/weval-0.5.0.patch
+
 overrides:
   '@bytecodealliance/weval': 0.5.0
+  '@bytecodealliance/weval@0.5.0>tar': 8.1.6
 
 packages:
   - jco-issue-1390/callee
