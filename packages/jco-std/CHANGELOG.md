@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.12.2] - 2026-12-16
+
+### 🐛 Bug Fixes
+
+- _(std)_ count flushed bytes when a large socket write fails by @vados-cosmonic in #2648
+
+- _(std)_ split blocking writes at the wasi:io 4096-byte limit by @MendyBerger
+
+### ⚡ Performance
+
+- _(std)_ batch large wasi:io writes and flush once by @vados-cosmonic
+
+### 🧪 Testing
+
+- _(std)_ cover writes past the wasi:io 4096-byte limit by @vados-cosmonic
+
 ## [0.12.1] - 2026-12-16
 
 ### 🚀 Features
