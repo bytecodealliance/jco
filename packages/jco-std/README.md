@@ -111,6 +111,8 @@ for Node 26’s `ffi` and `vfs` APIs. Portable modules and the direct `jco:node`
 providers share their JavaScript implementation and TypeScript declarations across previews.
 The WASI sockets transport for `net`, the WASI HTTP and sockets transports for HTTP,
 the WASI TLS bridge, and the WASI filesystem provider for VFS require Preview 2 resources.
+`wasi/0.3.x/node/24.x.x/tls/impl/wasi-tls` exists only under Preview 3: it implements
+`node:tls` clients over `wasi:tls/client@0.3.0-draft` for the shared `node:tls` core.
 
 Both Node targets export `createCommand`. It adapts a synchronous or asynchronous entry
 function to `wasi:cli/run@0.3.0`. For example, a command with a direct HTTP host can
