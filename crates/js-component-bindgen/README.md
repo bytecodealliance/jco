@@ -149,8 +149,8 @@ The files are kept current with the runtime package:
 
 The same commands also generate and check `src/config/cli-imports.tsv` from
 `packages/jco/src/cmd/node-capability-map.ts` and
-`packages/jco-transpile/src/wasi-shims.ts`. To support another stable WASI 0.3
-patch release, raise `LAST_SUPPORTED_P3_PATCH` in `wasi-shims.ts`. To refresh
+`packages/jco-transpile/src/wasi-shims.ts`. New stable WASI 0.3 releases need no
+update: the `0.3.0` mappings match every compatible version. To refresh
 only the preset, run `node packages/jco-transpile/scripts/sync-cli-imports.mjs`
 from the repository root (Node 24). Add `--check` to detect drift without writing.
 

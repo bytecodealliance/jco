@@ -7864,7 +7864,7 @@ fn map_import(map: &Option<HashMap<String, String>>, impt: &str) -> (String, Opt
             return parse_mapping(mapping);
         }
 
-        // Prefer versioned wildcards over unversioned fallbacks.
+        // 3. Wildcard match including the version
         for (key, mapping) in map {
             if !key.contains('@') {
                 continue;
@@ -7874,18 +7874,9 @@ fn map_import(map: &Option<HashMap<String, String>>, impt: &str) -> (String, Opt
             }
         }
 
-        // Then apply unversioned wildcards to the version-stripped import.
-        for (key, mapping) in map {
-            if key.contains('@') {
-                continue;
-            }
-            if let Some(mapping) = resolve_wildcard_mapping(key, mapping, impt_sans_version) {
-                return parse_mapping(&mapping);
-            }
-        }
-
-        // If the import has a parseable version and earlier steps didn't match,
-        // try matching against map entries with compatible versions.
+        // 4. Highest semver-compatible entry. This must precede unversioned
+        // wildcards: `wasi:cli/*` is the preview2 fallback, so a new 0.3 patch
+        // release has to find `wasi:cli/*@0.3.0` first.
         if let Some(at) = impt.find('@') {
             let impt_ver_str = &impt[at + 1..];
             if let Some((impt_compat, _)) = semver_compat_key(impt_ver_str) {
@@ -7930,6 +7921,16 @@ fn map_import(map: &Option<HashMap<String, String>>, impt: &str) -> (String, Opt
                 if let Some((mapping, _)) = best_match {
                     return parse_mapping(&mapping);
                 }
+            }
+        }
+
+        // 5. Unversioned wildcards, applied to the version-stripped import
+        for (key, mapping) in map {
+            if key.contains('@') {
+                continue;
+            }
+            if let Some(mapping) = resolve_wildcard_mapping(key, mapping, impt_sans_version) {
+                return parse_mapping(&mapping);
             }
         }
     }
@@ -9966,6 +9967,28 @@ mod tests {
                 Some("stdout".into())
             )
         );
+    }
+
+    #[test]
+    fn test_map_import_compatible_version_wins_over_unversioned_wildcard() {
+        let map = Some(HashMap::from([
+            ("wasi:cli/*".into(), "p2#*".into()),
+            ("wasi:cli/*@0.3.0".into(), "p3#*".into()),
+        ]));
+        for (import, expected) in [
+            ("wasi:cli/stdout@0.3.1", "p3"),
+            ("wasi:cli/stdout@0.3.99", "p3"),
+            ("wasi:cli/stdout@0.2.99", "p2"),
+            // Other tracks and release candidates are not known to be compatible.
+            ("wasi:cli/stdout@0.4.0", "p2"),
+            ("wasi:cli/stdout@0.3.1-rc-2030-01-01", "p2"),
+        ] {
+            assert_eq!(
+                map_import(&map, import),
+                (expected.into(), Some("stdout".into())),
+                "{import}"
+            );
+        }
     }
 
     #[test]
