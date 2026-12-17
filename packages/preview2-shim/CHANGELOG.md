@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.32.2] - 2026-12-17
+
+### 🐛 Bug Fixes
+
+- _(p2-shim)_ declare exitWithCode in the published types by @vados-cosmonic
+
+### 🧪 Testing
+
+- _(p2-shim)_ drop the unused exitWithCode type suppression by @vados-cosmonic in #2656
+
 ## [0.32.1] - 2026-12-16
 
 ### 🧪 Testing
