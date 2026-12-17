@@ -778,7 +778,7 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
       vite:
-        specifier: ^8.1.6
+        specifier: ^8.3.8
         version: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.6.1)
       vitest:
         specifier: 'catalog:'
