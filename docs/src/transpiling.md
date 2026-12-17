@@ -239,6 +239,9 @@ jco transpile component.wasm --map 'my:pkg/*@1.2.3=./mypkg.js#*'
 
 we can map all interfaces into a single JS file reading them off of exported objects for those interfaces.
 
+A versioned mapping also applies to other semver-compatible stable versions of the package (`@1.2.3` matches `1.3.0`, `@0.3.0` matches `0.3.5`),
+and takes precedence over an unversioned wildcard such as `my:pkg/*`.
+
 ### WASI Shims
 
 WASI is given special treatment and is automatically mapped to the `@bytecodealliance/preview2-shim` npm package, with interfaces imported off of the relevant subsystem.

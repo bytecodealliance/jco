@@ -1,10 +1,6 @@
-// Stable WASI 0.3 patch releases share the current shim. Include every patch
-// through the supported one, but only explicitly supported release candidates.
-const LAST_SUPPORTED_P3_PATCH = 3;
-const SUPPORTED_P3_VERSIONS = [
-    '0.3.0-rc-2026-03-15',
-    ...Array.from({ length: LAST_SUPPORTED_P3_PATCH + 1 }, (_, patch) => `0.3.${patch}`),
-];
+// Bindgen matches semver-compatible versions, so `0.3.0` covers every stable
+// 0.3 release, including future ones. Release candidates only match exactly.
+const SUPPORTED_P3_VERSIONS = ['0.3.0-rc-2026-03-15', '0.3.0'];
 
 /** Build a fresh import map so callers can override individual mappings. */
 export function defaultWasiShims(): Record<string, string> {
