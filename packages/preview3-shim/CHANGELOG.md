@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.15.1] - 2026-12-17
+
+### 🚀 Features
+
+- _(p3-shim)_ expose per-instance imports through WASIShim by @vados-cosmonic
+
+- _(p3-shim)_ isolate CLI and filesystem hosts per instance by @vados-cosmonic
+
+### 🐛 Bug Fixes
+
+- _(p3-shim)_ chunk stdin and TCP, document unversioned import keys by @vados-cosmonic
+
+### ⚡ Performance
+
+- _(p3-shim)_ stream browser HTTP and file chunks by @cdmurph32
+
+### 🎨 Styling
+
+- _(p3-shim)_ format host shutdown and isolation examples by @vados-cosmonic
+
+### ⚙️ Miscellaneous Tasks
+
+- _(p3-shim)_ bump preview2-shim to 0.32.2 by @vados-cosmonic
+
+- _(p3-shim)_ bump preview2-shim to 0.32.1 by @vados-cosmonic in #2653
+
+### 🔒️ Security
+
+- _(p3-shim)_ raise the minimum Vite version to 8.3.8 by @vados-cosmonic in #2654
+
 ## [0.15.0] - 2026-11-28
 
 ### 🐛 Bug Fixes
