@@ -1,0 +1,56 @@
+name: wasi-versions
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/wasi-versions.yml
+      - scripts/wasi-versions-report.mjs
+      - crates/js-component-bindgen/**
+      - packages/jco-transpile/src/wasi-shims.ts
+      - packages/preview2-shim/types/**
+      - packages/preview3-shim/types/**
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  report:
+    name: Report missing WASI versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # The comment-writing job executes scripts from the trusted base revision
+      # and only reads the pull request's files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          persist-credentials: false
+          sparse-checkout: |
+            crates/js-component-bindgen/src/config
+            packages/preview2-shim/types
+            packages/preview3-shim/types
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Compare with the latest WASI releases and update the PR
+        # The base revision lacks the script until the PR that adds it has merged.
+        if: hashFiles('base/scripts/wasi-versions-report.mjs') != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_DIR: pr
+        run: node base/scripts/wasi-versions-report.mjs
