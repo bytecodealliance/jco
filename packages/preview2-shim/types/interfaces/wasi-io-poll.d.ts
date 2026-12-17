@@ -1,4 +1,4 @@
-/** @module Interface wasi:io/poll@0.2.3 **/
+/** @module Interface wasi:io/poll@0.2.12 **/
 /**
  * Poll for completion on a set of pollables.
  * 
@@ -22,6 +22,9 @@
  */
 export function poll(in_: Array<Pollable>): Uint32Array;
 
+/**
+* `pollable` represents a single I/O event which may be ready, or not.
+*/
 export class Pollable {
   /**
    * This type does not have a public constructor.

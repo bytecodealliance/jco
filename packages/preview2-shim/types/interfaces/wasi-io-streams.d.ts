@@ -1,4 +1,4 @@
-/** @module Interface wasi:io/streams@0.2.3 **/
+/** @module Interface wasi:io/streams@0.2.12 **/
 export type Error = import('./wasi-io-error.js').Error;
 export type Pollable = import('./wasi-io-poll.js').Pollable;
 /**
@@ -26,6 +26,16 @@ export interface StreamErrorClosed {
   tag: 'closed',
 }
 
+/**
+* An input bytestream.
+* 
+* `input-stream`s are *non-blocking* to the extent practical on underlying
+* platforms. I/O operations always return promptly; if fewer bytes are
+* promptly available than requested, they return the number of bytes promptly
+* available, which could even be zero. To wait for data to be available,
+* use the `subscribe` function to obtain a `pollable` which can be polled
+* for using `wasi:io/poll`.
+*/
 export class InputStream {
   /**
    * This type does not have a public constructor.
@@ -58,11 +68,15 @@ export class InputStream {
   * is not possible to allocate in wasm32, or not desirable to allocate as
   * as a return value by the callee. The callee may return a list of bytes
   * less than `len` in size while more bytes are available for reading.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   read(len: bigint): Uint8Array;
   /**
   * Read bytes from a stream, after blocking until at least one byte can
   * be read. Except for blocking, behavior is identical to `read`.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   blockingRead(len: bigint): Uint8Array;
   /**
@@ -70,11 +84,15 @@ export class InputStream {
   * 
   * Behaves identical to `read`, except instead of returning a list
   * of bytes, returns the number of bytes consumed from the stream.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   skip(len: bigint): bigint;
   /**
   * Skip bytes from a stream, after blocking until at least one byte
   * can be skipped. Except for blocking behavior, identical to `skip`.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   blockingSkip(len: bigint): bigint;
   /**
@@ -88,6 +106,20 @@ export class InputStream {
   subscribe(): Pollable;
 }
 
+/**
+* An output bytestream.
+* 
+* `output-stream`s are *non-blocking* to the extent practical on
+* underlying platforms. Except where specified otherwise, I/O operations also
+* always return promptly, after the number of bytes that can be written
+* promptly, which could even be zero. To wait for the stream to be ready to
+* accept data, the `subscribe` function to obtain a `pollable` which can be
+* polled for using `wasi:io/poll`.
+* 
+* Dropping an `output-stream` while there's still an active write in
+* progress may result in the data being lost. Before dropping the stream,
+* be sure to fully flush your writes.
+*/
 export class OutputStream {
   /**
    * This type does not have a public constructor.
@@ -103,6 +135,8 @@ export class OutputStream {
   * When this function returns 0 bytes, the `subscribe` pollable will
   * become ready when this function will report at least 1 byte, or an
   * error.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   checkWrite(): bigint;
   /**
@@ -119,125 +153,108 @@ export class OutputStream {
   * 
   * returns Err(closed) without writing if the stream has closed since
   * the last call to check-write provided a permit.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   write(contents: Uint8Array): void;
   /**
   * Perform a write of up to 4096 bytes, and then flush the stream. Block
   * until all of these operations are complete, or an error occurs.
   * 
-  * This is a convenience wrapper around the use of `check-write`,
-  * `subscribe`, `write`, and `flush`, and is implemented with the
-  * following pseudo-code:
+  * Returns success when all of the contents written are successfully
+  * flushed to output. If an error occurs at any point before all
+  * contents are successfully flushed, that error is returned as soon as
+  * possible. If writing and flushing the complete contents causes the
+  * stream to become closed, this call should return success, and
+  * subsequent calls to check-write or other interfaces should return
+  * stream-error::closed.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  blockingWriteAndFlush(contents: Uint8Array): void;
+  /**
+  * Request to flush buffered output. This function never blocks.
   * 
-  * ```text
-  * let pollable = this.subscribe();
-  * while !contents.is_empty() {
-    *     // Wait for the stream to become writable
-    *     pollable.block();
-    *     let Ok(n) = this.check-write(); // eliding error handling
-    *     let len = min(n, contents.len());
-    *     let (chunk, rest) = contents.split_at(len);
-    *     this.write(chunk  );            // eliding error handling
-    *     contents = rest;
-    * }
-    * this.flush();
-    * // Wait for completion of `flush`
-    * pollable.block();
-    * // Check for any errors that arose during `flush`
-    * let _ = this.check-write();         // eliding error handling
-    * ```
-    */
-    blockingWriteAndFlush(contents: Uint8Array): void;
-    /**
-    * Request to flush buffered output. This function never blocks.
-    * 
-    * This tells the output-stream that the caller intends any buffered
-    * output to be flushed. the output which is expected to be flushed
-    * is all that has been passed to `write` prior to this call.
-    * 
-    * Upon calling this function, the `output-stream` will not accept any
-    * writes (`check-write` will return `ok(0)`) until the flush has
-    * completed. The `subscribe` pollable will become ready when the
-    * flush has completed and the stream can accept more writes.
-    */
-    flush(): void;
-    /**
-    * Request to flush buffered output, and block until flush completes
-    * and stream is ready for writing again.
-    */
-    blockingFlush(): void;
-    /**
-    * Create a `pollable` which will resolve once the output-stream
-    * is ready for more writing, or an error has occurred. When this
-    * pollable is ready, `check-write` will return `ok(n)` with n>0, or an
-    * error.
-    * 
-    * If the stream is closed, this pollable is always ready immediately.
-    * 
-    * The created `pollable` is a child resource of the `output-stream`.
-    * Implementations may trap if the `output-stream` is dropped before
-    * all derived `pollable`s created with this function are dropped.
-    */
-    subscribe(): Pollable;
-    /**
-    * Write zeroes to a stream.
-    * 
-    * This should be used precisely like `write` with the exact same
-    * preconditions (must use check-write first), but instead of
-    * passing a list of bytes, you simply pass the number of zero-bytes
-    * that should be written.
-    */
-    writeZeroes(len: bigint): void;
-    /**
-    * Perform a write of up to 4096 zeroes, and then flush the stream.
-    * Block until all of these operations are complete, or an error
-    * occurs.
-    * 
-    * This is a convenience wrapper around the use of `check-write`,
-    * `subscribe`, `write-zeroes`, and `flush`, and is implemented with
-    * the following pseudo-code:
-    * 
-    * ```text
-    * let pollable = this.subscribe();
-    * while num_zeroes != 0 {
-      *     // Wait for the stream to become writable
-      *     pollable.block();
-      *     let Ok(n) = this.check-write(); // eliding error handling
-      *     let len = min(n, num_zeroes);
-      *     this.write-zeroes(len);         // eliding error handling
-      *     num_zeroes -= len;
-      * }
-      * this.flush();
-      * // Wait for completion of `flush`
-      * pollable.block();
-      * // Check for any errors that arose during `flush`
-      * let _ = this.check-write();         // eliding error handling
-      * ```
-      */
-      blockingWriteZeroesAndFlush(len: bigint): void;
-      /**
-      * Read from one stream and write to another.
-      * 
-      * The behavior of splice is equivalent to:
-      * 1. calling `check-write` on the `output-stream`
-      * 2. calling `read` on the `input-stream` with the smaller of the
-      * `check-write` permitted length and the `len` provided to `splice`
-      * 3. calling `write` on the `output-stream` with that read data.
-      * 
-      * Any error reported by the call to `check-write`, `read`, or
-      * `write` ends the splice and reports that error.
-      * 
-      * This function returns the number of bytes transferred; it may be less
-      * than `len`.
-      */
-      splice(src: InputStream, len: bigint): bigint;
-      /**
-      * Read from one stream and write to another, with blocking.
-      * 
-      * This is similar to `splice`, except that it blocks until the
-      * `output-stream` is ready for writing, and the `input-stream`
-      * is ready for reading, before performing the `splice`.
-      */
-      blockingSplice(src: InputStream, len: bigint): bigint;
-    }
-    
+  * This tells the output-stream that the caller intends any buffered
+  * output to be flushed. the output which is expected to be flushed
+  * is all that has been passed to `write` prior to this call.
+  * 
+  * Upon calling this function, the `output-stream` will not accept any
+  * writes (`check-write` will return `ok(0)`) until the flush has
+  * completed. The `subscribe` pollable will become ready when the
+  * flush has completed and the stream can accept more writes.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  flush(): void;
+  /**
+  * Request to flush buffered output, and block until flush completes
+  * and stream is ready for writing again.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  blockingFlush(): void;
+  /**
+  * Create a `pollable` which will resolve once the output-stream
+  * is ready for more writing, or an error has occurred. When this
+  * pollable is ready, `check-write` will return `ok(n)` with n>0, or an
+  * error.
+  * 
+  * If the stream is closed, this pollable is always ready immediately.
+  * 
+  * The created `pollable` is a child resource of the `output-stream`.
+  * Implementations may trap if the `output-stream` is dropped before
+  * all derived `pollable`s created with this function are dropped.
+  */
+  subscribe(): Pollable;
+  /**
+  * Write zeroes to a stream.
+  * 
+  * This should be used precisely like `write` with the exact same
+  * preconditions (must use check-write first), but instead of
+  * passing a list of bytes, you simply pass the number of zero-bytes
+  * that should be written.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  writeZeroes(len: bigint): void;
+  /**
+  * Perform a write of up to 4096 zeroes, and then flush the stream.
+  * Block until all of these operations are complete, or an error
+  * occurs.
+  * 
+  * Functionality is equivelant to `blocking-write-and-flush` with
+  * contents given as a list of len containing only zeroes.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  blockingWriteZeroesAndFlush(len: bigint): void;
+  /**
+  * Read from one stream and write to another.
+  * 
+  * The behavior of splice is equivalent to:
+  * 1. calling `check-write` on the `output-stream`
+  * 2. calling `read` on the `input-stream` with the smaller of the
+  * `check-write` permitted length and the `len` provided to `splice`
+  * 3. calling `write` on the `output-stream` with that read data.
+  * 
+  * Any error reported by the call to `check-write`, `read`, or
+  * `write` ends the splice and reports that error.
+  * 
+  * This function returns the number of bytes transferred; it may be less
+  * than `len`.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  splice(src: InputStream, len: bigint): bigint;
+  /**
+  * Read from one stream and write to another, with blocking.
+  * 
+  * This is similar to `splice`, except that it blocks until the
+  * `output-stream` is ready for writing, and the `input-stream`
+  * is ready for reading, before performing the `splice`.
+  *
+  * @throws {StreamError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  blockingSplice(src: InputStream, len: bigint): bigint;
+}

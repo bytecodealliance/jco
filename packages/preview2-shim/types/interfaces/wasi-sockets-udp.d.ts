@@ -1,4 +1,4 @@
-/** @module Interface wasi:sockets/udp@0.2.3 **/
+/** @module Interface wasi:sockets/udp@0.2.12 **/
 export type Pollable = import('./wasi-io-poll.js').Pollable;
 export type Network = import('./wasi-sockets-network.js').Network;
 export type ErrorCode = import('./wasi-sockets-network.js').ErrorCode;
@@ -72,6 +72,8 @@ export class IncomingDatagramStream {
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-recvfrom>
   * - <https://learn.microsoft.com/en-us/previous-versions/windows/desktop/legacy/ms741687(v=vs.85)>
   * - <https://man.freebsd.org/cgi/man.cgi?query=recv&sektion=2>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   receive(maxResults: bigint): Array<IncomingDatagram>;
   /**
@@ -100,6 +102,8 @@ export class OutgoingDatagramStream {
   * error.
   * 
   * Never returns `would-block`.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   checkSend(): bigint;
   /**
@@ -137,6 +141,8 @@ export class OutgoingDatagramStream {
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-sendto>
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasendmsg>
   * - <https://man.freebsd.org/cgi/man.cgi?query=send&sektion=2>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   send(datagrams: Array<OutgoingDatagram>): bigint;
   /**
@@ -148,6 +154,9 @@ export class OutgoingDatagramStream {
   subscribe(): Pollable;
 }
 
+/**
+* A UDP socket handle.
+*/
 export class UdpSocket {
   /**
    * This type does not have a public constructor.
@@ -180,8 +189,13 @@ export class UdpSocket {
   * - <https://man7.org/linux/man-pages/man2/bind.2.html>
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-bind>
   * - <https://man.freebsd.org/cgi/man.cgi?query=bind&sektion=2&format=html>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   startBind(network: Network, localAddress: IpSocketAddress): void;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   finishBind(): void;
   /**
   * Set up inbound & outbound communication channels, optionally to a specific peer.
@@ -224,6 +238,8 @@ export class UdpSocket {
       * - <https://man7.org/linux/man-pages/man2/connect.2.html>
       * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-connect>
       * - <https://man.freebsd.org/cgi/man.cgi?connect>
+      *
+      * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
       */
       stream(remoteAddress: IpSocketAddress | undefined): [IncomingDatagramStream, OutgoingDatagramStream];
       /**
@@ -243,6 +259,8 @@ export class UdpSocket {
       * - <https://man7.org/linux/man-pages/man2/getsockname.2.html>
       * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-getsockname>
       * - <https://man.freebsd.org/cgi/man.cgi?getsockname>
+      *
+      * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
       */
       localAddress(): IpSocketAddress;
       /**
@@ -256,6 +274,8 @@ export class UdpSocket {
       * - <https://man7.org/linux/man-pages/man2/getpeername.2.html>
       * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-getpeername>
       * - <https://man.freebsd.org/cgi/man.cgi?query=getpeername&sektion=2&n=1>
+      *
+      * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
       */
       remoteAddress(): IpSocketAddress;
       /**
@@ -271,8 +291,13 @@ export class UdpSocket {
       * 
       * # Typical errors
       * - `invalid-argument`:     (set) The TTL value must be 1 or higher.
+      *
+      * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
       */
       unicastHopLimit(): number;
+      /**
+      * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+      */
       setUnicastHopLimit(value: number): void;
       /**
       * The kernel buffer space reserved for sends/receives on this socket.
@@ -285,10 +310,21 @@ export class UdpSocket {
       * 
       * # Typical errors
       * - `invalid-argument`:     (set) The provided value was 0.
+      *
+      * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
       */
       receiveBufferSize(): bigint;
+      /**
+      * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+      */
       setReceiveBufferSize(value: bigint): void;
+      /**
+      * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+      */
       sendBufferSize(): bigint;
+      /**
+      * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+      */
       setSendBufferSize(value: bigint): void;
       /**
       * Create a `pollable` which will resolve once the socket is ready for I/O.

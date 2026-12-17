@@ -1,4 +1,4 @@
-/** @module Interface wasi:sockets/tcp@0.2.3 **/
+/** @module Interface wasi:sockets/tcp@0.2.12 **/
 export type InputStream = import('./wasi-io-streams.js').InputStream;
 export type OutputStream = import('./wasi-io-streams.js').OutputStream;
 export type Pollable = import('./wasi-io-poll.js').Pollable;
@@ -20,8 +20,31 @@ export type IpAddressFamily = import('./wasi-sockets-network.js').IpAddressFamil
  * 
  * Similar to `SHUT_RDWR` in POSIX.
  */
-export type ShutdownType = 'receive' | 'send' | 'both';
+export type ShutdownType = "receive" | "send" | "both";
 
+/**
+* A TCP socket resource.
+* 
+* The socket can be in one of the following states:
+* - `unbound`
+* - `bind-in-progress`
+* - `bound` (See note below)
+* - `listen-in-progress`
+* - `listening`
+* - `connect-in-progress`
+* - `connected`
+* - `closed`
+* See <https://github.com/WebAssembly/WASI/blob/main/proposals/sockets/TcpSocketOperationalSemantics.md>
+* for more information.
+* 
+* Note: Except where explicitly mentioned, whenever this documentation uses
+* the term "bound" without backticks it actually means: in the `bound` state *or higher*.
+* (i.e. `bound`, `listen-in-progress`, `listening`, `connect-in-progress` or `connected`)
+* 
+* In addition to the general error codes documented on the
+* `network::error-code` type, TCP socket methods may always return
+* `error(invalid-state)` when in the `closed` state.
+*/
 export class TcpSocket {
   /**
    * This type does not have a public constructor.
@@ -66,8 +89,13 @@ export class TcpSocket {
   * - <https://man7.org/linux/man-pages/man2/bind.2.html>
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-bind>
   * - <https://man.freebsd.org/cgi/man.cgi?query=bind&sektion=2&format=html>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   startBind(network: Network, localAddress: IpSocketAddress): void;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   finishBind(): void;
   /**
   * Connect to a remote endpoint.
@@ -112,8 +140,13 @@ export class TcpSocket {
   * - <https://man7.org/linux/man-pages/man2/connect.2.html>
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-connect>
   * - <https://man.freebsd.org/cgi/man.cgi?connect>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   startConnect(network: Network, remoteAddress: IpSocketAddress): void;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   finishConnect(): [InputStream, OutputStream];
   /**
   * Start listening for new connections.
@@ -141,8 +174,13 @@ export class TcpSocket {
   * - <https://man7.org/linux/man-pages/man2/listen.2.html>
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-listen>
   * - <https://man.freebsd.org/cgi/man.cgi?query=listen&sektion=2>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   startListen(): void;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   finishListen(): void;
   /**
   * Accept a new client socket.
@@ -171,6 +209,8 @@ export class TcpSocket {
   * - <https://man7.org/linux/man-pages/man2/accept.2.html>
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-accept>
   * - <https://man.freebsd.org/cgi/man.cgi?query=accept&sektion=2>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   accept(): [TcpSocket, InputStream, OutputStream];
   /**
@@ -190,6 +230,8 @@ export class TcpSocket {
   * - <https://man7.org/linux/man-pages/man2/getsockname.2.html>
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-getsockname>
   * - <https://man.freebsd.org/cgi/man.cgi?getsockname>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   localAddress(): IpSocketAddress;
   /**
@@ -203,6 +245,8 @@ export class TcpSocket {
   * - <https://man7.org/linux/man-pages/man2/getpeername.2.html>
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-getpeername>
   * - <https://man.freebsd.org/cgi/man.cgi?query=getpeername&sektion=2&n=1>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   remoteAddress(): IpSocketAddress;
   /**
@@ -227,6 +271,8 @@ export class TcpSocket {
   * - `not-supported`:        (set) The platform does not support changing the backlog size after the initial listen.
   * - `invalid-argument`:     (set) The provided value was 0.
   * - `invalid-state`:        (set) The socket is in the `connect-in-progress` or `connected` state.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setListenBacklogSize(value: bigint): void;
   /**
@@ -239,8 +285,13 @@ export class TcpSocket {
   * These properties can be configured while `keep-alive-enabled` is false, but only come into effect when `keep-alive-enabled` is true.
   * 
   * Equivalent to the SO_KEEPALIVE socket option.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   keepAliveEnabled(): boolean;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   setKeepAliveEnabled(value: boolean): void;
   /**
   * Amount of time the connection has to be idle before TCP starts sending keepalive packets.
@@ -253,8 +304,13 @@ export class TcpSocket {
   * 
   * # Typical errors
   * - `invalid-argument`:     (set) The provided value was 0.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   keepAliveIdleTime(): Duration;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   setKeepAliveIdleTime(value: Duration): void;
   /**
   * The time between keepalive packets.
@@ -267,8 +323,13 @@ export class TcpSocket {
   * 
   * # Typical errors
   * - `invalid-argument`:     (set) The provided value was 0.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   keepAliveInterval(): Duration;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   setKeepAliveInterval(value: Duration): void;
   /**
   * The maximum amount of keepalive packets TCP should send before aborting the connection.
@@ -281,8 +342,13 @@ export class TcpSocket {
   * 
   * # Typical errors
   * - `invalid-argument`:     (set) The provided value was 0.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   keepAliveCount(): number;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   setKeepAliveCount(value: number): void;
   /**
   * Equivalent to the IP_TTL & IPV6_UNICAST_HOPS socket options.
@@ -291,8 +357,13 @@ export class TcpSocket {
   * 
   * # Typical errors
   * - `invalid-argument`:     (set) The TTL value must be 1 or higher.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   hopLimit(): number;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   setHopLimit(value: number): void;
   /**
   * The kernel buffer space reserved for sends/receives on this socket.
@@ -305,10 +376,21 @@ export class TcpSocket {
   * 
   * # Typical errors
   * - `invalid-argument`:     (set) The provided value was 0.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   receiveBufferSize(): bigint;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   setReceiveBufferSize(value: bigint): void;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   sendBufferSize(): bigint;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   setSendBufferSize(value: bigint): void;
   /**
   * Create a `pollable` which can be used to poll for, or block on,
@@ -323,7 +405,7 @@ export class TcpSocket {
   * `subscribe` only has to be called once per socket and can then be
   * (re)used for the remainder of the socket's lifetime.
   * 
-  * See <https://github.com/WebAssembly/wasi-sockets/blob/main/TcpSocketOperationalSemantics.md#pollable-readiness>
+  * See <https://github.com/WebAssembly/WASI/blob/main/proposals/sockets/TcpSocketOperationalSemantics.md#pollable-readiness>
   * for more information.
   * 
   * Note: this function is here for WASI 0.2 only.
@@ -354,6 +436,8 @@ export class TcpSocket {
   * - <https://man7.org/linux/man-pages/man2/shutdown.2.html>
   * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-shutdown>
   * - <https://man.freebsd.org/cgi/man.cgi?query=shutdown&sektion=2>
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   shutdown(shutdownType: ShutdownType): void;
 }

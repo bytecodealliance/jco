@@ -1,4 +1,4 @@
-/** @module Interface wasi:sockets/tcp-create-socket@0.2.3 **/
+/** @module Interface wasi:sockets/tcp-create-socket@0.2.12 **/
 /**
  * Create a new TCP socket.
  * 
@@ -20,6 +20,8 @@
  * - <https://man7.org/linux/man-pages/man2/socket.2.html>
  * - <https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasocketw>
  * - <https://man.freebsd.org/cgi/man.cgi?query=socket&sektion=2>
+ *
+ * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
  */
 export function createTcpSocket(addressFamily: IpAddressFamily): TcpSocket;
 export type Network = import('./wasi-sockets-network.js').Network;

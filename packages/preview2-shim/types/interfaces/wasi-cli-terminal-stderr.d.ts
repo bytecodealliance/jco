@@ -1,4 +1,4 @@
-/** @module Interface wasi:cli/terminal-stderr@0.2.3 **/
+/** @module Interface wasi:cli/terminal-stderr@0.2.12 **/
 /**
  * If stderr is connected to a terminal, return a `terminal-output` handle
  * allowing further interaction with it.
