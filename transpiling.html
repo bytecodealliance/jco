@@ -40,7 +40,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "searchindex-a73bbc5a.js";
+            window.path_to_searchindex_js = "searchindex-4f38a025.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-e0c14f52.js"></script>
@@ -421,6 +421,8 @@ See <a href="./advanced/detecting-traps.html">Detecting traps</a> for trap handl
 <pre><code>jco transpile component.wasm --map 'my:pkg/*@1.2.3=./mypkg.js#*'
 </code></pre>
 <p>we can map all interfaces into a single JS file reading them off of exported objects for those interfaces.</p>
+<p>A versioned mapping also applies to other semver-compatible stable versions of the package (<code>@1.2.3</code> matches <code>1.3.0</code>, <code>@0.3.0</code> matches <code>0.3.5</code>),
+and takes precedence over an unversioned wildcard such as <code>my:pkg/*</code>.</p>
 <h3 id="wasi-shims"><a class="header" href="#wasi-shims">WASI Shims</a></h3>
 <p>WASI is given special treatment and is automatically mapped to the <code>@bytecodealliance/preview2-shim</code> npm package, with interfaces imported off of the relevant subsystem.</p>
 <p>Using the above rules, this is effectively provided by the default map configuration which is always automatically provided:</p>
