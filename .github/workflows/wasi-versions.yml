@@ -9,8 +9,8 @@ on:
       - scripts/wasi-versions-report.mjs
       - crates/js-component-bindgen/**
       - packages/jco-transpile/src/wasi-shims.ts
-      - packages/preview2-shim/types/**
-      - packages/preview3-shim/types/**
+      - packages/preview2-shim/wit/**
+      - packages/preview3-shim/wit/**
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -20,7 +20,7 @@ permissions: {}
 
 jobs:
   report:
-    name: Report missing WASI versions
+    name: Report WASI releases that need changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -41,8 +41,8 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             crates/js-component-bindgen/src/config
-            packages/preview2-shim/types
-            packages/preview3-shim/types
+            packages/preview2-shim/wit
+            packages/preview3-shim/wit
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
