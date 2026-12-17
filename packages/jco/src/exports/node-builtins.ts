@@ -19,6 +19,7 @@ export {
     type NodeWasiVersion,
     type NodejsHttp2Via,
     type NodejsHttpVia,
+    type NodejsTlsVia,
     type NodejsVfsVia,
     type WorldMetadata,
 } from "../node-builtins/index.js";

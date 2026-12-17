@@ -38,6 +38,13 @@ for (const major of ["24.x.x", "26.x.x"]) {
     types: "./dist/wasi/0.3.x/node/command.d.ts",
     default: "./dist/wasi/0.3.x/node/command.js",
   };
+  // Like the rest of node:tls, its wasi:tls implementation targets Node 24 only.
+  if (major === "24.x.x") {
+    exports[p3 + major + "/tls/impl/wasi-tls"] = {
+      types: "./dist/wasi/0.3.x/node/tls/impl/wasi-tls.d.ts",
+      default: "./dist/wasi/0.3.x/node/tls/impl/wasi-tls.js",
+    };
+  }
 }
 
 const contents = JSON.stringify({ ...pkg, exports }, null, 2) + "\n";

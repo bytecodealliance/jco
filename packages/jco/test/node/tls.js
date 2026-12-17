@@ -4,7 +4,12 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { nodeBuiltinPlugin, nodeGlobals } from "../../src/node-builtins/index.js";
 import { bundleNodeGuestExportsWrapper } from "../../src/cmd/componentize.js";
-import { TLS_WIT_REQUIREMENT, HTTP_WIT_REQUIREMENT, injectNodeWitImports } from "../../src/node-wit.js";
+import {
+    TLS_WASI_TLS_WIT_REQUIREMENT,
+    TLS_WIT_REQUIREMENT,
+    HTTP_WIT_REQUIREMENT,
+    injectNodeWitImports,
+} from "../../src/node-wit.js";
 import { exec, getTmpDir, jcoPath, setupAsyncTest } from "../helpers.js";
 import { hasJspi } from "../common.js";
 import { withDefaultNodeCapabilities } from "../../src/cmd/transpile.js";
@@ -34,6 +39,82 @@ test.concurrent("node:tls declares its primary capability and opt-in callback bi
         asyncExports: ["*"],
         map: { "jco:node/tls@0.1.0": "/my-tls.js" },
     });
+});
+
+const TLS_EXPORTS = [
+    "CLIENT_RENEG_LIMIT",
+    "CLIENT_RENEG_WINDOW",
+    "DEFAULT_CIPHERS",
+    "DEFAULT_ECDH_CURVE",
+    "DEFAULT_MIN_VERSION",
+    "DEFAULT_MAX_VERSION",
+    "SecureContext",
+    "TLSSocket",
+    "Server",
+    "checkServerIdentity",
+    "connect",
+    "convertALPNProtocols",
+    "createSecureContext",
+    "createServer",
+    "getCACertificates",
+    "getCertificateCompressionAlgorithms",
+    "getCiphers",
+    "rootCertificates",
+    "setDefaultCACertificates",
+];
+
+const wasiTlsOptions = {
+    wasiVersion: "0.3.x",
+    nodejsTlsVia: "wasi-tls",
+    tlsCoreModule: "/jco/tls/core.js",
+    tlsWasiTlsImplementationModule: "/jco/tls/wasi-tls.js",
+};
+
+test.concurrent("node:tls via wasi-tls composes the shared core with the wasi:tls implementation", () => {
+    const requirements = [];
+    const plugin = nodeBuiltinPlugin(
+        { imports: [], exports: [] },
+        { ...wasiTlsOptions, withRequiredWitImports: (requirement) => requirements.push(requirement) },
+    );
+    const id = plugin.resolveId("node:tls");
+    expect(id).toBe("\0jco-node-builtin:node:tls");
+    const source = plugin.load(id);
+    expect(source).toContain('from "wasi:tls/client@0.3.0-draft"');
+    expect(source).toContain('from "/jco/tls/core.js"');
+    expect(source).toContain('from "/jco/tls/wasi-tls.js"');
+    expect(source).toContain("createWasiTlsImplementation(");
+    expect(source).toContain("export default tls");
+    expect(source).not.toContain("jco:node/tls");
+    for (const name of TLS_EXPORTS) {
+        expect(source).toMatch(new RegExp(`\\b${name}\\b`));
+    }
+    generateBundleImporting(plugin, TLS_WASI_TLS_WIT_REQUIREMENT);
+    expect(requirements).toEqual([TLS_WASI_TLS_WIT_REQUIREMENT]);
+});
+
+test.concurrent("node:tls via wasi-tls requires a WASI 0.3 world", () => {
+    const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { ...wasiTlsOptions, wasiVersion: "0.2.x" });
+    expect(() => plugin.resolveId("node:tls")).toThrow(/node:tls via wasi-tls requires a WASI 0\.3 world/);
+});
+
+test.concurrent("node:tls via wasi-tls rejects a world importing another wasi:tls version", () => {
+    const plugin = nodeBuiltinPlugin(
+        {
+            imports: [
+                {
+                    namespace: "wasi",
+                    package: "tls",
+                    interface: "types",
+                    version: { major: 0n, minor: 2n, patch: 0n, pre: "draft" },
+                },
+            ],
+            exports: [],
+        },
+        wasiTlsOptions,
+    );
+    expect(() => plugin.resolveId("node:tls")).toThrow(
+        /requires wasi:tls@0\.3\.0-draft, but the selected WIT world imports wasi:tls@0\.2\.0-draft/,
+    );
 });
 
 test.concurrent("documentation echo fixture also runs unchanged on native Node", async () => {

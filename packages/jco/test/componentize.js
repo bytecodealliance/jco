@@ -57,6 +57,15 @@ suite("componentize", () => {
         ).rejects.toThrow(/--engine is only supported by the starlingmonkey and quickjs backends/);
     });
 
+    test.concurrent.each([{ backend: "starlingmonkey" }, { backend: "quickjs", backendQjsDisableAsync: true }])(
+        "rejects --with-nodejs-tls-via wasi-tls without async QuickJS (%o)",
+        async (options) => {
+            await expect(
+                componentize("unused.js", { out: "unused.wasm", withNodejsTlsVia: "wasi-tls", ...options }),
+            ).rejects.toThrow(/--with-nodejs-tls-via wasi-tls is only supported by the quickjs backend/);
+        },
+    );
+
     test.concurrent("detect older wasi:http", async () => {
         const { stderr } = await componentizeFixture({ fixture: "wasi-http-detection-old" });
         assert.match(

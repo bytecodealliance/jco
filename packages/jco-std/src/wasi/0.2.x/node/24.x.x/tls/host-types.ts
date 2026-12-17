@@ -80,6 +80,15 @@ export interface TlsHost extends TlsStreamHost {
   release(id: number): void;
 }
 
+/**
+ * Guest-local extension for implementations that run inside the component: start a client
+ * connection over a transport the caller already holds (`tls.connect({ socket })`). It is not
+ * part of the WIT interface, whose values cannot carry a guest stream.
+ */
+export interface TlsTransportHost {
+  connectSocket(id: number, options: string, socket: unknown): void;
+}
+
 /** Local integration contract for HTTP hosts consuming one-use TLS configurations. */
 export interface TlsConfigurationProvider {
   takeContextOptions(id: number): ConnectionOptions & ServerOptions;

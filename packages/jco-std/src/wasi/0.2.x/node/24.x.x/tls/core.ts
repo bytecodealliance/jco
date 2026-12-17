@@ -2,21 +2,21 @@ import { createTlsSocketClass } from "./socket.js";
 import { createTlsServerClass } from "./server.js";
 import type { InternalTlsSocket } from "./runtime.js";
 import { convertALPNProtocols } from "./alpn.js";
+import { TLS_DEFAULTS } from "./defaults.js";
 import { lazyCertificates } from "./certificates.js";
 import { encode, decode } from "./wire.js";
 import { hostCall, unsupported } from "./errors.js";
-import type { TlsCallbacks, TlsHost } from "./host-types.js";
+import type { TlsCallbacks, TlsHost, TlsTransportHost } from "./host-types.js";
 import type {
   ConnectionOptions,
   SecureContextOptions,
   ServerOptions,
-  TLSVersion,
   TlsSocket,
   TlsServer,
   PeerCertificate,
 } from "./types.js";
 
-export function createTls(host: TlsHost): {
+export function createTls(host: TlsHost & Partial<TlsTransportHost>): {
   api: import("./types.js").NodeTlsModule;
   tlsCallbacks: TlsCallbacks;
 } {
@@ -141,21 +141,25 @@ export function createTls(host: TlsHost): {
     } else {
       options = first as ConnectionOptions;
     }
-    const socket = new TLSSocket(undefined, options, undefined, true);
+    // Implementations inside the component can secure a socket the caller already holds.
+    const { socket: transport, ...connectOptions } = options;
+    if (transport !== undefined && !host.connectSocket) {
+      unsupported("options.socket");
+    }
+    const socket = new TLSSocket(undefined, connectOptions, undefined, true);
     if (callback) {
       socket.once("secureConnect", callback);
     }
-    return socket.start(options);
+    return socket.start(connectOptions, transport);
   }
 
   const api = {
     CLIENT_RENEG_LIMIT: 3,
     CLIENT_RENEG_WINDOW: 600,
-    DEFAULT_CIPHERS:
-      "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:DHE-RSA-AES256-SHA384:ECDHE-ECDSA-AES128-SHA256:ECDHE-ECDSA-AES256-SHA384:HIGH:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!MD5:!PSK:!SRP:!CAMELLIA",
-    DEFAULT_ECDH_CURVE: "auto",
-    DEFAULT_MIN_VERSION: "TLSv1.2" as TLSVersion,
-    DEFAULT_MAX_VERSION: "TLSv1.3" as TLSVersion,
+    DEFAULT_CIPHERS: TLS_DEFAULTS.ciphers,
+    DEFAULT_ECDH_CURVE: TLS_DEFAULTS.ecdhCurve,
+    DEFAULT_MIN_VERSION: TLS_DEFAULTS.minVersion,
+    DEFAULT_MAX_VERSION: TLS_DEFAULTS.maxVersion,
     SecureContext,
     TLSSocket,
     Server,
@@ -211,5 +215,6 @@ export type {
   TlsHost,
   TlsCallbacks,
   TlsStreamHost,
+  TlsTransportHost,
   TlsConfigurationProvider,
 } from "./host-types.js";

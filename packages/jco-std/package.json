@@ -1297,6 +1297,10 @@
       "types": "./dist/wasi/0.3.x/node/command.d.ts",
       "default": "./dist/wasi/0.3.x/node/command.js"
     },
+    "./wasi/0.3.x/node/24.x.x/tls/impl/wasi-tls": {
+      "types": "./dist/wasi/0.3.x/node/tls/impl/wasi-tls.d.ts",
+      "default": "./dist/wasi/0.3.x/node/tls/impl/wasi-tls.js"
+    },
     "./wasi/0.3.x/node/26.x.x/command": {
       "types": "./dist/wasi/0.3.x/node/command.d.ts",
       "default": "./dist/wasi/0.3.x/node/command.js"

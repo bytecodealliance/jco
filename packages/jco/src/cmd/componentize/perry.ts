@@ -25,6 +25,8 @@ const UNSUPPORTED_OPTIONS: Array<keyof ComponentizeOptions> = [
     "withNodejsHttpVia",
     "nodejsHttp2Via",
     "withNodejsHttp2Via",
+    "nodejsTlsVia",
+    "withNodejsTlsVia",
     "nodejsVfsVia",
     "withNodejsVfsVia",
     "withNodejsVfsWasiConfig",

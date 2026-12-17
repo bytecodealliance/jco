@@ -43,7 +43,10 @@ export function environmentProvider(version: string) {
     };
 }
 
-/** A transport implemented against P2 resources needs that package in a P3 world. */
+/**
+ * Rejects a world that imports `wasi:<pkg>` at another version. A transport implemented against P2
+ * resources also needs that package in a P3 world; pass no target when Jco adds the import itself.
+ */
 export function requireWasiPackageVersion(
     world: WorldMetadata,
     target: NodeWasiVersion | undefined,

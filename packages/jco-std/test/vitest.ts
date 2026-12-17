@@ -10,7 +10,7 @@ export default defineConfig({
     disableConsoleIntercept: true,
     printConsoleTrace: true,
     passWithNoTests: false,
-    include: ["test/e2e/**/*.ts", "test/wasi/0.2.x/node/*/**/*.ts"],
+    include: ["test/e2e/**/*.ts", "test/wasi/0.2.x/node/*/**/*.ts", "test/wasi/0.3.x/node/**/*.ts"],
     exclude: ["test/**/helpers/**"],
     setupFiles: ["test/meta-resolve-stub.ts"],
     testTimeout: DEFAULT_TIMEOUT_MS,
