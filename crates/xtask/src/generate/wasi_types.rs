@@ -1,74 +1,67 @@
-use anyhow::{Result, anyhow};
+use anyhow::{Context as _, Result, anyhow};
 use std::fs;
-use std::path::PathBuf;
+use std::path::Path;
 
-use js_component_bindgen::BindingsMode;
-use js_component_bindgen::wit_parser_262::{generate_types, wit_parser::Resolve};
+use js_component_bindgen::wit_parser_262::{generate_types_with_config, wit_parser::Resolve};
+use js_component_bindgen::{BindingsMode, TranspileConfig, TranspileOpts, TypeGenerationConfig};
 
 use crate::WasiVersion;
 
-struct WasiTypes<'a> {
-    wit_path: &'a str,
-    target_path: &'a str,
-    worlds: &'a [&'a str],
-}
-
+/// Generate the types of a WASI shim from the WIT vendored in its package,
+/// which `cargo xtask update-wasi` maintains.
 pub(crate) fn run(version: WasiVersion) -> Result<()> {
-    let types = match version {
-        WasiVersion::Preview2 => WasiTypes {
-            wit_path: "./packages/jco/test/fixtures/p2/wit/",
-            target_path: "./packages/preview2-shim/types/",
-            worlds: &["wasi:http/proxy", "wasi:cli/command"],
-        },
-        WasiVersion::Preview3 => WasiTypes {
-            wit_path: "./packages/jco/test/fixtures/p3/wit/",
-            target_path: "./packages/preview3-shim/types/",
-            worlds: &["wasi:http/service", "wasi:cli/command"],
-        },
-    };
+    let shim = version.shim_dir();
+    let wit_path = shim.join("wit");
+    let target_path = shim.join("types");
 
-    process_wasi_types(types)
-}
-
-fn process_wasi_types(wasi: WasiTypes<'_>) -> Result<()> {
-    for world in wasi.worlds {
+    for world in version.worlds() {
         let name = world.replace([':', '/'], "-");
 
         let mut resolve = Resolve::default();
-        let (_, _) = resolve.push_dir(PathBuf::from(wasi.wit_path))?;
+        resolve
+            .push_dir(&wit_path)
+            .with_context(|| format!("failed to load WIT from [{}]", wit_path.display()))?;
 
-        let (_, world_name) = world
+        let (package_name, world_name) = world
             .split_once('/')
-            .ok_or_else(|| anyhow!("invalid world: {}", world))?;
+            .ok_or_else(|| anyhow!("invalid world: {world}"))?;
 
         let (_, package) = resolve
             .package_names
             .iter()
-            .find(|(name, _)| format!("{}:{}/{world_name}", name.namespace, name.name) == *world)
-            .ok_or_else(|| anyhow!("package not found for {}", world))?;
+            .find(|(name, _)| format!("{}:{}", name.namespace, name.name) == package_name)
+            .ok_or_else(|| anyhow!("package not found for {world}"))?;
 
         let world = resolve.select_world(&[*package], Some(world_name))?;
 
-        let opts = js_component_bindgen::TranspileOpts::builder()
+        let opts = TranspileOpts::builder()
             .name("component".into())
             .import_bindings(BindingsMode::Js)
             .no_namespaced_exports(true)
             .build();
+        // The shims publish one declaration file per interface, as the CLI does by default.
+        let config = TranspileConfig::builder()
+            .opts(opts)
+            .type_generation(
+                TypeGenerationConfig::builder()
+                    .nominal_resources(false)
+                    .async_imports_may_return_sync(false)
+                    .typed_error_classes(false)
+                    .separate_interface_types(false)
+                    .build(),
+            )
+            .build();
 
-        let files = generate_types(&name, resolve, world, opts)?;
-
-        if fs::metadata(wasi.target_path).is_err() {
-            fs::remove_dir_all(wasi.target_path)?;
-        }
-
-        for (filename, contents) in files.iter() {
-            let outfile = PathBuf::from(wasi.target_path).join(filename);
-            let parent = outfile.parent().expect("invalid target path");
-
-            fs::create_dir_all(parent)?;
-            fs::write(&outfile, contents)?;
+        for (filename, contents) in generate_types_with_config(&name, resolve, world, config)? {
+            write(&target_path.join(filename), &contents)?;
         }
     }
 
     Ok(())
+}
+
+fn write(path: &Path, contents: &[u8]) -> Result<()> {
+    let parent = path.parent().expect("invalid target path");
+    fs::create_dir_all(parent)?;
+    fs::write(path, contents).with_context(|| format!("failed to write [{}]", path.display()))
 }

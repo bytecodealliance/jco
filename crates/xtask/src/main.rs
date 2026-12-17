@@ -1,5 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use semver::Version;
 use structopt::StructOpt;
 
 mod build;
@@ -7,6 +8,7 @@ mod embedded_runtime;
 mod generate;
 mod sync_wast_fixtures;
 mod test;
+mod update_wasi;
 
 #[derive(StructOpt)]
 enum Cmd {
@@ -28,6 +30,11 @@ enum Cmd {
         /// Check for stale generated files without updating them
         #[structopt(long)]
         check: bool,
+    },
+    /// Update a WASI shim to the WIT of a WASI release and regenerate its types
+    UpdateWasi {
+        #[structopt(subcommand)]
+        preview: UpdateWasi,
     },
     /// Synchronize vendored WAST fixtures with their pinned upstream revisions
     SyncWastFixtures {
@@ -71,6 +78,49 @@ pub(crate) enum WasiVersion {
     Preview3,
 }
 
+#[derive(StructOpt)]
+enum UpdateWasi {
+    /// Update preview2-shim
+    Preview2 {
+        /// WASI release, such as 0.2.12
+        version: Version,
+    },
+    /// Update preview3-shim
+    Preview3 {
+        /// WASI release, such as 0.3.0
+        version: Version,
+    },
+}
+
+impl WasiVersion {
+    /// Directory of the shim package that implements this version.
+    fn shim_dir(&self) -> PathBuf {
+        let name = match self {
+            Self::Preview2 => "preview2-shim",
+            Self::Preview3 => "preview3-shim",
+        };
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages")
+            .join(name)
+    }
+
+    /// Worlds whose interfaces the shim implements.
+    fn worlds(&self) -> &'static [&'static str] {
+        match self {
+            Self::Preview2 => &["wasi:http/proxy", "wasi:cli/command"],
+            Self::Preview3 => &["wasi:http/service", "wasi:cli/command"],
+        }
+    }
+
+    /// Minor version of the matching `0.x` WASI releases.
+    fn minor(&self) -> u64 {
+        match self {
+            Self::Preview2 => 2,
+            Self::Preview3 => 3,
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     match Cmd::from_args() {
         Cmd::Build(Build::Debug) => {
@@ -92,6 +142,10 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Cmd::UpdateEmbeddedRuntime { check } => embedded_runtime::run(check),
+        Cmd::UpdateWasi { preview } => match preview {
+            UpdateWasi::Preview2 { version } => update_wasi::run(WasiVersion::Preview2, &version),
+            UpdateWasi::Preview3 { version } => update_wasi::run(WasiVersion::Preview3, &version),
+        },
         Cmd::SyncWastFixtures { check } => sync_wast_fixtures::run(check),
         Cmd::Test(Platform::Node) => test::run(false),
         Cmd::Test(Platform::Deno) => test::run(true),
