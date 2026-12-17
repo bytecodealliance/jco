@@ -1,4 +1,4 @@
-/** @module Interface wasi:sockets/network@0.2.3 **/
+/** @module Interface wasi:sockets/network@0.2.12 **/
 /**
  * Error codes.
  * 
@@ -95,7 +95,7 @@
  * 
  * A permanent failure in name resolution occurred.
  */
-export type ErrorCode = 'unknown' | 'access-denied' | 'not-supported' | 'invalid-argument' | 'out-of-memory' | 'timeout' | 'concurrency-conflict' | 'not-in-progress' | 'would-block' | 'invalid-state' | 'new-socket-limit' | 'address-not-bindable' | 'address-in-use' | 'remote-unreachable' | 'connection-refused' | 'connection-reset' | 'connection-aborted' | 'datagram-too-large' | 'name-unresolvable' | 'temporary-resolver-failure' | 'permanent-resolver-failure';
+export type ErrorCode = "unknown" | "access-denied" | "not-supported" | "invalid-argument" | "out-of-memory" | "timeout" | "concurrency-conflict" | "not-in-progress" | "would-block" | "invalid-state" | "new-socket-limit" | "address-not-bindable" | "address-in-use" | "remote-unreachable" | "connection-refused" | "connection-reset" | "connection-aborted" | "datagram-too-large" | "name-unresolvable" | "temporary-resolver-failure" | "permanent-resolver-failure";
 /**
  * # Variants
  * 
@@ -106,7 +106,7 @@ export type ErrorCode = 'unknown' | 'access-denied' | 'not-supported' | 'invalid
  * 
  * Similar to `AF_INET6` in POSIX.
  */
-export type IpAddressFamily = 'ipv4' | 'ipv6';
+export type IpAddressFamily = "ipv4" | "ipv6";
 export type Ipv4Address = [number, number, number, number];
 export type Ipv6Address = [number, number, number, number, number, number, number, number];
 export type IpAddress = IpAddressIpv4 | IpAddressIpv6;
@@ -156,6 +156,11 @@ export interface IpSocketAddressIpv6 {
   val: Ipv6SocketAddress,
 }
 
+/**
+* An opaque resource that represents access to (a subset of) the network.
+* This enables context-based security for networking.
+* There is no need for this to map 1:1 to a physical network interface.
+*/
 export class Network {
   /**
    * This type does not have a public constructor.

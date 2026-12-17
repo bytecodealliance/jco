@@ -39,7 +39,6 @@ function createExit(onExit?: (code: number) => void): typeof ExitNamespace {
             onExit?.(code);
             throw new ComponentExit(code);
         },
-        // @ts-expect-error - Available only wasi-cli v0.2.12
         exitWithCode(code: number): never {
             onExit?.(code);
             throw new ComponentExit(code);

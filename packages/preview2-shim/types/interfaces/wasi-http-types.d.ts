@@ -1,11 +1,11 @@
-/** @module Interface wasi:http/types@0.2.3 **/
+/** @module Interface wasi:http/types@0.2.12 **/
 /**
  * Attempts to extract a http-related `error` from the wasi:io `error`
  * provided.
  * 
  * Stream operations which return
- * `wasi:io/stream/stream-error::last-operation-failed` have a payload of
- * type `wasi:io/error/error` with more information about the operation
+ * `wasi:io/stream.stream-error.last-operation-failed` have a payload of
+ * type `wasi:io/error.error` with more information about the operation
  * that failed. This payload can be passed through to this function to see
  * if there's http-related information about the error to return.
  * 
@@ -268,6 +268,8 @@ export interface HeaderErrorImmutable {
  * # Deprecation
  * 
  * This type has been deprecated in favor of the `field-name` type.
+ *
+ * @deprecated since 0.2.2
  */
 export type FieldKey = string;
 /**
@@ -297,6 +299,18 @@ export type Trailers = Fields;
 export type StatusCode = number;
 export type Result<T, E> = { tag: 'ok', val: T } | { tag: 'err', val: E };
 
+/**
+* This following block defines the `fields` resource which corresponds to
+* HTTP standard Fields. Fields are a common representation used for both
+* Headers and Trailers.
+* 
+* A `fields` may be mutable or immutable. A `fields` created using the
+* constructor, `from-list`, or `clone` will be mutable, but a `fields`
+* resource given by other means (including, but not limited to,
+* `incoming-request.headers`, `outgoing-request.headers`) might be
+* immutable. In an immutable fields, the `set`, `append`, and `delete`
+* operations will fail with `header-error.immutable`.
+*/
 export class Fields {
   /**
   * Construct an empty HTTP Fields.
@@ -318,6 +332,8 @@ export class Fields {
   * 
   * An error result will be returned if any `field-name` or `field-value` is
   * syntactically invalid, or if a field is forbidden.
+  *
+  * @throws {HeaderError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   static fromList(entries: Array<[FieldName, FieldValue]>): Fields;
   /**
@@ -340,6 +356,8 @@ export class Fields {
   * 
   * Fails with `header-error.invalid-syntax` if the `field-name` or any of
   * the `field-value`s are syntactically invalid.
+  *
+  * @throws {HeaderError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   set(name: FieldName, value: Array<FieldValue>): void;
   /**
@@ -350,8 +368,10 @@ export class Fields {
   * 
   * Fails with `header-error.invalid-syntax` if the `field-name` is
   * syntactically invalid.
+  *
+  * @throws {HeaderError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  'delete'(name: FieldName): void;
+  "delete"(name: FieldName): void;
   /**
   * Append a value for a name. Does not change or delete any existing
   * values for that name.
@@ -360,6 +380,8 @@ export class Fields {
   * 
   * Fails with `header-error.invalid-syntax` if the `field-name` or
   * `field-value` are syntactically invalid.
+  *
+  * @throws {HeaderError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   append(name: FieldName, value: FieldValue): void;
   /**
@@ -382,6 +404,13 @@ export class Fields {
   clone(): Fields;
 }
 
+/**
+* Represents a future which may eventually return an incoming HTTP
+* Response, or an error.
+* 
+* This resource is returned by the `wasi:http/outgoing-handler` interface to
+* provide the HTTP Response corresponding to the sent Request.
+*/
 export class FutureIncomingResponse {
   /**
    * This type does not have a public constructor.
@@ -412,6 +441,13 @@ export class FutureIncomingResponse {
   get(): Result<Result<IncomingResponse, ErrorCode>, void> | undefined;
 }
 
+/**
+* Represents a future which may eventually return trailers, or an error.
+* 
+* In the case that the incoming HTTP Request or Response did not have any
+* trailers, this future will resolve to the empty set of trailers once the
+* complete Request or Response body has been received.
+*/
 export class FutureTrailers {
   /**
    * This type does not have a public constructor.
@@ -447,6 +483,16 @@ export class FutureTrailers {
   get(): Result<Result<Trailers | undefined, ErrorCode>, void> | undefined;
 }
 
+/**
+* Represents an incoming HTTP Request or Response's Body.
+* 
+* A body has both its contents - a stream of bytes - and a (possibly
+* empty) set of trailers, indicating that the full contents of the
+* body have been received. This resource represents the contents as
+* an `input-stream` and the delivery of trailers as a `future-trailers`,
+* and ensures that the user of this interface may only be consuming either
+* the body contents or waiting on trailers at any given time.
+*/
 export class IncomingBody {
   /**
    * This type does not have a public constructor.
@@ -468,6 +514,8 @@ export class IncomingBody {
   * backpressure is to be applied when the user is consuming the body,
   * and for that backpressure to not inhibit delivery of the trailers if
   * the user does not read the entire body.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   stream(): InputStream;
   /**
@@ -477,6 +525,9 @@ export class IncomingBody {
   static finish(this_: IncomingBody): FutureTrailers;
 }
 
+/**
+* Represents an incoming HTTP Request.
+*/
 export class IncomingRequest {
   /**
    * This type does not have a public constructor.
@@ -512,10 +563,15 @@ export class IncomingRequest {
   /**
   * Gives the `incoming-body` associated with this request. Will only
   * return success at most once, and subsequent calls will return error.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   consume(): IncomingBody;
 }
 
+/**
+* Represents an incoming HTTP Response.
+*/
 export class IncomingResponse {
   /**
    * This type does not have a public constructor.
@@ -538,10 +594,30 @@ export class IncomingResponse {
   /**
   * Returns the incoming body. May be called at most once. Returns error
   * if called additional times.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   consume(): IncomingBody;
 }
 
+/**
+* Represents an outgoing HTTP Request or Response's Body.
+* 
+* A body has both its contents - a stream of bytes - and a (possibly
+* empty) set of trailers, inducating the full contents of the body
+* have been sent. This resource represents the contents as an
+* `output-stream` child resource, and the completion of the body (with
+* optional trailers) with a static function that consumes the
+* `outgoing-body` resource, and ensures that the user of this interface
+* may not write to the body contents after the body has been finished.
+* 
+* If the user code drops this resource, as opposed to calling the static
+* method `finish`, the implementation should treat the body as incomplete,
+* and that an error has occurred. The implementation should propagate this
+* error to the HTTP protocol by whatever means it has available,
+* including: corrupting the body on the wire, aborting the associated
+* Request, or sending a late status code for the Response.
+*/
 export class OutgoingBody {
   /**
    * This type does not have a public constructor.
@@ -557,6 +633,8 @@ export class OutgoingBody {
   * Returns success on the first call: the `output-stream` resource for
   * this `outgoing-body` may be retrieved at most once. Subsequent calls
   * will return error.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   write(): OutputStream;
   /**
@@ -569,10 +647,15 @@ export class OutgoingBody {
   * constructed with a Content-Length header, and the contents written
   * to the body (via `write`) does not match the value given in the
   * Content-Length.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   static finish(this_: OutgoingBody, trailers: Trailers | undefined): void;
 }
 
+/**
+* Represents an outgoing HTTP Request.
+*/
 export class OutgoingRequest {
   /**
   * Construct a new `outgoing-request` with a default `method` of `GET`, and
@@ -594,6 +677,8 @@ export class OutgoingRequest {
   * Returns success on the first call: the `outgoing-body` resource for
   * this `outgoing-request` can be retrieved at most once. Subsequent
   * calls will return error.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   body(): OutgoingBody;
   /**
@@ -603,6 +688,8 @@ export class OutgoingRequest {
   /**
   * Set the Method for the Request. Fails if the string present in a
   * `method.other` argument is not a syntactically valid method.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setMethod(method: Method): void;
   /**
@@ -614,6 +701,8 @@ export class OutgoingRequest {
   * Set the combination of the HTTP Path and Query for the Request.
   * When `none`, this represents an empty Path and empty Query. Fails is the
   * string given is not a syntactically valid path and query uri component.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setPathWithQuery(pathWithQuery: string | undefined): void;
   /**
@@ -625,6 +714,8 @@ export class OutgoingRequest {
   * Set the HTTP Related Scheme for the Request. When `none`, the
   * implementation may choose an appropriate default scheme. Fails if the
   * string given is not a syntactically valid uri scheme.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setScheme(scheme: Scheme | undefined): void;
   /**
@@ -638,6 +729,8 @@ export class OutgoingRequest {
   * with Related Schemes which do not require an authority. The HTTP and
   * HTTPS schemes always require an authority. Fails if the string given is
   * not a syntactically valid URI authority.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setAuthority(authority: string | undefined): void;
   /**
@@ -653,6 +746,9 @@ export class OutgoingRequest {
   headers(): Headers;
 }
 
+/**
+* Represents an outgoing HTTP Response.
+*/
 export class OutgoingResponse {
   /**
   * Construct an `outgoing-response`, with a default `status-code` of `200`.
@@ -669,6 +765,8 @@ export class OutgoingResponse {
   /**
   * Set the HTTP Status Code for the Response. Fails if the status-code
   * given is not a valid http status code.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setStatusCode(statusCode: StatusCode): void;
   /**
@@ -688,10 +786,20 @@ export class OutgoingResponse {
   * Returns success on the first call: the `outgoing-body` resource for
   * this `outgoing-response` can be retrieved at most once. Subsequent
   * calls will return error.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   body(): OutgoingBody;
 }
 
+/**
+* Parameters for making an HTTP Request. Each of these parameters is
+* currently an optional timeout applicable to the transport layer of the
+* HTTP protocol.
+* 
+* These timeouts are separate from any the user may use to bound a
+* blocking call to `wasi:io/poll.poll`.
+*/
 export class RequestOptions {
   /**
   * Construct a default `request-options` value.
@@ -704,6 +812,8 @@ export class RequestOptions {
   /**
   * Set the timeout for the initial connect to the HTTP Server. An error
   * return value indicates that this timeout is not supported.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setConnectTimeout(duration: Duration | undefined): void;
   /**
@@ -713,6 +823,8 @@ export class RequestOptions {
   /**
   * Set the timeout for receiving the first byte of the Response body. An
   * error return value indicates that this timeout is not supported.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setFirstByteTimeout(duration: Duration | undefined): void;
   /**
@@ -724,10 +836,19 @@ export class RequestOptions {
   * Set the timeout for receiving subsequent chunks of bytes in the Response
   * body stream. An error return value indicates that this timeout is not
   * supported.
+  *
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setBetweenBytesTimeout(duration: Duration | undefined): void;
 }
 
+/**
+* Represents the ability to send an HTTP Response.
+* 
+* This resource is used by the `wasi:http/incoming-handler` interface to
+* allow a Response to be sent corresponding to the Request provided as the
+* other argument to `incoming-handler.handle`.
+*/
 export class ResponseOutparam {
   /**
    * This type does not have a public constructor.

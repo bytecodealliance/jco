@@ -1,4 +1,4 @@
-/** @module Interface wasi:cli/environment@0.2.3 **/
+/** @module Interface wasi:cli/environment@0.2.12 **/
 /**
  * Get the POSIX-style environment variables.
  * 

@@ -50,7 +50,6 @@ export const exit: typeof ExitNamespace = {
     exit(status: { tag: string }) {
         process.exit(status.tag === "err" ? 1 : 0);
     },
-    // @ts-expect-error - Available only wasi-cli v0.2.12
     exitWithCode(code: number) {
         process.exit(code);
     },

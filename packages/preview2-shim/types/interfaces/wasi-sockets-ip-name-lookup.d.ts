@@ -1,4 +1,4 @@
-/** @module Interface wasi:sockets/ip-name-lookup@0.2.3 **/
+/** @module Interface wasi:sockets/ip-name-lookup@0.2.12 **/
 /**
  * Resolve an internet host name to a list of IP addresses.
  * 
@@ -20,6 +20,8 @@
  * - <https://man7.org/linux/man-pages/man3/getaddrinfo.3.html>
  * - <https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfo>
  * - <https://man.freebsd.org/cgi/man.cgi?query=getaddrinfo&sektion=3>
+ *
+ * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
  */
 export function resolveAddresses(network: Network, name: string): ResolveAddressStream;
 export type Pollable = import('./wasi-io-poll.js').Pollable;
@@ -46,6 +48,8 @@ export class ResolveAddressStream {
   * - `temporary-resolver-failure`: A temporary failure in name resolution occurred. (EAI_AGAIN)
   * - `permanent-resolver-failure`: A permanent failure in name resolution occurred. (EAI_FAIL)
   * - `would-block`:                A result is not available yet. (EWOULDBLOCK, EAGAIN)
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   resolveNextAddress(): IpAddress | undefined;
   /**

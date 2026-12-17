@@ -1,4 +1,4 @@
-/** @module Interface wasi:filesystem/types@0.2.3 **/
+/** @module Interface wasi:filesystem/types@0.2.12 **/
 /**
  * Attempts to extract a filesystem-related `error-code` from the stream
  * `error` provided.
@@ -52,7 +52,7 @@ export type Filesize = bigint;
  * 
  * The descriptor refers to a socket.
  */
-export type DescriptorType = 'unknown' | 'block-device' | 'character-device' | 'directory' | 'fifo' | 'symbolic-link' | 'regular-file' | 'socket';
+export type DescriptorType = "unknown" | "block-device" | "character-device" | "directory" | "fifo" | "symbolic-link" | "regular-file" | "socket";
 /**
  * Descriptor flags.
  * 
@@ -341,7 +341,7 @@ export interface DirectoryEntry {
  * 
  * Cross-device link, similar to `EXDEV` in POSIX.
  */
-export type ErrorCode = 'access' | 'would-block' | 'already' | 'bad-descriptor' | 'busy' | 'deadlock' | 'quota' | 'exist' | 'file-too-large' | 'illegal-byte-sequence' | 'in-progress' | 'interrupted' | 'invalid' | 'io' | 'is-directory' | 'loop' | 'too-many-links' | 'message-size' | 'name-too-long' | 'no-device' | 'no-entry' | 'no-lock' | 'insufficient-memory' | 'insufficient-space' | 'not-directory' | 'not-empty' | 'not-recoverable' | 'unsupported' | 'no-tty' | 'no-such-device' | 'overflow' | 'not-permitted' | 'pipe' | 'read-only' | 'invalid-seek' | 'text-file-busy' | 'cross-device';
+export type ErrorCode = "access" | "would-block" | "already" | "bad-descriptor" | "busy" | "deadlock" | "quota" | "exist" | "file-too-large" | "illegal-byte-sequence" | "in-progress" | "interrupted" | "invalid" | "io" | "is-directory" | "loop" | "too-many-links" | "message-size" | "name-too-long" | "no-device" | "no-entry" | "no-lock" | "insufficient-memory" | "insufficient-space" | "not-directory" | "not-empty" | "not-recoverable" | "unsupported" | "no-tty" | "no-such-device" | "overflow" | "not-permitted" | "pipe" | "read-only" | "invalid-seek" | "text-file-busy" | "cross-device";
 /**
  * File or memory access pattern advisory information.
  * # Variants
@@ -371,7 +371,7 @@ export type ErrorCode = 'access' | 'would-block' | 'already' | 'bad-descriptor' 
  * The application expects to access the specified data once and then
  * not reuse it thereafter.
  */
-export type Advice = 'normal' | 'sequential' | 'random' | 'will-need' | 'dont-need' | 'no-reuse';
+export type Advice = "normal" | "sequential" | "random" | "will-need" | "dont-need" | "no-reuse";
 /**
  * A 128-bit hash value, split into parts because wasm doesn't have a
  * 128-bit integer type.
@@ -387,6 +387,11 @@ export interface MetadataHashValue {
   upper: bigint,
 }
 
+/**
+* A descriptor is a reference to a filesystem object, which may be a file,
+* directory, named pipe, special file, or other object on which filesystem
+* calls may be made.
+*/
 export class Descriptor {
   /**
    * This type does not have a public constructor.
@@ -401,6 +406,8 @@ export class Descriptor {
   * file and they do not interfere with each other.
   * 
   * Note: This allows using `read-stream`, which is similar to `read` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   readViaStream(offset: Filesize): InputStream;
   /**
@@ -410,6 +417,8 @@ export class Descriptor {
   * 
   * Note: This allows using `write-stream`, which is similar to `write` in
   * POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   writeViaStream(offset: Filesize): OutputStream;
   /**
@@ -419,12 +428,16 @@ export class Descriptor {
   * 
   * Note: This allows using `write-stream`, which is similar to `write` with
   * `O_APPEND` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   appendViaStream(): OutputStream;
   /**
   * Provide file advisory information on a descriptor.
   * 
   * This is similar to `posix_fadvise` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   advise(offset: Filesize, length: Filesize, advice: Advice): void;
   /**
@@ -434,6 +447,8 @@ export class Descriptor {
   * opened for writing.
   * 
   * Note: This is similar to `fdatasync` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   syncData(): void;
   /**
@@ -443,6 +458,8 @@ export class Descriptor {
   * 
   * Note: This returns the value that was the `fs_flags` value returned
   * from `fdstat_get` in earlier versions of WASI.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   getFlags(): DescriptorFlags;
   /**
@@ -456,6 +473,8 @@ export class Descriptor {
   * 
   * Note: This returns the value that was the `fs_filetype` value returned
   * from `fdstat_get` in earlier versions of WASI.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   getType(): DescriptorType;
   /**
@@ -463,6 +482,8 @@ export class Descriptor {
   * extra bytes are filled with zeros.
   * 
   * Note: This was called `fd_filestat_set_size` in earlier versions of WASI.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setSize(size: Filesize): void;
   /**
@@ -471,6 +492,8 @@ export class Descriptor {
   * Note: This is similar to `futimens` in POSIX.
   * 
   * Note: This was called `fd_filestat_set_times` in earlier versions of WASI.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setTimes(dataAccessTimestamp: NewTimestamp, dataModificationTimestamp: NewTimestamp): void;
   /**
@@ -485,6 +508,8 @@ export class Descriptor {
   * In the future, this may change to return a `stream<u8, error-code>`.
   * 
   * Note: This is similar to `pread` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   read(length: Filesize, offset: Filesize): [Uint8Array, boolean];
   /**
@@ -497,6 +522,8 @@ export class Descriptor {
   * In the future, this may change to take a `stream<u8, error-code>`.
   * 
   * Note: This is similar to `pwrite` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   write(buffer: Uint8Array, offset: Filesize): Filesize;
   /**
@@ -509,6 +536,8 @@ export class Descriptor {
   * This always returns a new stream which starts at the beginning of the
   * directory. Multiple streams may be active on the same directory, and they
   * do not interfere with each other.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   readDirectory(): DirectoryEntryStream;
   /**
@@ -518,12 +547,16 @@ export class Descriptor {
   * opened for writing.
   * 
   * Note: This is similar to `fsync` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   sync(): void;
   /**
   * Create a directory.
   * 
   * Note: This is similar to `mkdirat` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   createDirectoryAt(path: string): void;
   /**
@@ -536,6 +569,8 @@ export class Descriptor {
   * modified, use `metadata-hash`.
   * 
   * Note: This was called `fd_filestat_get` in earlier versions of WASI.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   stat(): DescriptorStat;
   /**
@@ -546,6 +581,8 @@ export class Descriptor {
   * discussion of alternatives.
   * 
   * Note: This was called `path_filestat_get` in earlier versions of WASI.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   statAt(pathFlags: PathFlags, path: string): DescriptorStat;
   /**
@@ -555,12 +592,20 @@ export class Descriptor {
   * 
   * Note: This was called `path_filestat_set_times` in earlier versions of
   * WASI.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setTimesAt(pathFlags: PathFlags, path: string, dataAccessTimestamp: NewTimestamp, dataModificationTimestamp: NewTimestamp): void;
   /**
   * Create a hard link.
   * 
+  * Fails with `error-code::no-entry` if the old path does not exist,
+  * with `error-code::exist` if the new path already exists, and
+  * `error-code::not-permitted` if the old path is not a file.
+  * 
   * Note: This is similar to `linkat` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   linkAt(oldPathFlags: PathFlags, oldPath: string, newDescriptor: Descriptor, newPath: string): void;
   /**
@@ -576,6 +621,8 @@ export class Descriptor {
   * `error-code::read-only`.
   * 
   * Note: This is similar to `openat` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   openAt(pathFlags: PathFlags, path: string, openFlags: OpenFlags, flags: DescriptorFlags): Descriptor;
   /**
@@ -585,6 +632,8 @@ export class Descriptor {
   * filesystem, this function fails with `error-code::not-permitted`.
   * 
   * Note: This is similar to `readlinkat` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   readlinkAt(path: string): string;
   /**
@@ -593,12 +642,16 @@ export class Descriptor {
   * Return `error-code::not-empty` if the directory is not empty.
   * 
   * Note: This is similar to `unlinkat(fd, path, AT_REMOVEDIR)` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   removeDirectoryAt(path: string): void;
   /**
   * Rename a filesystem object.
   * 
   * Note: This is similar to `renameat` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   renameAt(oldPath: string, newDescriptor: Descriptor, newPath: string): void;
   /**
@@ -608,6 +661,8 @@ export class Descriptor {
   * `error-code::not-permitted`.
   * 
   * Note: This is similar to `symlinkat` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   symlinkAt(oldPath: string, newPath: string): void;
   /**
@@ -615,6 +670,8 @@ export class Descriptor {
   * 
   * Return `error-code::is-directory` if the path refers to a directory.
   * Note: This is similar to `unlinkat(fd, path, 0)` in POSIX.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   unlinkFileAt(path: string): void;
   /**
@@ -646,6 +703,8 @@ export class Descriptor {
   *    computed hash.
   * 
   * However, none of these is required.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   metadataHash(): MetadataHashValue;
   /**
@@ -653,10 +712,15 @@ export class Descriptor {
   * to by a directory descriptor and a relative path.
   * 
   * This performs the same hash computation as `metadata-hash`.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   metadataHashAt(pathFlags: PathFlags, path: string): MetadataHashValue;
 }
 
+/**
+* A stream of directory entries.
+*/
 export class DirectoryEntryStream {
   /**
    * This type does not have a public constructor.
@@ -664,6 +728,8 @@ export class DirectoryEntryStream {
   private constructor();
   /**
   * Read a single directory entry from a `directory-entry-stream`.
+  *
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   readDirectoryEntry(): DirectoryEntry | undefined;
 }
