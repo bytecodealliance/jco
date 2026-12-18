@@ -18,7 +18,6 @@ if (httpHostPath === "native") {
     Object.assign(imports["wasi:sockets/instance-network"], imports["wasi:sockets/network"]);
     Object.assign(imports["wasi:sockets/ip-name-lookup"], imports["wasi:sockets/network"]);
     Object.assign(imports["wasi:sockets/tcp-create-socket"], imports["wasi:sockets/tcp"]);
-    imports["wasi:sockets/network"].Network.prototype.noop ??= () => {};
     imports["wasi:sockets/network"].networkErrorCode ??= () => undefined;
     for (const name of ["zlib", "http2", "dns", "os", "process", "child-process", "worker-threads", "v8"]) {
         imports[`jco:node/${name}`] = await import(
