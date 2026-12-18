@@ -2,6 +2,7 @@ import { mergeNodeWitRequirement } from "../node-wit.js";
 import { cp, mkdir, mkdtemp, rm, stat, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, basename, dirname, extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { componentWitMetadataForWorld, createComponent, createWorld } from "@bytecodealliance/jco-transpile";
 import { _addPreopen, preopens } from "@bytecodealliance/preview2-shim/filesystem";
@@ -733,7 +734,15 @@ async function componentizeCJS(args: BackendComponentizeArgs) {
         worldName: opts.worldName,
         disableFeatures,
         enableFeatures,
-        preview2Adapter: opts.preview2Adapter,
+        // ComponentizeJS otherwise takes the adapter from its own `@bytecodealliance/jco`
+        // dependency, which can be another release. Ours embeds only the interfaces it
+        // imports, so it cannot replace the engine's `wasi:sockets@0.2.10` with a newer
+        // interface (see `cargo xtask update-preview1-adapters`).
+        preview2Adapter:
+            opts.preview2Adapter ??
+            (useOldComponentizeJS
+                ? undefined
+                : fileURLToPath(new URL("../../lib/wasi_snapshot_preview1.reactor.wasm", import.meta.url))),
         debugBuild: opts.debugStarlingmonkeyBuild,
         engine: opts.engine,
         debug: {
