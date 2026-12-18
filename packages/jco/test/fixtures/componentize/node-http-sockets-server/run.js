@@ -8,7 +8,6 @@ const imports = new WASIShim().getImportObject();
 Object.assign(imports["wasi:sockets/instance-network"], imports["wasi:sockets/network"]);
 Object.assign(imports["wasi:sockets/ip-name-lookup"], imports["wasi:sockets/network"]);
 Object.assign(imports["wasi:sockets/tcp-create-socket"], imports["wasi:sockets/tcp"]);
-imports["wasi:sockets/network"].Network.prototype.noop ??= () => {};
 imports["wasi:sockets/network"].networkErrorCode ??= () => undefined;
 const instance = await instantiate(undefined, imports);
 
