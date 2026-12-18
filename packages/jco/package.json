@@ -78,7 +78,7 @@
     "dependencies": {
         "@bytecodealliance/componentize-js": "^0.25.0",
         "@bytecodealliance/componentize-js-0-19-3": "npm:@bytecodealliance/componentize-js@^0.19.3",
-        "@bytecodealliance/jco-std": "^0.12.2",
+        "@bytecodealliance/jco-std": "^0.12.3",
         "@bytecodealliance/jco-transpile": "^0.26.0",
         "@bytecodealliance/preview2-shim": "^0.32.3",
         "@bytecodealliance/preview3-shim": "^0.15.1",

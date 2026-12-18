@@ -486,8 +486,8 @@ importers:
         specifier: npm:@bytecodealliance/componentize-js@^0.19.3
         version: '@bytecodealliance/componentize-js@0.19.3'
       '@bytecodealliance/jco-std':
-        specifier: ^0.12.2
-        version: 0.12.2(@bytecodealliance/preview2-shim@0.32.3)
+        specifier: ^0.12.3
+        version: 0.12.3(@bytecodealliance/preview2-shim@0.32.3)
       '@bytecodealliance/jco-transpile':
         specifier: ^0.26.0
         version: 0.26.0
@@ -1259,8 +1259,8 @@ packages:
       '@bytecodealliance/preview2-shim':
         optional: true
 
-  '@bytecodealliance/jco-std@0.12.2':
-    resolution: {integrity: sha512-q65X6YiQH0y1LDWOwBAKEXkZjImejc27uxTuj8UxBo4IvVNYLtc8l918jn7y5RdpFVfEPftFMhEATavM0BDxPA==}
+  '@bytecodealliance/jco-std@0.12.3':
+    resolution: {integrity: sha512-0T0WxemqcQIdKxPqvjHAYFlF8a1ZWsj2NSxRr+GMESSxi8YtRsTrUyOcazUMZRnNS0IHDHXe1fj45kYWaJ32Xw==}
     peerDependencies:
       '@bytecodealliance/preview2-shim': ^0.31.1 || ^0.32.0
     peerDependenciesMeta:
@@ -6130,7 +6130,7 @@ snapshots:
     optionalDependencies:
       '@bytecodealliance/preview2-shim': 0.32.0
 
-  '@bytecodealliance/jco-std@0.12.2(@bytecodealliance/preview2-shim@0.32.3)':
+  '@bytecodealliance/jco-std@0.12.3(@bytecodealliance/preview2-shim@0.32.3)':
     dependencies:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
