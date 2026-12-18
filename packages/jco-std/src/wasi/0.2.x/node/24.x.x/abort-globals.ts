@@ -1,10 +1,9 @@
 import { invalidArgType } from "./errors/core.js";
 
 /**
- * Adapt the legacy AbortSignal implementation embedded in ComponentizeJS 0.22.
- * Keep native signal identities and dependency tracking. Engines with the
- * standard sequence-taking any() implementation need no changes.
- * Upstream fixes: bytecodealliance/StarlingMonkey#310.
+ * Keep native signal identities and dependency tracking. Older StarlingMonkey
+ * versions take variadic arguments; newer ones accept a sequence but throw
+ * plain TypeErrors instead of Node's ERR_INVALID_ARG_TYPE.
  */
 function installAbortCompatibility(): void {
   const Controller = globalThis.AbortController;
@@ -16,6 +15,7 @@ function installAbortCompatibility(): void {
   const aborted = Object.getOwnPropertyDescriptor(Signal.prototype, "aborted")!.get!;
   const reason = Object.getOwnPropertyDescriptor(Signal.prototype, "reason")!.get!;
 
+  let variadic = false;
   try {
     // The old engine takes variadic signals, not an array. Probe with a real
     // signal: passing an array to it misreads the array's internal slots.
@@ -24,8 +24,14 @@ function installAbortCompatibility(): void {
     if (Reflect.apply(aborted, probe, []) !== false) {
       return;
     }
-  } catch {
-    return;
+    variadic = true;
+  } catch (error) {
+    if (
+      !(error instanceof TypeError) ||
+      ("code" in error && error.code === "ERR_INVALID_ARG_TYPE")
+    ) {
+      return;
+    }
   }
 
   const nativeAbort = Signal.abort;
@@ -43,6 +49,9 @@ function installAbortCompatibility(): void {
         } catch {
           throw invalidArgType(`signals[${index}]`, "AbortSignal", inputs[index]);
         }
+      }
+      if (!variadic) {
+        return Reflect.apply(nativeAny, Signal, [inputs]);
       }
       return inputs.length ? Reflect.apply(nativeAny, Signal, inputs) : new Controller().signal;
     },
@@ -69,9 +78,18 @@ function installAbortCompatibility(): void {
       Reflect.apply(nativeControllerAbort, this, [value]);
     },
   };
-  Object.defineProperties(Signal, {
-    any: { ...Object.getOwnPropertyDescriptor(Signal, "any"), value: methods.any },
-    abort: { ...Object.getOwnPropertyDescriptor(Signal, "abort"), value: methods.abort },
+  Object.defineProperty(Signal, "any", {
+    ...Object.getOwnPropertyDescriptor(Signal, "any"),
+    value: methods.any,
+  });
+  if (!variadic) {
+    return;
+  }
+
+  // Only the legacy variadic implementation needs the other abort fixes.
+  Object.defineProperty(Signal, "abort", {
+    ...Object.getOwnPropertyDescriptor(Signal, "abort"),
+    value: methods.abort,
   });
   Object.defineProperty(Signal.prototype, "throwIfAborted", {
     ...Object.getOwnPropertyDescriptor(Signal.prototype, "throwIfAborted"),
