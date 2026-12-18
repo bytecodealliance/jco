@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.3] - 2026-12-18
+
+### 🐛 Bug Fixes
+
+- _(std)_ preserve Node error codes for AbortSignal.any by @vados-cosmonic in #2669
+
 ## [0.12.2] - 2026-12-16
 
 ### 🐛 Bug Fixes
