@@ -29,7 +29,7 @@ catalogs:
       version: 2.0.2
 
 overrides:
-  '@bytecodealliance/componentize-js@0.23.0>@bytecodealliance/jco': 1.31.0
+  '@bytecodealliance/componentize-js@0.25.0>@bytecodealliance/jco': 1.31.0
   '@bytecodealliance/weval': 0.5.0
   '@bytecodealliance/weval@0.5.0>tar': 8.1.6
   brace-expansion: 5.0.12
@@ -5973,7 +5973,7 @@ snapshots:
 
   '@bytecodealliance/componentize-js@0.25.0':
     dependencies:
-      '@bytecodealliance/jco': 1.42.0
+      '@bytecodealliance/jco': 1.31.0
       '@bytecodealliance/preview2-shim': 0.29.0
       '@bytecodealliance/weval': 0.5.0(patch_hash=17f95850d2770436fb36a0d166e6c06b5429a25e60b6cc7a00296198f7b7ffc3)
       '@bytecodealliance/wizer': 10.0.0
