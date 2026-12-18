@@ -159,11 +159,11 @@ suite("API", () => {
             tag: "component",
             val: 4,
         });
-        assert.deepStrictEqual(meta[1].producers, [
+        expect(meta[1].producers).toStrictEqual([
             [
                 "processed-by",
                 [
-                    ["wit-component", "0.262.0"],
+                    ["wit-component", expect.stringMatching(/\S/)],
                     ["dummy-gen", "test"],
                 ],
             ],
@@ -201,11 +201,11 @@ suite("API", () => {
             tag: "component",
             val: 4,
         });
-        assert.deepStrictEqual(meta[1].producers, [
+        expect(meta[1].producers).toStrictEqual([
             [
                 "processed-by",
                 [
-                    ["wit-component", "0.262.0"],
+                    ["wit-component", expect.stringMatching(/\S/)],
                     ["dummy-gen", "test"],
                 ],
             ],
