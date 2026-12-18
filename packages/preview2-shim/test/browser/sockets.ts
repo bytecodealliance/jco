@@ -1,6 +1,18 @@
 import { suite, test, assert } from "vitest";
 
 suite("Browser sockets", () => {
+    test("networkErrorCode uses socket payloads, not debug messages", async () => {
+        const { network } = await import("../../src/browser/sockets.js");
+        const { ioErrorCreate } = await import("../../src/browser/io.js");
+        const error = ioErrorCreate("ECONNRESET");
+        assert.isUndefined(network.networkErrorCode(error));
+
+        const socketError = Object.assign(error, { payload: { code: "ECONNREFUSED" } });
+        assert.strictEqual(network.networkErrorCode(socketError), "connection-refused");
+        socketError.payload.code = "UNKNOWN";
+        assert.isUndefined(network.networkErrorCode(socketError));
+    });
+
     test("browser raw sockets fail with not-supported", async () => {
         const sockets = await import("../../src/browser/sockets.js");
         assert.strictEqual(

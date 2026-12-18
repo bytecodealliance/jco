@@ -1,3 +1,4 @@
+import { networkErrorCode } from "../common/network-error-code.js";
 import { WasiResource } from "../common/resource.js";
 import type {
     instanceNetwork as InstanceNetworkNamespace,
@@ -27,7 +28,9 @@ export const instanceNetwork: typeof InstanceNetworkNamespace = {
     instanceNetwork: () => defaultNetwork,
 };
 
-export const network: typeof NetworkNamespace = { Network };
+export const network: typeof NetworkNamespace & {
+    networkErrorCode: typeof networkErrorCode;
+} = { Network, networkErrorCode };
 
 class ResolveAddressStream
     extends WasiResource
