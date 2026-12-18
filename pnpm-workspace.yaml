@@ -10,8 +10,8 @@ patchedDependencies:
   '@bytecodealliance/weval@0.5.0': patches/weval-0.5.0.patch
 
 overrides:
-  # ComponentizeJS 0.23's engine metadata needs the older WASI sockets encoder.
-  '@bytecodealliance/componentize-js@0.23.0>@bytecodealliance/jco': 1.31.0
+  # ComponentizeJS 0.25's engine metadata needs the older WASI sockets encoder.
+  '@bytecodealliance/componentize-js@0.25.0>@bytecodealliance/jco': 1.31.0
   '@bytecodealliance/weval': 0.5.0
   '@bytecodealliance/weval@0.5.0>tar': 8.1.6
   brace-expansion: 5.0.12
