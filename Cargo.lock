@@ -2596,6 +2596,7 @@ dependencies = [
  "weedle",
  "wit-component 0.263.0",
  "wit-encoder 0.263.0",
+ "wit-parser 0.263.0",
  "xshell",
 ]
 

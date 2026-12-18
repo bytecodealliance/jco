@@ -221,6 +221,28 @@ suite("API", () => {
         await print(generatedComponent);
     });
 
+    // A module may import an older 0.2.x interface with functions the adapter's newer
+    // release lacks; the adapter's world must not replace it (see
+    // `cargo xtask update-preview1-adapters`).
+    test.concurrent("Component new adapt keeps older WASI imports", async () => {
+        const module = await componentEmbed({
+            witSource: `
+                package test:adapter-world;
+                world module {
+                    import wasi:sockets/network@0.2.10;
+                }
+                package wasi:sockets@0.2.10 {
+                    interface network {
+                        only-in-0-2-10: func();
+                    }
+                }`,
+            dummy: true,
+        });
+        await componentNew(module, [
+            ["wasi_snapshot_preview1", await readComponentBytes(preview1AdapterReactorPath())],
+        ]);
+    });
+
     test.concurrent("Extract metadata", async () => {
         const meta = await metadataShow(exitCodeWasmBytes);
         assert.deepStrictEqual(meta, [

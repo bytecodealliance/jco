@@ -6,6 +6,7 @@ use structopt::StructOpt;
 mod build;
 mod embedded_runtime;
 mod generate;
+mod preview1_adapters;
 mod sync_wast_fixtures;
 mod test;
 mod update_wasi;
@@ -28,6 +29,12 @@ enum Cmd {
     /// Update the embedded Component Model runtime and CLI import preset in js-component-bindgen
     UpdateEmbeddedRuntime {
         /// Check for stale generated files without updating them
+        #[structopt(long)]
+        check: bool,
+    },
+    /// Narrow the worlds embedded in the vendored Preview 1 adapters to the interfaces they import
+    UpdatePreview1Adapters {
+        /// Check that the adapters are already narrowed without updating them
         #[structopt(long)]
         check: bool,
     },
@@ -142,6 +149,7 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Cmd::UpdateEmbeddedRuntime { check } => embedded_runtime::run(check),
+        Cmd::UpdatePreview1Adapters { check } => preview1_adapters::run(check),
         Cmd::UpdateWasi { preview } => match preview {
             UpdateWasi::Preview2 { version } => update_wasi::run(WasiVersion::Preview2, &version),
             UpdateWasi::Preview3 { version } => update_wasi::run(WasiVersion::Preview3, &version),
