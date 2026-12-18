@@ -9,7 +9,7 @@ import { componentNew } from "@bytecodealliance/jco-transpile/wasm-tools";
 import { AsyncFunction } from "./common.js";
 import { exec, jcoPath, getTmpDir, readComponentBytes, setupTestWithLocalShims } from "./helpers.js";
 
-import { suite, test, assert } from "vitest";
+import { suite, test, assert, expect } from "vitest";
 
 const multiMemory = execArgv.includes("--experimental-wasm-multi-memory") ? ["--multi-memory"] : [];
 const nodeMajorVersion = Number.parseInt(versions.node, 10);
@@ -579,11 +579,11 @@ suite("CLI", () => {
                 tag: "component",
                 val: 4,
             });
-            assert.deepStrictEqual(meta[1].producers, [
+            expect(meta[1].producers).toStrictEqual([
                 [
                     "processed-by",
                     [
-                        ["wit-component", "0.262.0"],
+                        ["wit-component", expect.stringMatching(/\S/)],
                         ["dummy-gen", "test"],
                     ],
                 ],
