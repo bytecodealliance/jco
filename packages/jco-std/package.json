@@ -25,7 +25,9 @@
   "files": [
     "dist",
     "wit/node-0.1.0",
-    "wit/tls-0.2.0-draft"
+    "wit/tls-0.2.0-draft",
+    "wit/wintertc-0.1.0",
+    "wasm"
   ],
   "type": "module",
   "exports": {
@@ -717,6 +719,26 @@
       "types": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.d.ts",
       "node": "./dist/wasi/0.2.x/node/24.x.x/fs-host-node.js"
     },
+    "./wintertc": {
+      "types": "./dist/wintertc/index.d.ts",
+      "default": "./dist/wintertc/index.js"
+    },
+    "./wintertc/base64": {
+      "types": "./dist/wintertc/base64.d.ts",
+      "default": "./dist/wintertc/base64.js"
+    },
+    "./wintertc/dom-exception": {
+      "types": "./dist/wintertc/dom-exception.d.ts",
+      "default": "./dist/wintertc/dom-exception.js"
+    },
+    "./wintertc/encoding": {
+      "types": "./dist/wintertc/encoding.d.ts",
+      "default": "./dist/wintertc/encoding.js"
+    },
+    "./wintertc/navigator": {
+      "types": "./dist/wintertc/navigator.d.ts",
+      "default": "./dist/wintertc/navigator.js"
+    },
     "./wasi/0.3.x/node/24.x.x/web-globals": {
       "types": "./dist/wasi/0.2.x/node/24.x.x/web-globals.d.ts",
       "default": "./dist/wasi/0.2.x/node/24.x.x/web-globals.js"
@@ -1311,12 +1333,17 @@
     "build:bindings:wasi:http:0.2.6": "WIT_PATH=wit/http-v0m2p6 OUTPUT_DIR_PATH=src/wasi/0.2.6/generated/types node scripts/generate-wasi-bindings.mjs",
     "build:bindings:wasi:http:0.2.12": "WIT_PATH=wit/http-v0m2p12 OUTPUT_DIR_PATH=src/wasi/0.2.12/generated/types node scripts/generate-wasi-bindings.mjs",
     "build:bindings:wasi:http:0.2.3": "WIT_PATH=wit/http-v0m2p3 OUTPUT_DIR_PATH=src/wasi/0.2.3/generated/types node scripts/generate-wasi-bindings.mjs",
-    "build:bindings": "pnpm run build:bindings:wasi:http:0.2.3 && pnpm run build:bindings:wasi:http:0.2.6 && pnpm run build:bindings:wasi:http:0.2.12 && pnpm run build:bindings:wasi:tls",
-    "build:ts": "node scripts/sync-p3-node-exports.mjs --check && tsc",
+    "build:bindings:wintertc": "node scripts/generate-wintertc-types.mjs",
+    "build:bindings": "pnpm run build:bindings:wasi:http:0.2.3 && pnpm run build:bindings:wasi:http:0.2.6 && pnpm run build:bindings:wasi:http:0.2.12 && pnpm run build:bindings:wasi:tls && pnpm run build:bindings:wintertc",
+    "build:ts": "node scripts/sync-p3-node-exports.mjs --check && node scripts/generate-wintertc-types.mjs && tsc",
     "build": "pnpm run setup:jco-transpile:build && pnpm run build:bindings && pnpm run build:ts",
     "test": "vitest run -c test/vitest.ts",
-    "prepack": "pnpm run build",
-    "build:bindings:wasi:tls": "node scripts/generate-tls-bindings.mjs"
+    "prepack": "pnpm run build && pnpm run build:wintertc:components",
+    "build:bindings:wasi:tls": "node scripts/generate-tls-bindings.mjs",
+    "check:wintertc": "node scripts/generate-wintertc-types.mjs && tsc -p src/wintertc",
+    "test:wintertc": "vitest run -c test/wintertc/vitest.ts",
+    "fetch:wpt": "node scripts/fetch-wpt.mjs",
+    "build:wintertc:components": "node scripts/build-wintertc-components.mjs"
   },
   "dependencies": {
     "@noble/hashes": "1.8.0",

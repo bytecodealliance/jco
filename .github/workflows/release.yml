@@ -479,6 +479,13 @@ jobs:
         run: |
           pnpm install
 
+      # jco-std's prepack builds its WinterTC components (crates/jco-wintertc-*) for wasm32-wasip3.
+      - name: Install Rust for the jco-std components
+        if: ${{ needs.meta.outputs.project == 'jco-std' }}
+        run: |
+          rustup update stable --no-self-update
+          rustup target add wasm32-wasip3
+
       - name: Create release package
         working-directory: ${{ needs.meta.outputs.project-dir }}
         env:
