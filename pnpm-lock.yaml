@@ -504,8 +504,8 @@ importers:
         specifier: ^14
         version: 14.0.3
       componentize-qjs:
-        specifier: ^0.5.0
-        version: 0.5.0
+        specifier: ^0.6.2
+        version: 0.6.2
       mkdirp:
         specifier: ^3
         version: 3.0.1
@@ -829,6 +829,12 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
+  '@andreiltd/componentize-qjs-binding-darwin-arm64@0.6.2':
+    resolution: {integrity: sha512-WoGNMC4DhWJJ1wIzeSP5/2yb4/bctWjB7xB3N2soFqr/zXDf1VfPJ159n6atH+XgxYoEICaW4VQufFIizcOoXw==}
+    engines: {node: '>=18.0.0'}
+    cpu: [arm64]
+    os: [darwin]
+
   '@andreiltd/componentize-qjs-binding-darwin-x64@0.4.5':
     resolution: {integrity: sha512-37uz97pCEuXNfoVuZMBbI6xUirSndxJyMzPa4UCQb9nJdZhzRujmrU79yiFl+5nDYQxcCjthhBVEKU3OxJNAdg==}
     engines: {node: '>=18.0.0'}
@@ -837,6 +843,12 @@ packages:
 
   '@andreiltd/componentize-qjs-binding-darwin-x64@0.5.0':
     resolution: {integrity: sha512-kvF5qv8WXsH0z3N7FkI8BiaPA52+/e6Mz6mDSMgOm0JDO7mNtvcuRZkENrTol38R+4R7fr2TOq06GOq1gLhIQA==}
+    engines: {node: '>=18.0.0'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@andreiltd/componentize-qjs-binding-darwin-x64@0.6.2':
+    resolution: {integrity: sha512-sznNwpNmR8IfRmYoc1Ftm/phyx0BIIJsUtk9GKQbMENuwe49e6BtL+TFmEWQsKvQ0dOACQP2LoJ1ok/uYzC0FQ==}
     engines: {node: '>=18.0.0'}
     cpu: [x64]
     os: [darwin]
@@ -850,6 +862,13 @@ packages:
 
   '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.5.0':
     resolution: {integrity: sha512-7m4aCaM4eaPHO0/uI1nwSYcP9OwTiJBjw3IO6vle3ov3lipl+Jlqpu2nckxMM0tx5Q+RUnStIWWQhDsdJ35kmg==}
+    engines: {node: '>=18.0.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.6.2':
+    resolution: {integrity: sha512-J3mA6K7kDpB6LYgyvuCFiPqr0BWIiwtz73z3RS5Q+VpEJVZ1PmlWSzEU6GBpfB92UFuLzYIw5mIAJmglX4vSvg==}
     engines: {node: '>=18.0.0'}
     cpu: [arm64]
     os: [linux]
@@ -869,6 +888,13 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.6.2':
+    resolution: {integrity: sha512-K2zvroJg3TyyEvUaJwTQ1n7DSg/KLfFhaqXZ8N9rqLco8nB7Mr0IKvjSCWsQQtJVfToLdPmV7jR62gdSb+9pGg==}
+    engines: {node: '>=18.0.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
   '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.4.5':
     resolution: {integrity: sha512-Xec4O4sy/xHlhPPhf7GAV41D+AT7f9vxxjBpE7lUIElZNhX/kc+Ty6AQG50xbHsT5Mi4XQvSmtJJqhnB6xi8Vw==}
     engines: {node: '>=18.0.0'}
@@ -878,6 +904,13 @@ packages:
 
   '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.5.0':
     resolution: {integrity: sha512-eX+34TYDMRgKA1huyqax91PjG6HutJXcLqA+Dxa4hZEqL1xglHYUhhfVnVwgWrfMPejRTX8XiFKyvBqYP0DtqA==}
+    engines: {node: '>=18.0.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.6.2':
+    resolution: {integrity: sha512-/xHBNjHUc/ba/lWRCUxBwwBgk9Q68cpnbF2QscrWYA+dOR6dkVMwHCfVvUWBUWfThg2EprtLLCnwYrllrLi6ZQ==}
     engines: {node: '>=18.0.0'}
     cpu: [x64]
     os: [linux]
@@ -897,6 +930,13 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.6.2':
+    resolution: {integrity: sha512-8Vz9ZatYssanAuWu3DWFU+tiJUqcvXlJp+WvXxrTSSBrg7wzJwsW8HJN4JmCVbzqKHz1gQf1ExMQxPt5V4nnAg==}
+    engines: {node: '>=18.0.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
   '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.4.5':
     resolution: {integrity: sha512-OZO/omsMQFpw3wJJs3XFN+iEu2ZQCWMK8BxkhmXVm1sddEHtgSTY2sT/zq69VZeXjC0zgN1HzlxHbNBq0OkcOQ==}
     engines: {node: '>=18.0.0'}
@@ -909,6 +949,12 @@ packages:
     cpu: [arm64]
     os: [win32]
 
+  '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.6.2':
+    resolution: {integrity: sha512-AS82gUOMdYqgj994c4Rn0SDS2NNxfCNPpdZBH4wedX3RNUBsXxU4hsKmB4c9PvYCC6j9tqRaytwmLlfchfWz1w==}
+    engines: {node: '>=18.0.0'}
+    cpu: [arm64]
+    os: [win32]
+
   '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.4.5':
     resolution: {integrity: sha512-IlhlcNOEFky46ypfiD6l8MS45zosfhKWUclr10evQFw5Cpky+pji2RAGJRnBXdLQvH4Q3bZr6KYlIhxmtGRhkw==}
     engines: {node: '>=18.0.0'}
@@ -917,6 +963,12 @@ packages:
 
   '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.5.0':
     resolution: {integrity: sha512-xKxyDjKKpopKoEwY5lFjODqICv/LiPXtLsrSFB3TuXnF7XjcnzD2xhDCa2DnhjqNl7FOhOji19k6EO8H5nDB9A==}
+    engines: {node: '>=18.0.0'}
+    cpu: [x64]
+    os: [win32]
+
+  '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.6.2':
+    resolution: {integrity: sha512-DJGZKn7GFsYjwqObkdA62wsGWbUd/NewGRRQkourtBvqNTsZOKjaL+QPg+rhXqJlO9A+GxT0sJKFJFPRziGgYg==}
     engines: {node: '>=18.0.0'}
     cpu: [x64]
     os: [win32]
@@ -4235,6 +4287,11 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
+  componentize-qjs@0.6.2:
+    resolution: {integrity: sha512-i00NX8QbASz0TLU1Ph6OnTzPqpLlubUVHcKsHH/JURBRzVqVR6eEkKL3CYBglJZYc5Ofrg23od01Ge4jfUz38Q==}
+    engines: {node: '>=18.0.0'}
+    hasBin: true
+
   content-disposition@2.0.1:
     resolution: {integrity: sha512-e+H0ZXHSWYrENhQzw1LPuP4oF5MzVKmDU6d3hxlvaPEYLLg62MxtQNPRx4SYSuYJSBUgnQIG4HIN2tEtNv7Dog==}
     engines: {node: '>=18'}
@@ -5757,10 +5814,16 @@ snapshots:
   '@andreiltd/componentize-qjs-binding-darwin-arm64@0.5.0':
     optional: true
 
+  '@andreiltd/componentize-qjs-binding-darwin-arm64@0.6.2':
+    optional: true
+
   '@andreiltd/componentize-qjs-binding-darwin-x64@0.4.5':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-darwin-x64@0.5.0':
+    optional: true
+
+  '@andreiltd/componentize-qjs-binding-darwin-x64@0.6.2':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.4.5':
@@ -5769,10 +5832,16 @@ snapshots:
   '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.5.0':
     optional: true
 
+  '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.6.2':
+    optional: true
+
   '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.4.5':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.5.0':
+    optional: true
+
+  '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.6.2':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.4.5':
@@ -5781,10 +5850,16 @@ snapshots:
   '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.5.0':
     optional: true
 
+  '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.6.2':
+    optional: true
+
   '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.4.5':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.5.0':
+    optional: true
+
+  '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.6.2':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.4.5':
@@ -5793,10 +5868,16 @@ snapshots:
   '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.5.0':
     optional: true
 
+  '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.6.2':
+    optional: true
+
   '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.4.5':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.5.0':
+    optional: true
+
+  '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.6.2':
     optional: true
 
   '@babel/code-frame@7.29.7':
@@ -8316,6 +8397,17 @@ snapshots:
       '@andreiltd/componentize-qjs-binding-linux-x64-musl': 0.5.0
       '@andreiltd/componentize-qjs-binding-win32-arm64-msvc': 0.5.0
       '@andreiltd/componentize-qjs-binding-win32-x64-msvc': 0.5.0
+
+  componentize-qjs@0.6.2:
+    optionalDependencies:
+      '@andreiltd/componentize-qjs-binding-darwin-arm64': 0.6.2
+      '@andreiltd/componentize-qjs-binding-darwin-x64': 0.6.2
+      '@andreiltd/componentize-qjs-binding-linux-arm64-gnu': 0.6.2
+      '@andreiltd/componentize-qjs-binding-linux-arm64-musl': 0.6.2
+      '@andreiltd/componentize-qjs-binding-linux-x64-gnu': 0.6.2
+      '@andreiltd/componentize-qjs-binding-linux-x64-musl': 0.6.2
+      '@andreiltd/componentize-qjs-binding-win32-arm64-msvc': 0.6.2
+      '@andreiltd/componentize-qjs-binding-win32-x64-msvc': 0.6.2
 
   content-disposition@2.0.1: {}
 
