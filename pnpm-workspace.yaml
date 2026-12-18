@@ -97,4 +97,5 @@ minimumReleaseAgeExclude:
   - '@bytecodealliance/jco-std@0.12.2'
   - '@bytecodealliance/jco-transpile@0.26.0'
   - '@bytecodealliance/preview2-shim@0.32.2'
+  - '@bytecodealliance/preview2-shim@0.32.3'
   - '@bytecodealliance/preview3-shim@0.15.1'

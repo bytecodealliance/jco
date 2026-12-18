@@ -487,13 +487,13 @@ importers:
         version: '@bytecodealliance/componentize-js@0.19.3'
       '@bytecodealliance/jco-std':
         specifier: ^0.12.2
-        version: 0.12.2(@bytecodealliance/preview2-shim@0.32.2)
+        version: 0.12.2(@bytecodealliance/preview2-shim@0.32.3)
       '@bytecodealliance/jco-transpile':
         specifier: ^0.26.0
         version: 0.26.0
       '@bytecodealliance/preview2-shim':
-        specifier: ^0.32.2
-        version: 0.32.2
+        specifier: ^0.32.3
+        version: 0.32.3
       '@bytecodealliance/preview3-shim':
         specifier: ^0.15.1
         version: 0.15.1
@@ -1334,6 +1334,9 @@ packages:
 
   '@bytecodealliance/preview2-shim@0.32.2':
     resolution: {integrity: sha512-VuHU8AluMXUTUZIgAKaz35G80F8s9jwyjXIVTWXR/VgFt6y75XLcHXFmy2AOTfcVo0IQsC9e3kNDxjP9J4fefw==}
+
+  '@bytecodealliance/preview2-shim@0.32.3':
+    resolution: {integrity: sha512-J/K5B/xr7n42j1W3zxDk56VdDLWWapZaEqGQkeaAxbRZYOsIsU/rHLdQ2uRSiBgcBh4Vk9G1jXFrcJ9N2RY0MQ==}
 
   '@bytecodealliance/preview3-shim@0.1.2':
     resolution: {integrity: sha512-5twfO5h6zVkJ2QLxrLR21qyLS3jY35XvY0f+jZV4e9FkI6qa2RdPfNDgC50HYhGCtWmbH4TlN1puIyHfEemSNg==}
@@ -6127,7 +6130,7 @@ snapshots:
     optionalDependencies:
       '@bytecodealliance/preview2-shim': 0.32.0
 
-  '@bytecodealliance/jco-std@0.12.2(@bytecodealliance/preview2-shim@0.32.2)':
+  '@bytecodealliance/jco-std@0.12.2(@bytecodealliance/preview2-shim@0.32.3)':
     dependencies:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
@@ -6139,7 +6142,7 @@ snapshots:
       web-streams-polyfill: 4.2.0
       whatwg-url: 14.2.0
     optionalDependencies:
-      '@bytecodealliance/preview2-shim': 0.32.2
+      '@bytecodealliance/preview2-shim': 0.32.3
 
   '@bytecodealliance/jco-transpile@0.11.0':
     dependencies:
@@ -6178,7 +6181,7 @@ snapshots:
 
   '@bytecodealliance/jco-transpile@0.26.0':
     dependencies:
-      '@bytecodealliance/preview2-shim': 0.32.2
+      '@bytecodealliance/preview2-shim': 0.32.3
       '@bytecodealliance/preview3-shim': 0.15.1
       binaryen: 132.0.0
       oxc-minify: 0.151.0
@@ -6301,6 +6304,10 @@ snapshots:
     dependencies:
       '@bytecodealliance/jco-node-fs': 0.3.3
 
+  '@bytecodealliance/preview2-shim@0.32.3':
+    dependencies:
+      '@bytecodealliance/jco-node-fs': 0.3.3
+
   '@bytecodealliance/preview3-shim@0.1.2':
     dependencies:
       '@bytecodealliance/preview2-shim': 0.17.9
@@ -6323,7 +6330,7 @@ snapshots:
   '@bytecodealliance/preview3-shim@0.15.1':
     dependencies:
       '@bytecodealliance/jco-node-fs': 0.3.2
-      '@bytecodealliance/preview2-shim': 0.32.2
+      '@bytecodealliance/preview2-shim': 0.32.3
 
   '@bytecodealliance/preview3-shim@0.2.2':
     dependencies:
