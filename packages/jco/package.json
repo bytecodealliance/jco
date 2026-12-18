@@ -76,7 +76,7 @@
         "prepack": "cargo xtask build release"
     },
     "dependencies": {
-        "@bytecodealliance/componentize-js": "^0.23.0",
+        "@bytecodealliance/componentize-js": "^0.25.0",
         "@bytecodealliance/componentize-js-0-19-3": "npm:@bytecodealliance/componentize-js@^0.19.3",
         "@bytecodealliance/jco-std": "^0.12.2",
         "@bytecodealliance/jco-transpile": "^0.26.0",
