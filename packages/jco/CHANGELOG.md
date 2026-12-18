@@ -1,5 +1,63 @@
 # Changelog
 
+## [1.44.0] - 2026-12-18
+
+### 🚀 Features
+
+- _(jco)_ export curated bundle and componentize entry points by @vados-cosmonic in #2618
+
+- _(jco)_ expose bundleComponentSource and nodeBuiltinPlugin as public API by @eduardomourar
+
+- _(jco)_ warn when transpiled bindings need JSPI by @vados-cosmonic
+
+### 🐛 Bug Fixes
+
+- _(jco)_ drop the wasi:sockets network noop workaround by @vados-cosmonic in #2666
+
+- _(jco)_ give componentize-js Jco's preview1 adapter by @vados-cosmonic
+
+- _(jco)_ narrow the preview1 adapter worlds by @vados-cosmonic
+
+- _(jco)_ pass a BigInt to wasi:random get-random-bytes in QuickJS by @MendyBerger in #2650
+
+- _(jco)_ treat bare perf_hooks the same as other Node builtins by @eduardomourar
+
+- _(jco)_ depend on the released transpiler by @vados-cosmonic
+
+- _(jco)_ use the workspace transpiler for accessor support by @vados-cosmonic
+
+### ⚡ Performance
+
+- _(jco)_ transpile with the sync fast path by default by @vados-cosmonic
+
+### 🎨 Styling
+
+- _(jco)_ format runtime target options by @vados-cosmonic
+
+### 🧪 Testing
+
+- _(jco)_ avoid pinning the wit-component producer version by @vados-cosmonic
+
+- _(jco)_ use the suite timeout for the http2 startup-failure test by @vados-cosmonic in #2651
+
+- _(jco)_ cover bare perf_hooks imports end to end by @vados-cosmonic in #2617
+
+- _(jco)_ use the transpiler vendor files for typegen compatibility by @vados-cosmonic
+
+- _(jco)_ restore QuickJS VFS callback and promise coverage by @vados-cosmonic in #2588
+
+### ⚙️ Miscellaneous Tasks
+
+- _(jco)_ bump jco-std to 0.12.3 by @vados-cosmonic
+
+- _(jco)_ bump preview2-shim to 0.32.3 by @vados-cosmonic
+
+- _(jco)_ bump componentize-qjs to 0.6.2 by @vados-cosmonic
+
+- _(jco)_ bump componentize-js to 0.25.0 by @vados-cosmonic
+
+- _(jco)_ update jco-transpile, jco-std and WASI shims by @vados-cosmonic
+
 ## [1.43.0] - 2026-11-30
 
 ### 🚀 Features
