@@ -1,3 +1,4 @@
+import { networkErrorCode } from "../common/network-error-code.js";
 import { WasiResource } from "../common/resource.js";
 import {
     SOCKET_DATAGRAM_STREAM_DISPOSE,
@@ -125,26 +126,8 @@ export const instanceNetwork: typeof InstanceNetworkNamespace = {
 };
 
 export const network: typeof NetworkNamespace & {
-    networkErrorCode(error: { toDebugString(): string }): NetworkNamespace.ErrorCode | undefined;
-} = {
-    Network,
-    networkErrorCode(error): NetworkNamespace.ErrorCode | undefined {
-        const payload: unknown = "payload" in error ? error.payload : undefined;
-        if (typeof payload !== "object" || payload === null || !("code" in payload)) {
-            return undefined;
-        }
-        const codes: Partial<Record<string, NetworkNamespace.ErrorCode>> = {
-            ECONNRESET: "connection-reset",
-            ECONNREFUSED: "connection-refused",
-            ECONNABORTED: "connection-aborted",
-            ETIMEDOUT: "timeout",
-            EACCES: "access-denied",
-            EPERM: "access-denied",
-            ENETUNREACH: "remote-unreachable",
-        };
-        return typeof payload.code === "string" ? codes[payload.code] : undefined;
-    },
-};
+    networkErrorCode: typeof networkErrorCode;
+} = { Network, networkErrorCode };
 
 class ResolveAddressStream
     extends WasiResource
