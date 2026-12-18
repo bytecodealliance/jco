@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.32.3] - 2026-12-18
+
+### 🐛 Bug Fixes
+
+- _(p2-shim)_ expose networkErrorCode in browser sockets by @vados-cosmonic in #2667
+
 ## [0.32.2] - 2026-12-17
 
 ### 🐛 Bug Fixes
