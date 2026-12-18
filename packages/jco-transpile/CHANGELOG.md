@@ -1,5 +1,77 @@
 # Changelog
 
+## [0.26.0] - 2026-12-17
+
+### 🚀 Features
+
+- _(transpile)_ add a streaming export to load components at runtime by @vados-cosmonic
+
+- _(transpile)_ return the JSPI requirement of transpiled bindings by @vados-cosmonic
+
+### 🐛 Bug Fixes
+
+- _(transpile)_ transpile core modules of 2^28 bytes or more by @vados-cosmonic
+
+- _(transpile)_ resolve sibling deps for WIT world metadata by @eduardomourar in #2619
+
+- _(transpile)_ reject a then export with async instantiation by @vados-cosmonic in #2610
+
+### 🚜 Refactor
+
+- _(transpile)_ build bindgen options in a browser-safe module by @vados-cosmonic
+
+### ⚡ Performance
+
+- _(transpile)_ place streamed core modules by the bindgen's ranges by @vados-cosmonic in #2643
+
+- _(transpile)_ benchmark streaming and binding plans in Chromium by @vados-cosmonic
+
+- _(transpile)_ use the sync fast path by default by @vados-cosmonic
+
+### 🧪 Testing
+
+- _(transpile)_ drop the 2^28-byte core module test by @vados-cosmonic
+
+- _(transpile)_ transpile a core module of 2^28 bytes by @vados-cosmonic
+
+- _(transpile)_ cover thread.yield and overlapping sync lifts by @vados-cosmonic in #2634
+
+- _(transpile)_ require only four-byte event alignment by @vados-cosmonic in #2629
+
+- _(transpile)_ cover misaligned waitable-set event pointers by @seunghyun-24
+
+- _(transpile)_ check that initialization tests for JSPI once by @lucasavila00
+
+- _(transpile)_ cover loading components with the streaming export by @vados-cosmonic
+
+- _(transpile)_ check task elimination with shared export adapters by @vados-cosmonic in #2597
+
+- _(transpile)_ exercise component errors on hosts without JSPI by @vados-cosmonic
+
+- _(transpile)_ check the string fixture uses its UTF-16 decoder by @vados-cosmonic
+
+- _(transpile)_ exercise the shared adapter with task creation by @vados-cosmonic
+
+- _(transpile)_ cover a core module embedded twice by @vados-cosmonic
+
+- _(transpile)_ cover installed adapters and measure export growth by @vados-cosmonic
+
+- _(transpile)_ add absolute size budgets for bundled bindings by @vados-cosmonic
+
+- _(transpile)_ type-check fixture declarations with strict settings by @vados-cosmonic
+
+- _(transpile)_ exercise WIT accessors with a Rust component by @vados-cosmonic
+
+### ⚙️ Miscellaneous Tasks
+
+- _(transpile)_ preview2-shim -> 0.32.2, preview3-shim -> 0.15.1 by @vados-cosmonic in #2664
+
+- _(transpile)_ drop unused @npmcli/run-script dev dependency by @gfx in #2635
+
+## New Contributors
+
+- @gfx made their first contribution in [#2635](https://github.com/bytecodealliance/jco/pull/2635)
+
 ## [0.25.0] - 2026-11-30
 
 ### 🚀 Features
