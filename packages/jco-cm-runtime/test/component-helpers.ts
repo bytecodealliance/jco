@@ -73,7 +73,7 @@ export function clearDeadlockCheck(component: ComponentIntrinsics) {
 export function stopStore(component: ComponentIntrinsics, error: Error) {
     component.storeTrap.error = error;
     component.storeTrap.stopped = true;
-    for (const reject of component.storeTrap.stopWaiters) {
+    for (const { reject } of component.storeTrap.stopWaiters) {
         reject(error);
     }
 }
