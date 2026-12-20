@@ -191,7 +191,10 @@ suite("Browser I/O", () => {
         const { poll, pollableCreate } = await import("../../src/browser/io.js");
         // A ready winner takes the setTimeout-deferred re-check path.
         const winner = pollableCreate({ ready: () => true, wait: () => Promise.resolve() });
-        const sibling = pollableCreate({ ready: () => false, wait: () => new Promise<void>(() => {}) });
+        const sibling = pollableCreate({
+            ready: () => false,
+            wait: () => new Promise<void>(() => {}),
+        });
 
         const result = poll.poll([winner, sibling]);
         // Dispose the sibling between the sync sweep and the deferred re-check.
