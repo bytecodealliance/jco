@@ -344,11 +344,17 @@ class Pollable extends WasiResource implements PollNamespace.Pollable {
             const markSettled = () => {
                 settled = true;
             };
+            const unusableBranch = this.#unusable.then(() => {
+                if (!settled) {
+                    this.#assertUsable();
+                }
+            });
+            // Promise.race does not mark losing members as handled. Attach a no-op
+            // catch so a later rejection of unusableBranch is not unhandled.
+            unusableBranch.catch(() => {});
             this.#wait = Promise.race([
                 Promise.resolve(this.#source.wait()).then(markSettled, markSettled),
-                this.#unusable.then(() => {
-                    if (!settled) this.#assertUsable();
-                }),
+                unusableBranch,
             ]).finally(() => {
                 this.#wait = null;
             });
