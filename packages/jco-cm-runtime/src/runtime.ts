@@ -968,7 +968,12 @@ export interface ComponentStoreTrap {
     error: Error | null;
     stopped: boolean;
     resourceTables: { handles: ResourceTable; captures: Map<number, object> }[];
-    stopWaiters: Set<(error: unknown) => void>;
+    /**
+     * Handled-rejection guard for the tracked operation's `stopped` promise.
+     *
+     * Storing it here stops a minifier from removing the catch as dead code.
+     */
+    stopWaiters: Set<{ reject: (error: unknown) => void; guard: Promise<unknown> }>;
     /**
      * A guest can own the same host object through two handles. Dropping one
      * records the object before reading its disposal hook, whose getter or

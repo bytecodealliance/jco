@@ -1,5 +1,5 @@
-// @bytecodealliance/jco-cm-runtime@0.0.3
-// generated from commit 6c27b3dbf303abdaa5126bd3e2124cf0066e1382
+// @bytecodealliance/jco-cm-runtime@0.0.4
+// generated from commit 40275239952cfb817669b77d2c7ef925d2a0a147
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -400,6 +400,238 @@ function yieldToHost() {
 }
 
 //#endregion
+//#region runtime/intrinsics/async-task/thread-operations.js
+function getCurrentThread(context, componentIdx, threadID, taskID) {
+	if (componentIdx === -1 || threadID === void 0 || threadID === null || threadID === 0) return;
+	const thread = getOrCreateAsyncState(context.lookup, componentIdx).threads.get(threadID);
+	if (!thread || taskID !== void 0 && thread.taskID() !== taskID) return;
+	return {
+		id: threadID,
+		componentIdx,
+		taskID: thread.taskID(),
+		task: thread.task(),
+		thread
+	};
+}
+function currentThreadOrThrow(context, componentIdx) {
+	const meta = readTaskRegister(context.registers, componentIdx);
+	if (!meta) throw new Error(`missing/incomplete global current thread meta for component idx [${componentIdx}]`);
+	const thread = getCurrentThread(context, meta.componentIdx, meta.threadID, meta.taskID);
+	if (!thread) throw new Error(`invalid/missing async thread [${meta.threadID}] for component idx [${componentIdx}]`);
+	return thread;
+}
+/** Implements `canon thread.yield`. */
+function asyncYield(_context, ctx) {
+	DEBUG: debugLog("[asyncYield()] args", { ctx });
+	const { componentIdx } = ctx;
+	const { thread, task } = currentThreadOrThrow(_context, componentIdx);
+	if (!task.mayBlock()) {
+		getOrCreateAsyncState(_context.lookup, componentIdx).runTickLoop();
+		return 0;
+	}
+	return thread.suspend({
+		cancellable: false,
+		readyFn: () => true
+	}).then(() => 0);
+}
+/** Implements `canon thread.index`. */
+function threadIndex(_context, componentIdx) {
+	const meta = readTaskRegister(_context.registers, componentIdx);
+	if (!meta) throw new Error("missing/incomplete global current thread meta for component idx [" + componentIdx + "]");
+	return meta.threadID;
+}
+/** Implements `canon thread.suspend`. */
+async function threadSuspend(_context, ctx) {
+	DEBUG: debugLog("[threadSuspend()] args", { ctx });
+	const { componentIdx } = ctx;
+	const { thread } = currentThreadOrThrow(_context, componentIdx);
+	await thread.suspend({
+		cancellable: false,
+		suspended: true,
+		readyFn: () => false
+	});
+	return 0;
+}
+/** Implements `canon thread.new-indirect`. */
+function threadNewIndirect(_context, ctx, startFuncIdx, context) {
+	const { componentIdx, getStartFuncTableFn } = ctx;
+	DEBUG: debugLog("[threadNewIndirect()] args", {
+		componentIdx,
+		startFuncIdx,
+		context
+	});
+	const table = getStartFuncTableFn();
+	if (!table) throw new Error("missing start function table for thread.new-indirect");
+	const tableIdx = startFuncIdx >>> 0;
+	if (tableIdx >= table.length) throw new _context.RuntimeError("thread.new-indirect: table index out of bounds");
+	const startFuncRef = table.get(tableIdx);
+	if (typeof startFuncRef !== "function") throw new _context.RuntimeError("thread.new-indirect: uninitialized table element");
+	if (!_context.start.checked.has(startFuncRef)) {
+		try {
+			new _context.start.platform.Instance(_context.start.typeCheck, { "": { f: startFuncRef } });
+		} catch (err) {
+			if (!(err instanceof _context.start.platform.LinkError)) throw err;
+			throw new _context.RuntimeError("thread.new-indirect: start function type mismatch");
+		}
+		_context.start.checked.add(startFuncRef);
+	}
+	const promisingStartFuncRef = _context.start.platform.promising(startFuncRef);
+	const { task } = currentThreadOrThrow(_context, componentIdx);
+	const newThread = task.addThread(new _context.AsyncThread({
+		componentIdx,
+		task,
+		startFn: () => promisingStartFuncRef(context)
+	}));
+	getOrCreateAsyncState(_context.lookup, componentIdx).suspendThread({
+		thread: newThread,
+		cancellable: false,
+		suspended: true,
+		readyFn: () => false,
+		onResume: () => newThread.start()
+	});
+	return newThread.id();
+}
+/** Implements `canon thread.resume-later`. */
+function threadResumeLater(_context, ctx, threadHandle) {
+	const { componentIdx } = ctx;
+	DEBUG: debugLog("[threadResumeLater()] args", {
+		componentIdx,
+		threadHandle
+	});
+	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
+	if (!cstate) throw new Error(`missing async state for component idx [${componentIdx}]`);
+	const thread = threadHandle === 0 ? void 0 : cstate.threads.get(threadHandle >>> 0);
+	if (!thread) throw new _context.RuntimeError(`unknown handle index ${threadHandle >>> 0}`);
+	if (!cstate.markThreadReady(thread)) throw new _context.RuntimeError(`thread [${threadHandle >>> 0}] is not suspended, cannot resume-later`);
+}
+/** Implements `canon thread.suspend-then-resume`. */
+function threadSuspendThenResume(_context, ctx, threadIdx) {
+	const { componentIdx } = ctx;
+	DEBUG: debugLog("[threadSuspendThenResume()] args", {
+		componentIdx,
+		threadIdx
+	});
+	const { thread } = currentThreadOrThrow(_context, componentIdx);
+	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
+	const other = threadIdx === 0 ? void 0 : cstate.threads.get(threadIdx >>> 0);
+	if (!other || other === thread || !cstate.isThreadSuspended(other)) throw new _context.RuntimeError("cannot resume thread which is not suspended");
+	const suspension = thread.suspend({
+		cancellable: false,
+		suspended: true,
+		readyFn: () => false,
+		switching: true
+	});
+	cstate.resumeThread(other);
+	return suspension.then(() => 0);
+}
+/** Implements `canon thread.yield-then-resume`. */
+function threadYieldThenResume(_context, ctx, threadIdx) {
+	const { componentIdx } = ctx;
+	DEBUG: debugLog("[threadYieldThenResume()] args", {
+		componentIdx,
+		threadIdx
+	});
+	const { thread } = currentThreadOrThrow(_context, componentIdx);
+	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
+	const other = threadIdx === 0 ? void 0 : cstate.threads.get(threadIdx >>> 0);
+	if (!other || other === thread || !cstate.isThreadSuspended(other)) throw new _context.RuntimeError("cannot resume thread which is not suspended");
+	const suspension = thread.suspend({
+		cancellable: false,
+		suspended: false,
+		readyFn: () => true,
+		switching: true
+	});
+	cstate.resumeThread(other);
+	return suspension.then(() => 0);
+}
+/** Implements `canon thread.suspend-then-promote`. */
+function threadSuspendThenPromote(_context, ctx, threadIdx) {
+	const { componentIdx } = ctx;
+	DEBUG: debugLog("[threadSuspendThenPromote()] args", {
+		componentIdx,
+		threadIdx
+	});
+	const { thread } = currentThreadOrThrow(_context, componentIdx);
+	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
+	const other = threadIdx === 0 ? void 0 : cstate.threads.get(threadIdx >>> 0);
+	if (!other) throw new _context.RuntimeError("invalid thread handle");
+	if (other === thread) throw new _context.RuntimeError("cannot resume thread which is not suspended");
+	if (cstate.isThreadReady(other)) {
+		const suspension = thread.suspend({
+			cancellable: false,
+			suspended: true,
+			readyFn: () => false,
+			switching: true
+		});
+		cstate.resumeThread(other);
+		return suspension.then(() => 0);
+	}
+	return threadSuspend(_context, ctx);
+}
+/** Implements `canon thread.yield-then-promote`. */
+function threadYieldThenPromote(_context, ctx, threadIdx) {
+	const { componentIdx } = ctx;
+	DEBUG: debugLog("[threadYieldThenPromote()] args", {
+		componentIdx,
+		threadIdx
+	});
+	const { thread } = currentThreadOrThrow(_context, componentIdx);
+	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
+	const other = threadIdx === 0 ? void 0 : cstate.threads.get(threadIdx >>> 0);
+	if (!other) throw new _context.RuntimeError("invalid thread handle");
+	if (other === thread) throw new _context.RuntimeError("cannot resume thread which is not suspended");
+	if (cstate.isThreadReady(other)) {
+		const suspension = thread.suspend({
+			cancellable: false,
+			suspended: false,
+			readyFn: () => true,
+			switching: true
+		});
+		cstate.resumeThread(other);
+		return suspension.then(() => 0);
+	}
+	return asyncYield(_context, ctx);
+}
+
+//#endregion
+//#region runtime/intrinsics/js-helper.js
+const emptyFunc = () => {};
+/** Only selected DataView users allocate this owner; emptyFunc needs no cache. */
+const initializeDataViewCache = () => ({ view: /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(0)) });
+const dataView = (context, memory) => context.view.buffer === memory.buffer ? context.view : context.view = new DataView(memory.buffer);
+/**
+* Wraps a generator function, which yields where an async function would await,
+* so that it runs synchronously until it yields a promise. A host import that
+* answers synchronously then returns synchronously, which a task that cannot
+* block (e.g. a resource destructor) requires.
+*/
+const maybeSyncGenerator = (genFn) => function(...args) {
+	const gen = genFn.apply(this, args);
+	const step = (method, value) => {
+		while (true) {
+			const { value: yielded, done } = gen[method](value);
+			if (done) return yielded;
+			if (yielded === null || typeof yielded !== "object" && typeof yielded !== "function" || typeof yielded.then !== "function") {
+				method = "next";
+				value = yielded;
+				continue;
+			}
+			return Promise.resolve(yielded).then((res) => step("next", res), (err) => step("throw", err));
+		}
+	};
+	return step("next", void 0);
+};
+/** Instantiates the module that calls a host import directly, or through JSPI when the current task may block. */
+const conditionalSuspendingHostImport = (context, module, componentIdx, fn) => new context.WebAssembly.Instance(module, { "": {
+	mayBlock: () => {
+		const saved = context.threads.registers[registerSlot(componentIdx)];
+		return (saved ? getCurrentThread(context.threads, saved.componentIdx, saved.threadID) : null)?.task.mayBlock() ?? false;
+	},
+	fast: fn,
+	slow: new context.WebAssembly.Suspending(fn)
+} }).exports.run;
+
+//#endregion
 //#region runtime/intrinsics/component/call-tracking.js
 /** Host invocation tracking owns no runtime-provider state and exposes no task objects. */
 const initializeCallTracking = (context) => {
@@ -570,7 +802,7 @@ const stopInstance = (context) => {
 	clearTimeout(storeAsyncState.deadlockCheck);
 	storeAsyncState.deadlockCheck = null;
 	for (const state of asyncState.values()) state.markTrapped(err);
-	for (const reject of storeTrap.stopWaiters) reject(err);
+	for (const { reject } of storeTrap.stopWaiters) reject(err);
 	storeTrap.stopWaiters.clear();
 	const pending = [...context.tasks.values()].flat().map((meta) => meta.task);
 	for (const task of pending) task.stop(err);
@@ -823,10 +1055,14 @@ function trackHostPromise(context, result, storeTrap, storeAsyncState, asyncStat
 	const stopped = new Promise((_, reject) => {
 		rejectStopped = reject;
 	});
-	storeTrap.stopWaiters.add(rejectStopped);
+	const waiter = {
+		reject: rejectStopped,
+		guard: stopped.catch(emptyFunc)
+	};
+	storeTrap.stopWaiters.add(waiter);
 	if (storeTrap.stopped) rejectStopped(storeTrap.error);
 	const tracked = Promise.race([result, stopped]).finally(() => {
-		storeTrap.stopWaiters.delete(rejectStopped);
+		storeTrap.stopWaiters.delete(waiter);
 		storeAsyncState.pendingHostOperations--;
 		const remaining = (byComponent.get(owner) ?? 0) - 1;
 		if (remaining > 0) byComponent.set(owner, remaining);
@@ -2073,238 +2309,6 @@ const splitInt64 = (value) => {
 const mergeInt64 = (low, high) => {
 	return BigInt(low | 0) | BigInt(high | 0) << 32n;
 };
-
-//#endregion
-//#region runtime/intrinsics/async-task/thread-operations.js
-function getCurrentThread(context, componentIdx, threadID, taskID) {
-	if (componentIdx === -1 || threadID === void 0 || threadID === null || threadID === 0) return;
-	const thread = getOrCreateAsyncState(context.lookup, componentIdx).threads.get(threadID);
-	if (!thread || taskID !== void 0 && thread.taskID() !== taskID) return;
-	return {
-		id: threadID,
-		componentIdx,
-		taskID: thread.taskID(),
-		task: thread.task(),
-		thread
-	};
-}
-function currentThreadOrThrow(context, componentIdx) {
-	const meta = readTaskRegister(context.registers, componentIdx);
-	if (!meta) throw new Error(`missing/incomplete global current thread meta for component idx [${componentIdx}]`);
-	const thread = getCurrentThread(context, meta.componentIdx, meta.threadID, meta.taskID);
-	if (!thread) throw new Error(`invalid/missing async thread [${meta.threadID}] for component idx [${componentIdx}]`);
-	return thread;
-}
-/** Implements `canon thread.yield`. */
-function asyncYield(_context, ctx) {
-	DEBUG: debugLog("[asyncYield()] args", { ctx });
-	const { componentIdx } = ctx;
-	const { thread, task } = currentThreadOrThrow(_context, componentIdx);
-	if (!task.mayBlock()) {
-		getOrCreateAsyncState(_context.lookup, componentIdx).runTickLoop();
-		return 0;
-	}
-	return thread.suspend({
-		cancellable: false,
-		readyFn: () => true
-	}).then(() => 0);
-}
-/** Implements `canon thread.index`. */
-function threadIndex(_context, componentIdx) {
-	const meta = readTaskRegister(_context.registers, componentIdx);
-	if (!meta) throw new Error("missing/incomplete global current thread meta for component idx [" + componentIdx + "]");
-	return meta.threadID;
-}
-/** Implements `canon thread.suspend`. */
-async function threadSuspend(_context, ctx) {
-	DEBUG: debugLog("[threadSuspend()] args", { ctx });
-	const { componentIdx } = ctx;
-	const { thread } = currentThreadOrThrow(_context, componentIdx);
-	await thread.suspend({
-		cancellable: false,
-		suspended: true,
-		readyFn: () => false
-	});
-	return 0;
-}
-/** Implements `canon thread.new-indirect`. */
-function threadNewIndirect(_context, ctx, startFuncIdx, context) {
-	const { componentIdx, getStartFuncTableFn } = ctx;
-	DEBUG: debugLog("[threadNewIndirect()] args", {
-		componentIdx,
-		startFuncIdx,
-		context
-	});
-	const table = getStartFuncTableFn();
-	if (!table) throw new Error("missing start function table for thread.new-indirect");
-	const tableIdx = startFuncIdx >>> 0;
-	if (tableIdx >= table.length) throw new _context.RuntimeError("thread.new-indirect: table index out of bounds");
-	const startFuncRef = table.get(tableIdx);
-	if (typeof startFuncRef !== "function") throw new _context.RuntimeError("thread.new-indirect: uninitialized table element");
-	if (!_context.start.checked.has(startFuncRef)) {
-		try {
-			new _context.start.platform.Instance(_context.start.typeCheck, { "": { f: startFuncRef } });
-		} catch (err) {
-			if (!(err instanceof _context.start.platform.LinkError)) throw err;
-			throw new _context.RuntimeError("thread.new-indirect: start function type mismatch");
-		}
-		_context.start.checked.add(startFuncRef);
-	}
-	const promisingStartFuncRef = _context.start.platform.promising(startFuncRef);
-	const { task } = currentThreadOrThrow(_context, componentIdx);
-	const newThread = task.addThread(new _context.AsyncThread({
-		componentIdx,
-		task,
-		startFn: () => promisingStartFuncRef(context)
-	}));
-	getOrCreateAsyncState(_context.lookup, componentIdx).suspendThread({
-		thread: newThread,
-		cancellable: false,
-		suspended: true,
-		readyFn: () => false,
-		onResume: () => newThread.start()
-	});
-	return newThread.id();
-}
-/** Implements `canon thread.resume-later`. */
-function threadResumeLater(_context, ctx, threadHandle) {
-	const { componentIdx } = ctx;
-	DEBUG: debugLog("[threadResumeLater()] args", {
-		componentIdx,
-		threadHandle
-	});
-	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
-	if (!cstate) throw new Error(`missing async state for component idx [${componentIdx}]`);
-	const thread = threadHandle === 0 ? void 0 : cstate.threads.get(threadHandle >>> 0);
-	if (!thread) throw new _context.RuntimeError(`unknown handle index ${threadHandle >>> 0}`);
-	if (!cstate.markThreadReady(thread)) throw new _context.RuntimeError(`thread [${threadHandle >>> 0}] is not suspended, cannot resume-later`);
-}
-/** Implements `canon thread.suspend-then-resume`. */
-function threadSuspendThenResume(_context, ctx, threadIdx) {
-	const { componentIdx } = ctx;
-	DEBUG: debugLog("[threadSuspendThenResume()] args", {
-		componentIdx,
-		threadIdx
-	});
-	const { thread } = currentThreadOrThrow(_context, componentIdx);
-	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
-	const other = threadIdx === 0 ? void 0 : cstate.threads.get(threadIdx >>> 0);
-	if (!other || other === thread || !cstate.isThreadSuspended(other)) throw new _context.RuntimeError("cannot resume thread which is not suspended");
-	const suspension = thread.suspend({
-		cancellable: false,
-		suspended: true,
-		readyFn: () => false,
-		switching: true
-	});
-	cstate.resumeThread(other);
-	return suspension.then(() => 0);
-}
-/** Implements `canon thread.yield-then-resume`. */
-function threadYieldThenResume(_context, ctx, threadIdx) {
-	const { componentIdx } = ctx;
-	DEBUG: debugLog("[threadYieldThenResume()] args", {
-		componentIdx,
-		threadIdx
-	});
-	const { thread } = currentThreadOrThrow(_context, componentIdx);
-	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
-	const other = threadIdx === 0 ? void 0 : cstate.threads.get(threadIdx >>> 0);
-	if (!other || other === thread || !cstate.isThreadSuspended(other)) throw new _context.RuntimeError("cannot resume thread which is not suspended");
-	const suspension = thread.suspend({
-		cancellable: false,
-		suspended: false,
-		readyFn: () => true,
-		switching: true
-	});
-	cstate.resumeThread(other);
-	return suspension.then(() => 0);
-}
-/** Implements `canon thread.suspend-then-promote`. */
-function threadSuspendThenPromote(_context, ctx, threadIdx) {
-	const { componentIdx } = ctx;
-	DEBUG: debugLog("[threadSuspendThenPromote()] args", {
-		componentIdx,
-		threadIdx
-	});
-	const { thread } = currentThreadOrThrow(_context, componentIdx);
-	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
-	const other = threadIdx === 0 ? void 0 : cstate.threads.get(threadIdx >>> 0);
-	if (!other) throw new _context.RuntimeError("invalid thread handle");
-	if (other === thread) throw new _context.RuntimeError("cannot resume thread which is not suspended");
-	if (cstate.isThreadReady(other)) {
-		const suspension = thread.suspend({
-			cancellable: false,
-			suspended: true,
-			readyFn: () => false,
-			switching: true
-		});
-		cstate.resumeThread(other);
-		return suspension.then(() => 0);
-	}
-	return threadSuspend(_context, ctx);
-}
-/** Implements `canon thread.yield-then-promote`. */
-function threadYieldThenPromote(_context, ctx, threadIdx) {
-	const { componentIdx } = ctx;
-	DEBUG: debugLog("[threadYieldThenPromote()] args", {
-		componentIdx,
-		threadIdx
-	});
-	const { thread } = currentThreadOrThrow(_context, componentIdx);
-	const cstate = getOrCreateAsyncState(_context.lookup, componentIdx);
-	const other = threadIdx === 0 ? void 0 : cstate.threads.get(threadIdx >>> 0);
-	if (!other) throw new _context.RuntimeError("invalid thread handle");
-	if (other === thread) throw new _context.RuntimeError("cannot resume thread which is not suspended");
-	if (cstate.isThreadReady(other)) {
-		const suspension = thread.suspend({
-			cancellable: false,
-			suspended: false,
-			readyFn: () => true,
-			switching: true
-		});
-		cstate.resumeThread(other);
-		return suspension.then(() => 0);
-	}
-	return asyncYield(_context, ctx);
-}
-
-//#endregion
-//#region runtime/intrinsics/js-helper.js
-const emptyFunc = () => {};
-/** Only selected DataView users allocate this owner; emptyFunc needs no cache. */
-const initializeDataViewCache = () => ({ view: /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(0)) });
-const dataView = (context, memory) => context.view.buffer === memory.buffer ? context.view : context.view = new DataView(memory.buffer);
-/**
-* Wraps a generator function, which yields where an async function would await,
-* so that it runs synchronously until it yields a promise. A host import that
-* answers synchronously then returns synchronously, which a task that cannot
-* block (e.g. a resource destructor) requires.
-*/
-const maybeSyncGenerator = (genFn) => function(...args) {
-	const gen = genFn.apply(this, args);
-	const step = (method, value) => {
-		while (true) {
-			const { value: yielded, done } = gen[method](value);
-			if (done) return yielded;
-			if (yielded === null || typeof yielded !== "object" && typeof yielded !== "function" || typeof yielded.then !== "function") {
-				method = "next";
-				value = yielded;
-				continue;
-			}
-			return Promise.resolve(yielded).then((res) => step("next", res), (err) => step("throw", err));
-		}
-	};
-	return step("next", void 0);
-};
-/** Instantiates the module that calls a host import directly, or through JSPI when the current task may block. */
-const conditionalSuspendingHostImport = (context, module, componentIdx, fn) => new context.WebAssembly.Instance(module, { "": {
-	mayBlock: () => {
-		const saved = context.threads.registers[registerSlot(componentIdx)];
-		return (saved ? getCurrentThread(context.threads, saved.componentIdx, saved.threadID) : null)?.task.mayBlock() ?? false;
-	},
-	fast: fn,
-	slow: new context.WebAssembly.Suspending(fn)
-} }).exports.run;
 
 //#endregion
 //#region runtime/intrinsics/string.js
