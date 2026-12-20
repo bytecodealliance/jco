@@ -302,9 +302,8 @@ class Pollable extends WasiResource implements PollNamespace.Pollable {
     #invalid = false;
     #disposed = false;
     #wait: Promise<void> | null = null;
+    #abortWait: ((error: Error) => void) | null = null;
     #disposeCallbacks: (() => void)[] = [];
-    #wakeUnusable!: () => void;
-    #unusable = new Promise<void>((resolve) => (this.#wakeUnusable = resolve));
 
     static _create(source?: Promise<void> | PollableSource) {
         const pollable = new Pollable();
@@ -338,25 +337,15 @@ class Pollable extends WasiResource implements PollNamespace.Pollable {
         // Deduplicate simultaneous waiters, but discard a completed wait so a
         // level-triggered source can be polled again after its event is consumed.
         if (!this.#wait) {
-            // Promise.race does not cancel losing branches. Skip stale callbacks so
-            // disposal does not throw once for each past block() call.
-            let settled = false;
-            const markSettled = () => {
-                settled = true;
-            };
-            const unusableBranch = this.#unusable.then(() => {
-                if (!settled) {
-                    this.#assertUsable();
-                }
-            });
-            // Promise.race does not mark losing members as handled. Attach a no-op
-            // catch so a later rejection of unusableBranch is not unhandled.
-            unusableBranch.catch(() => {});
-            this.#wait = Promise.race([
-                Promise.resolve(this.#source.wait()).then(markSettled, markSettled),
-                unusableBranch,
-            ]).finally(() => {
+            // Disposal rejects only the in-flight wait. Racing a promise that lives as
+            // long as the pollable would retain one callback per past block() call.
+            const sourceWait = Promise.resolve(this.#source.wait());
+            this.#wait = new Promise<void>((resolve, reject) => {
+                this.#abortWait = reject;
+                sourceWait.then(() => resolve(), reject);
+            }).finally(() => {
                 this.#wait = null;
+                this.#abortWait = null;
             });
         }
         return this.#wait;
@@ -375,15 +364,23 @@ class Pollable extends WasiResource implements PollNamespace.Pollable {
             return;
         }
         this.#invalid = true;
-        this.#wakeUnusable();
+        this.#abortWait?.(this.#unusableError()!);
+    }
+
+    #unusableError() {
+        if (this.#disposed) {
+            return new Error("pollable has been disposed");
+        }
+        if (this.#invalid) {
+            return new Error("pollable's parent resource has been disposed");
+        }
+        return null;
     }
 
     #assertUsable() {
-        if (this.#disposed) {
-            throw new Error("pollable has been disposed");
-        }
-        if (this.#invalid) {
-            throw new Error("pollable's parent resource has been disposed");
+        const error = this.#unusableError();
+        if (error) {
+            throw error;
         }
     }
 
@@ -392,7 +389,7 @@ class Pollable extends WasiResource implements PollNamespace.Pollable {
             return;
         }
         this.#disposed = true;
-        this.#wakeUnusable();
+        this.#abortWait?.(this.#unusableError()!);
         for (const callback of this.#disposeCallbacks.splice(0)) {
             callback();
         }
@@ -410,50 +407,35 @@ function pollList(list: Pollable[]): Uint32Array | Promise<Uint32Array> {
     if (list.length > 0xffffffff) {
         throw new Error("poll list length exceeds u32 index range");
     }
-    const ready: number[] = [];
-    for (let i = 0; i < list.length; i++) {
-        if (list[i].ready()) {
-            ready.push(i);
-        }
-    }
-    if (ready.length > 0) {
+    if (readyIndices(list).length > 0) {
         // Browser guests commonly use an immediately-ready timer alongside an
         // asynchronous Web API pollable. Yield a host task so Fetch, timers, and
         // other event sources can progress instead of starving in a sync loop.
-        return new Promise((resolve) =>
+        return new Promise((resolve, reject) =>
             setTimeout(() => {
-                resolve(new Uint32Array(sweepReady(list)));
+                // A pollable disposed during the yield rejects, as in the sync sweep,
+                // instead of throwing from the timer callback.
+                try {
+                    resolve(readyIndices(list));
+                } catch (error) {
+                    reject(error);
+                }
             }, 0),
         );
     }
     // None ready synchronously. Wait for the first to resolve via Promise.race,
     // then sweep for any others that became ready concurrently.
-    const waits = list.map((pollable) => pollable.block());
-    // Race losers are never observed again. Swallow their rejections so later
-    // disposal does not raise unhandled rejections.
-    for (const wait of waits) {
-        wait.catch(() => {});
-    }
-    return Promise.race(waits).then(() => new Uint32Array(sweepReady(list)));
+    return Promise.race(list.map((pollable) => pollable.block())).then(() => readyIndices(list));
 }
 
-/**
- * Re-checks pollables after an await.
- *
- * A pollable disposed in the meantime counts as not ready instead of throwing.
- */
-function sweepReady(list: Pollable[]): number[] {
+function readyIndices(list: Pollable[]): Uint32Array {
     const result: number[] = [];
     for (let i = 0; i < list.length; i++) {
-        try {
-            if (list[i].ready()) {
-                result.push(i);
-            }
-        } catch {
-            // Disposed: not ready.
+        if (list[i].ready()) {
+            result.push(i);
         }
     }
-    return result;
+    return new Uint32Array(result);
 }
 
 function pollOne(poll: Pollable): Promise<void> {
