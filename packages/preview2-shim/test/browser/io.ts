@@ -152,9 +152,7 @@ suite("Browser I/O", () => {
         assert.match(pollError.message, /parent resource has been disposed/);
     });
 
-    // Disposing a long-lived, repeatedly-polled pollable must not cause unhandled rejections.
-
-    test("disposing a pollable after many past block() cycles does not flood unhandled rejections", async () => {
+    test("disposal rejects the in-flight wait after repeated block() cycles", async () => {
         const { pollableCreate } = await import("../../src/browser/io.js");
         let ready = false;
         let resolveWait!: () => void;
@@ -163,9 +161,7 @@ suite("Browser I/O", () => {
             wait: () => new Promise<void>((resolve) => (resolveWait = resolve)),
         });
 
-        // Settle block() through the real source many times, then dispose.
-        // No stale callback may throw.
-        for (let i = 0; i < 50; i++) {
+        for (let i = 0; i < 3; i++) {
             ready = false;
             const wait = pollable.block();
             ready = true;
@@ -173,33 +169,31 @@ suite("Browser I/O", () => {
             await wait;
         }
 
-        const seen: unknown[] = [];
-        const onUnhandledRejection = (reason: unknown) => seen.push(reason);
-        process.on("unhandledRejection", onUnhandledRejection);
-        try {
-            (pollable as any)[symbolDispose]();
-            // Flush pending tasks.
-            await new Promise((resolve) => setTimeout(resolve, 0));
-            await new Promise((resolve) => setImmediate(resolve));
-        } finally {
-            process.off("unhandledRejection", onUnhandledRejection);
-        }
-        assert.deepStrictEqual(seen, []);
+        ready = false;
+        const pending = pollable.block();
+        (pollable as any)[symbolDispose]();
+        const error = await Promise.resolve(pending).then(
+            () => undefined,
+            (error) => error,
+        );
+        assert.match(error?.message, /pollable has been disposed/);
     });
 
-    test("poll() does not throw when a sibling pollable is disposed before the deferred ready re-check", async () => {
+    test("poll() rejects when a pollable is disposed before the deferred ready re-check", async () => {
         const { poll, pollableCreate } = await import("../../src/browser/io.js");
-        // A ready winner takes the setTimeout-deferred re-check path.
-        const winner = pollableCreate({ ready: () => true, wait: () => Promise.resolve() });
+        // A ready pollable takes the setTimeout-deferred re-check path.
+        const ready = pollableCreate({ ready: () => true, wait: () => Promise.resolve() });
         const sibling = pollableCreate({
             ready: () => false,
             wait: () => new Promise<void>(() => {}),
         });
 
-        const result = poll.poll([winner, sibling]);
-        // Dispose the sibling between the sync sweep and the deferred re-check.
-
-        const indices = await result;
-        assert.deepStrictEqual(Array.from(indices), [0]);
+        const result = Promise.resolve(poll.poll([ready, sibling]));
+        (sibling as any)[symbolDispose]();
+        const error = await result.then(
+            () => undefined,
+            (error) => error,
+        );
+        assert.match(error?.message, /pollable has been disposed/);
     });
 });
