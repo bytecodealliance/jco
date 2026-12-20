@@ -338,9 +338,17 @@ class Pollable extends WasiResource implements PollNamespace.Pollable {
         // Deduplicate simultaneous waiters, but discard a completed wait so a
         // level-triggered source can be polled again after its event is consumed.
         if (!this.#wait) {
+            // Promise.race does not cancel losing branches. Skip stale callbacks so
+            // disposal does not throw once for each past block() call.
+            let settled = false;
+            const markSettled = () => {
+                settled = true;
+            };
             this.#wait = Promise.race([
-                Promise.resolve(this.#source.wait()),
-                this.#unusable.then(() => this.#assertUsable()),
+                Promise.resolve(this.#source.wait()).then(markSettled, markSettled),
+                this.#unusable.then(() => {
+                    if (!settled) this.#assertUsable();
+                }),
             ]).finally(() => {
                 this.#wait = null;
             });
@@ -408,27 +416,38 @@ function pollList(list: Pollable[]): Uint32Array | Promise<Uint32Array> {
         // other event sources can progress instead of starving in a sync loop.
         return new Promise((resolve) =>
             setTimeout(() => {
-                const result: number[] = [];
-                for (let i = 0; i < list.length; i++) {
-                    if (list[i].ready()) {
-                        result.push(i);
-                    }
-                }
-                resolve(new Uint32Array(result));
+                resolve(new Uint32Array(sweepReady(list)));
             }, 0),
         );
     }
     // None ready synchronously. Wait for the first to resolve via Promise.race,
     // then sweep for any others that became ready concurrently.
-    return Promise.race(list.map((pollable) => pollable.block())).then(() => {
-        const result: number[] = [];
-        for (let i = 0; i < list.length; i++) {
+    const waits = list.map((pollable) => pollable.block());
+    // Race losers are never observed again. Swallow their rejections so later
+    // disposal does not raise unhandled rejections.
+    for (const wait of waits) {
+        wait.catch(() => {});
+    }
+    return Promise.race(waits).then(() => new Uint32Array(sweepReady(list)));
+}
+
+/**
+ * Re-checks pollables after an await.
+ *
+ * A pollable disposed in the meantime counts as not ready instead of throwing.
+ */
+function sweepReady(list: Pollable[]): number[] {
+    const result: number[] = [];
+    for (let i = 0; i < list.length; i++) {
+        try {
             if (list[i].ready()) {
                 result.push(i);
             }
+        } catch {
+            // Disposed: not ready.
         }
-        return new Uint32Array(result);
-    });
+    }
+    return result;
 }
 
 function pollOne(poll: Pollable): Promise<void> {

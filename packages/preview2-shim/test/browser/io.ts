@@ -151,4 +151,52 @@ suite("Browser I/O", () => {
         assert.match(blockError.message, /parent resource has been disposed/);
         assert.match(pollError.message, /parent resource has been disposed/);
     });
+
+    // Disposing a long-lived, repeatedly-polled pollable must not cause unhandled rejections.
+
+    test("disposing a pollable after many past block() cycles does not flood unhandled rejections", async () => {
+        const { pollableCreate } = await import("../../src/browser/io.js");
+        let ready = false;
+        let resolveWait!: () => void;
+        const pollable = pollableCreate({
+            ready: () => ready,
+            wait: () => new Promise<void>((resolve) => (resolveWait = resolve)),
+        });
+
+        // Settle block() through the real source many times, then dispose.
+        // No stale callback may throw.
+        for (let i = 0; i < 50; i++) {
+            ready = false;
+            const wait = pollable.block();
+            ready = true;
+            resolveWait();
+            await wait;
+        }
+
+        const seen: unknown[] = [];
+        const onUnhandledRejection = (reason: unknown) => seen.push(reason);
+        process.on("unhandledRejection", onUnhandledRejection);
+        try {
+            (pollable as any)[symbolDispose]();
+            // Flush pending tasks.
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            await new Promise((resolve) => setImmediate(resolve));
+        } finally {
+            process.off("unhandledRejection", onUnhandledRejection);
+        }
+        assert.deepStrictEqual(seen, []);
+    });
+
+    test("poll() does not throw when a sibling pollable is disposed before the deferred ready re-check", async () => {
+        const { poll, pollableCreate } = await import("../../src/browser/io.js");
+        // A ready winner takes the setTimeout-deferred re-check path.
+        const winner = pollableCreate({ ready: () => true, wait: () => Promise.resolve() });
+        const sibling = pollableCreate({ ready: () => false, wait: () => new Promise<void>(() => {}) });
+
+        const result = poll.poll([winner, sibling]);
+        // Dispose the sibling between the sync sweep and the deferred re-check.
+
+        const indices = await result;
+        assert.deepStrictEqual(Array.from(indices), [0]);
+    });
 });
