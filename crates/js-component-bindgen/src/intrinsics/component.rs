@@ -2,7 +2,6 @@
 
 use std::fmt::Write as _;
 
-use crate::intrinsics::js_helper::JsHelperIntrinsic;
 use crate::intrinsics::p3::async_future::AsyncFutureIntrinsic;
 use crate::intrinsics::p3::async_stream::AsyncStreamIntrinsic;
 use crate::intrinsics::p3::async_task::AsyncTaskIntrinsic;
@@ -322,7 +321,7 @@ impl ComponentIntrinsic {
                         // Poison every component before releasing any continuation or
                         // calling host cleanup, which can reenter the instance.
                         for (const state of {states}.values()) {{ state.markTrapped(err); }}
-                        for (const {{ reject }} of {store}.stopWaiters) {{ reject(err); }}
+                        for (const reject of {store}.stopWaiters) {{ reject(err); }}
                         {store}.stopWaiters.clear();
                         const pending = [...{tasks}.values()].flat().map(meta => meta.task);
                         for (const task of pending) {{ task.stop(err); }}
@@ -542,7 +541,6 @@ impl ComponentIntrinsic {
                 let store_async_state = render_args.require_intrinsic(Self::GlobalStoreAsyncState);
                 let symbol_dispose = render_args.require_intrinsic(Intrinsic::SymbolDispose);
                 let store = render_args.require_intrinsic(Self::GlobalStoreTrap);
-                let empty_func = render_args.require_intrinsic(JsHelperIntrinsic::EmptyFunc);
                 output.push_str(&format!(
                     r#"
                     // `componentIdx` is the instance the operation is for, if known: the one
@@ -564,13 +562,10 @@ impl ComponentIntrinsic {
                         byComponent.set(owner, (byComponent.get(owner) ?? 0) + 1);
                         let rejectStopped;
                         const stopped = new Promise((_, reject) => {{ rejectStopped = reject; }});
-                        // A race loser's rejection is unobserved. Attach a no-op catch and keep it in
-                        // the stopWaiters entry so a minifier does not remove it.
-                        const waiter = {{ reject: rejectStopped, guard: stopped.catch({empty_func}) }};
-                        {store}.stopWaiters.add(waiter);
+                        {store}.stopWaiters.add(rejectStopped);
                         if ({store}.stopped) {{ rejectStopped({store}.error); }}
                         const tracked = Promise.race([result, stopped]).finally(() => {{
-                            {store}.stopWaiters.delete(waiter);
+                            {store}.stopWaiters.delete(rejectStopped);
                             {store_async_state}.pendingHostOperations--;
                             const remaining = (byComponent.get(owner) ?? 0) - 1;
                             if (remaining > 0) {{ byComponent.set(owner, remaining); }} else {{ byComponent.delete(owner); }}
