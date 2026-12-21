@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.5] - 2026-12-20
+
+### 🐛 Bug Fixes
+
+- _(runtime)_ minifier remove unobserved promise rejection by @eduardomourar in #2673
+
 ## [0.0.4] - 2026-12-16
 
 ### 🚀 Features
