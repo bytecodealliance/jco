@@ -94,7 +94,7 @@ test.concurrent('stopping releases tasks, channels and guest-owned resources onc
     const handles = table([0, 0, 0, tableOwn + 1, 0, tableOwn + 1, 0, tableOwn + 2, tableFlag, 0, 0, 3]);
     storeTrap.resourceTables.push({ handles, captures });
     const reject = vi.fn();
-    storeTrap.stopWaiters.add({ reject, guard: Promise.resolve() });
+    storeTrap.stopWaiters.add(reject);
     const state = { markTrapped: () => order.push('trapped'), stop: () => order.push('state') };
     const task = { stop: () => order.push('task') };
     const channel = { onInstanceStop: () => order.push('channel') };

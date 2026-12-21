@@ -78,7 +78,7 @@ export const stopInstance: ComponentModule['stopInstance'] = (context) => {
     for (const state of asyncState.values()) {
         state.markTrapped(err);
     }
-    for (const { reject } of storeTrap.stopWaiters) {
+    for (const reject of storeTrap.stopWaiters) {
         reject(err);
     }
     storeTrap.stopWaiters.clear();

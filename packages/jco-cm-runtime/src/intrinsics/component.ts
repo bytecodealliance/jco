@@ -1,7 +1,6 @@
 import { withConstructorStatics } from './core/shared-class.js';
 import { onNextMacrotask } from './core/scheduling.js';
 import { isPromiseLike } from './core/promises.js';
-import { emptyFunc } from './js-helper.js';
 import type {
     ComponentModule,
     ComponentDeadlockDetail,
@@ -351,15 +350,12 @@ function trackHostPromise<T>(
     const stopped = new Promise<never>((_, reject) => {
         rejectStopped = reject;
     });
-    // A race loser's rejection is unobserved. Attach a no-op catch and keep it in
-    // the stopWaiters entry so a minifier does not remove it.
-    const waiter = { reject: rejectStopped, guard: stopped.catch(emptyFunc) };
-    storeTrap.stopWaiters.add(waiter);
+    storeTrap.stopWaiters.add(rejectStopped);
     if (storeTrap.stopped) {
         rejectStopped(storeTrap.error);
     }
     const tracked = Promise.race([result, stopped]).finally(() => {
-        storeTrap.stopWaiters.delete(waiter);
+        storeTrap.stopWaiters.delete(rejectStopped);
         storeAsyncState.pendingHostOperations--;
         const remaining = (byComponent.get(owner) ?? 0) - 1;
         if (remaining > 0) {
