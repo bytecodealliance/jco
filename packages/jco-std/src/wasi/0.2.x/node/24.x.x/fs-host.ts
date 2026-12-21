@@ -11,7 +11,10 @@ const deny = (): FsResult<never> => ({
   val: {
     name: "Error",
     code: "ERR_JCO_FS_ADAPTER_REQUIRED",
-    message: "node:fs requires an explicitly configured filesystem host provider",
+    message:
+      "node:fs requires an explicitly configured filesystem host provider " +
+      "(jco componentize's --with-nodejs-vfs-via wasi-filesystem backs it with wasi:filesystem, " +
+      "with no Node.js host required at runtime)",
   },
 });
 
