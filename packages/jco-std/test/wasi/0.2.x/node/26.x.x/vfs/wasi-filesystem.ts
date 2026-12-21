@@ -52,6 +52,73 @@ for (const custom of [false, true]) {
   });
 }
 
+test("chmod/chown/fchmod/fchown/lchown are no-ops that still validate the target", async () => {
+  await withDirectory(async (root) => {
+    const filesystem = createFilesystem({ preopens: { "/data": root } });
+    const preopens = {
+      getDirectories: () =>
+        filesystem.preopens.getDirectories() as unknown as [Descriptor, string][],
+    };
+    const vfs = createWasiVfs({ preopens });
+    const fs = vfs.create(new vfs.RealFSProvider("/data"));
+
+    fs.writeFileSync("/file", "x");
+    expect(() => fs.chmodSync("/file", 0o600)).not.toThrow();
+    expect(() => fs.chownSync("/file", 1, 1)).not.toThrow();
+    expect(() => fs.lchownSync("/file", 1, 1)).not.toThrow();
+    await expect(fs.promises.chmod("/file", 0o600)).resolves.toBeUndefined();
+    await expect(fs.promises.chown("/file", 1, 1)).resolves.toBeUndefined();
+
+    const core = createFsCore(createWasiFsHost(preopens, () => "/data"));
+    const fd = core.openSync("/data/file", "r");
+    try {
+      expect(() => core.fchmodSync(fd, 0o600)).not.toThrow();
+      expect(() => core.fchownSync(fd, 1, 1)).not.toThrow();
+    } finally {
+      core.closeSync(fd);
+    }
+
+    expect(() => fs.chmodSync("/missing", 0o600)).toThrow(
+      expect.objectContaining({ code: "ENOENT" }),
+    );
+    expect(() => core.fchmodSync(fd, 0o600)).toThrow(expect.objectContaining({ code: "EBADF" }));
+  });
+});
+
+test("stat/lstat/fstat report a stable, path-derived dev/ino instead of always 0", async () => {
+  await withDirectory(async (root) => {
+    const filesystem = createFilesystem({ preopens: { "/data": root } });
+    const preopens = {
+      getDirectories: () =>
+        filesystem.preopens.getDirectories() as unknown as [Descriptor, string][],
+    };
+    const vfs = createWasiVfs({ preopens });
+    const fs = vfs.create(new vfs.RealFSProvider("/data"));
+
+    fs.writeFileSync("/a", "a");
+    fs.writeFileSync("/b", "b");
+
+    const statA = fs.statSync("/a");
+    const statAAgain = fs.statSync("/a");
+    const statB = fs.statSync("/b");
+
+    expect(statA.ino).not.toBe(0);
+    expect(statA.dev).toBe(statAAgain.dev);
+    expect(statA.ino).toBe(statAAgain.ino);
+    expect(statA.ino).not.toBe(statB.ino);
+
+    const core = createFsCore(createWasiFsHost(preopens, () => "/data"));
+    const fd = core.openSync("/data/a", "r");
+    try {
+      const fstatA = core.fstatSync(fd);
+      expect(fstatA?.dev).toBe(statA.dev);
+      expect(fstatA?.ino).toBe(statA.ino);
+    } finally {
+      core.closeSync(fd);
+    }
+  });
+});
+
 test("node:fs routes paths across preopens and shares descriptor state", async () => {
   await withDirectory(async (root) => {
     const nested = join(root, "second");
