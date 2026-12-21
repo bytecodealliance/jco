@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.32.4] - 2026-12-21
+
+### 🐛 Bug Fixes
+
+- _(p2-shim)_ reject only in-flight pollable waits on disposal by @vados-cosmonic in #2672
+
+- _(p2-shim)_ handle unhandled rejection in pollable wait race by @eduardomourar
+
+- _(p2-shim)_ stop pollable crash on dispose after repeated polling by @eduardomourar
+
 ## [0.32.3] - 2026-12-18
 
 ### 🐛 Bug Fixes
