@@ -91,6 +91,7 @@ catalog:
   which: ^2.0.2
 
 minimumReleaseAgeExclude:
+  - '@bytecodealliance/jco@1.44.0'
   - '@bytecodealliance/jco-cm-runtime@0.0.4'
   - '@bytecodealliance/jco-std@0.12.3'
   - '@bytecodealliance/jco-transpile@0.26.0'
