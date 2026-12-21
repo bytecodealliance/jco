@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] - 2026-12-21
+
+### ⚙️ Miscellaneous Tasks
+
+- _(rolldown-plugin-jco)_ update jco to v1.44.0 by @vados-cosmonic in #2676
+
+- _(rolldown-plugin-jco)_ refresh plugin dependencies by @vados-cosmonic in #2509
+
 ## [0.2.0] - 2026-10-08
 
 ### 🧪 Testing
