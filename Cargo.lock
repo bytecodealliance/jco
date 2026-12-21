@@ -2095,18 +2095,6 @@ dependencies = [
 
 [[package]]
 name = "wasm-metadata"
-version = "0.263.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8997a297f42413bee775d73a750def062ee1ec4a6d904703cb08046c0296774d"
-dependencies = [
- "anyhow",
- "indexmap",
- "wasm-encoder 0.263.0",
- "wasmparser 0.263.0",
-]
-
-[[package]]
-name = "wasm-metadata"
 version = "0.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7835b37c16a0fb026135e368a75fd555c75329e38650fc2fb8f39bd34e2941f3"
@@ -2135,7 +2123,7 @@ dependencies = [
  "wasmprinter 0.264.0",
  "wat",
  "wit-bindgen",
- "wit-component 0.263.0",
+ "wit-component 0.264.0",
  "wit-parser 0.264.0",
 ]
 
@@ -2509,26 +2497,6 @@ dependencies = [
 
 [[package]]
 name = "wit-component"
-version = "0.263.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4189bd180353b942b788715519dff886517b540e648c6f6e5129f57429945bf7"
-dependencies = [
- "anyhow",
- "bitflags 2.13.0",
- "indexmap",
- "log",
- "serde",
- "serde_derive",
- "serde_json",
- "wasm-encoder 0.263.0",
- "wasm-metadata 0.263.0",
- "wasmparser 0.263.0",
- "wat",
- "wit-parser 0.263.0",
-]
-
-[[package]]
-name = "wit-component"
 version = "0.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "098639bb161401c9ad8b97ba20203cbb016a4b11af5fdaa10c30c6801baf16e7"
@@ -2543,6 +2511,7 @@ dependencies = [
  "wasm-encoder 0.264.0",
  "wasm-metadata 0.264.0",
  "wasmparser 0.264.0",
+ "wat",
  "wit-parser 0.264.0",
 ]
 
@@ -2621,25 +2590,6 @@ dependencies = [
 
 [[package]]
 name = "wit-parser"
-version = "0.263.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "874d6ce9db4261cb66980ab14f3da066b24292497b6f46f988c0d1b9b27913f3"
-dependencies = [
- "anyhow",
- "hashbrown 0.17.1",
- "id-arena",
- "indexmap",
- "log",
- "semver",
- "serde",
- "serde_derive",
- "serde_json",
- "unicode-ident",
- "wasmparser 0.263.0",
-]
-
-[[package]]
-name = "wit-parser"
 version = "0.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c62a5e118a3aa2d08948efed16b3ee18dfe5290bffdd8a6239f004e655c9e334"
@@ -2694,7 +2644,7 @@ dependencies = [
  "wast",
  "webidl2wit",
  "weedle",
- "wit-component 0.263.0",
+ "wit-component 0.264.0",
  "wit-encoder 0.264.0",
  "wit-parser 0.264.0",
  "xshell",
