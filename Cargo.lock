@@ -821,9 +821,9 @@ dependencies = [
  "oxc_span",
  "oxc_str",
  "semver",
- "wasm-encoder 0.263.0",
- "wasm-metadata 0.263.0",
- "wasmparser 0.263.0",
+ "wasm-encoder 0.264.0",
+ "wasm-metadata 0.264.0",
+ "wasmparser 0.264.0",
  "wasmtime-environ 49.0.2",
  "wasmtime-environ 51.0.1",
  "wat",
@@ -2054,6 +2054,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wasm-encoder"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "574848c680febb315739f766586b322da8ef271572c495ff5504c780d5de40ad"
+dependencies = [
+ "leb128fmt",
+ "wasmparser 0.264.0",
+]
+
+[[package]]
 name = "wasm-metadata"
 version = "0.259.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2084,6 +2094,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8997a297f42413bee775d73a750def062ee1ec4a6d904703cb08046c0296774d"
 dependencies = [
  "anyhow",
+ "indexmap",
+ "wasm-encoder 0.263.0",
+ "wasmparser 0.263.0",
+]
+
+[[package]]
+name = "wasm-metadata"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7835b37c16a0fb026135e368a75fd555c75329e38650fc2fb8f39bd34e2941f3"
+dependencies = [
+ "anyhow",
  "auditable-serde",
  "flate2",
  "indexmap",
@@ -2092,8 +2114,8 @@ dependencies = [
  "serde_json",
  "spdx",
  "url",
- "wasm-encoder 0.263.0",
- "wasmparser 0.263.0",
+ "wasm-encoder 0.264.0",
+ "wasmparser 0.264.0",
 ]
 
 [[package]]
@@ -2101,14 +2123,14 @@ name = "wasm-tools-js"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "wasm-encoder 0.263.0",
- "wasm-metadata 0.263.0",
- "wasmparser 0.263.0",
- "wasmprinter",
+ "wasm-encoder 0.264.0",
+ "wasm-metadata 0.264.0",
+ "wasmparser 0.264.0",
+ "wasmprinter 0.264.0",
  "wat",
  "wit-bindgen",
  "wit-component 0.263.0",
- "wit-parser 0.263.0",
+ "wit-parser 0.264.0",
 ]
 
 [[package]]
@@ -2173,6 +2195,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "wasmparser"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fef67d509e777f18cd3854c71b8ed194dec928860e306f620077d9b7c9b32224"
+dependencies = [
+ "bitflags 2.13.0",
+ "hashbrown 0.17.1",
+ "indexmap",
+ "semver",
+]
+
+[[package]]
 name = "wasmprinter"
 version = "0.263.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2181,6 +2215,17 @@ dependencies = [
  "anyhow",
  "termcolor",
  "wasmparser 0.263.0",
+]
+
+[[package]]
+name = "wasmprinter"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "919b0b7c9ec22fd71b2691218d445b736c2d3a583ed7cb388403768c0159f7bd"
+dependencies = [
+ "anyhow",
+ "termcolor",
+ "wasmparser 0.264.0",
 ]
 
 [[package]]
@@ -2235,7 +2280,7 @@ dependencies = [
  "target-lexicon",
  "wasm-encoder 0.263.0",
  "wasmparser 0.263.0",
- "wasmprinter",
+ "wasmprinter 0.263.0",
  "wasmtime-internal-component-util 51.0.1",
  "wasmtime-internal-core 51.0.1",
 ]
@@ -2277,22 +2322,22 @@ dependencies = [
 
 [[package]]
 name = "wast"
-version = "263.0.0"
+version = "264.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69d90bcf581b501aa1c358bc5dc0faa979cd375796908860ebcb6d1d70b907c7"
+checksum = "398d8ec24feb170a7225c6111ed41b3a25ed592c1fdd12671669036570352ef5"
 dependencies = [
  "bumpalo",
  "leb128fmt",
  "memchr",
  "unicode-width 0.2.2",
- "wasm-encoder 0.263.0",
+ "wasm-encoder 0.264.0",
 ]
 
 [[package]]
 name = "wat"
-version = "1.263.0"
+version = "1.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbc9c5aca783b3f1838be89f3f9937c528b90ec5faa6fb62d809726c16a7d8f7"
+checksum = "503b6b35edf5f4dd672a2a3104a377744f340d65d10d4214546fe6892f956f93"
 dependencies = [
  "wast",
 ]
@@ -2347,9 +2392,9 @@ dependencies = [
 
 [[package]]
 name = "wit-bindgen"
-version = "0.63.0"
+version = "0.64.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b85a987ab61d365382d25c7d47e26edd48941b3bf6e3fbf76eff918bc71dab06"
+checksum = "6e39ee55f27363e394170791f507cfad3e6168c0ac7bd14a243c08f410855b46"
 dependencies = [
  "wit-bindgen-rust-macro",
 ]
@@ -2377,33 +2422,44 @@ dependencies = [
 ]
 
 [[package]]
-name = "wit-bindgen-rust"
-version = "0.63.0"
+name = "wit-bindgen-core"
+version = "0.64.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84e26e13b9d972026778d2ffb7985736de116026fdc8d9464f966e12df2eb240"
+checksum = "f47b523ab185873fcbfdad6782663bbf88288a54629c54b98e469d47e8b5e72a"
+dependencies = [
+ "anyhow",
+ "heck 0.5.0",
+ "wit-parser 0.264.0",
+]
+
+[[package]]
+name = "wit-bindgen-rust"
+version = "0.64.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "060be78dcf606c34c6bdd867382a5684d9b5a1b1d458ec4e2f6681b7fafd0eb9"
 dependencies = [
  "anyhow",
  "heck 0.5.0",
  "indexmap",
  "prettyplease",
  "syn 3.0.6",
- "wasm-metadata 0.262.0",
- "wit-bindgen-core 0.63.0",
- "wit-component 0.262.0",
+ "wasm-metadata 0.264.0",
+ "wit-bindgen-core 0.64.1",
+ "wit-component 0.264.0",
 ]
 
 [[package]]
 name = "wit-bindgen-rust-macro"
-version = "0.63.0"
+version = "0.64.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16a008a0d6b4840677326beb4edbeb210a2f1b7d0183fb7cc33f466b90fd7fb6"
+checksum = "cc90abd5838a3af8dadb5555ab4cf5cc779668f7933663f8a0426e60825e839e"
 dependencies = [
  "anyhow",
  "prettyplease",
  "proc-macro2",
  "quote",
  "syn 3.0.6",
- "wit-bindgen-core 0.63.0",
+ "wit-bindgen-core 0.64.1",
  "wit-bindgen-rust",
 ]
 
@@ -2466,6 +2522,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "wit-component"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "098639bb161401c9ad8b97ba20203cbb016a4b11af5fdaa10c30c6801baf16e7"
+dependencies = [
+ "anyhow",
+ "bitflags 2.13.0",
+ "indexmap",
+ "log",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "wasm-encoder 0.264.0",
+ "wasm-metadata 0.264.0",
+ "wasmparser 0.264.0",
+ "wit-parser 0.264.0",
+]
+
+[[package]]
 name = "wit-encoder"
 version = "0.245.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2477,9 +2552,9 @@ dependencies = [
 
 [[package]]
 name = "wit-encoder"
-version = "0.263.0"
+version = "0.264.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6bbc5333d48bce7f285f9deb0a2de6221a935218ac9f79504829167e447e6016"
+checksum = "816bd22d93435c9d21ea9f174d5b40733f5ab1e59909e0932f946000f8083a3c"
 dependencies = [
  "semver",
 ]
@@ -2558,6 +2633,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "wit-parser"
+version = "0.264.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c62a5e118a3aa2d08948efed16b3ee18dfe5290bffdd8a6239f004e655c9e334"
+dependencies = [
+ "anyhow",
+ "hashbrown 0.17.1",
+ "id-arena",
+ "indexmap",
+ "log",
+ "semver",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "unicode-ident",
+ "wasmparser 0.264.0",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2589,14 +2683,14 @@ dependencies = [
  "serde",
  "serde_json",
  "structopt",
- "wasm-encoder 0.263.0",
- "wasmparser 0.263.0",
+ "wasm-encoder 0.264.0",
+ "wasmparser 0.264.0",
  "wast",
  "webidl2wit",
  "weedle",
  "wit-component 0.263.0",
- "wit-encoder 0.263.0",
- "wit-parser 0.263.0",
+ "wit-encoder 0.264.0",
+ "wit-parser 0.264.0",
  "xshell",
 ]
 
