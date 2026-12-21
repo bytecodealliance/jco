@@ -235,7 +235,12 @@ impl Guest for WasmToolsJs {
                 ..
             }
         ) {
-            wit_component::dummy_module(&resolve, world, wit_parser::ManglingAndAbi::Standard32)
+            wit_component::dummy_module(
+                &resolve,
+                world,
+                wit_parser::ManglingAndAbi::Standard32,
+                wit_component::IndexType::I32,
+            )
         } else {
             if binary.is_none() {
                 return Err(
