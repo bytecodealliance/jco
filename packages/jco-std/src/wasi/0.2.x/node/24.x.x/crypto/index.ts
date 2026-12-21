@@ -233,6 +233,12 @@ export const createSign = refuse("crypto.createSign()");
 /** Signatures belong to `crypto.subtle`. */
 export const createVerify = refuse("crypto.createVerify()");
 
+/** Signatures belong to `crypto.subtle`. */
+export const sign = refuse("crypto.sign()");
+
+/** Signatures belong to `crypto.subtle`. */
+export const verify = refuse("crypto.verify()");
+
 /** Key objects belong to `crypto.subtle`. */
 export const createPrivateKey = refuse("crypto.createPrivateKey()");
 
@@ -307,7 +313,9 @@ export default {
   randomUUID,
   scrypt,
   scryptSync,
+  sign,
   subtle,
   timingSafeEqual,
+  verify,
   webcrypto,
 };
