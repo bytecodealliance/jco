@@ -16,7 +16,31 @@ export function fileType(type: DescriptorType): FsFileType {
   }
 }
 
-export function wasiStats(stat: DescriptorStat, bigint: boolean): FsStats {
+/** Computes a 32-bit FNV-1a hash of a string. */
+function fnv1a(value: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Synthesizes a `dev`/`ino` pair from a resolved guest path.
+ *
+ * `wasi:filesystem@0.2.12` has no device or inode numbers. The same path always gives the same
+ * pair, and different paths give different pairs. Hardlinks are not detected.
+ */
+export function fileIdentity(guestRoot: string, local: string): { dev: number; ino: number } {
+  return { dev: fnv1a(guestRoot), ino: fnv1a(`${guestRoot}\u0000${local}`) };
+}
+
+export function wasiStats(
+  stat: DescriptorStat,
+  bigint: boolean,
+  identity?: { dev: number; ino: number },
+): FsStats {
   const numeric = (value: number | bigint): FsNumeric =>
     bigint ? { tag: "bigint", val: BigInt(value) } : { tag: "number", val: Number(value) };
   const nanos = (value?: Datetime): bigint =>
@@ -26,8 +50,8 @@ export function wasiStats(stat: DescriptorStat, bigint: boolean): FsStats {
   const mode =
     stat.type === "directory" ? 0o40755 : stat.type === "symbolic-link" ? 0o120777 : 0o100644;
   return {
-    dev: numeric(0),
-    ino: numeric(0),
+    dev: numeric(identity?.dev ?? 0),
+    ino: numeric(identity?.ino ?? 0),
     mode: numeric(mode),
     nlink: numeric(stat.linkCount),
     uid: numeric(0),
