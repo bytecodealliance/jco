@@ -30,8 +30,8 @@ sha1 = "0.10"
 sha2 = "0.10"
 sha3 = "0.10"
 tokio = { version = "1", features = ["rt", "sync"] }
-wasmtime = { version = "48.0.10", default-features = false, features = ["component-model", "async"] }
-wasmtime-wasi = { version = "48", default-features = false, features = ["p2"] }
+wasmtime = { version = "51.0.1", default-features = false, features = ["component-model", "async"] }
+wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }
 
 [dev-dependencies]
 anyhow = "1"
@@ -40,9 +40,9 @@ libc = "0.2"
 libtest-mimic = "0.8"
 pico-args = "0.5"
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread"] }
-wasmtime = { version = "48.0.10", default-features = false, features = ["anyhow", "cranelift", "runtime"] }
-wasmtime-wasi-http = "48"
-wat = "~1.254.0"
+wasmtime = { version = "51.0.1", default-features = false, features = ["anyhow", "cranelift", "runtime"] }
+wasmtime-wasi-http = "51"
+wat = "~1.264.0"
 
 # The runner compiles each component with Cranelift when it starts. Unoptimized, Cranelift takes
 # minutes over a StarlingMonkey-based component; optimized, seconds. These are the crates on that
