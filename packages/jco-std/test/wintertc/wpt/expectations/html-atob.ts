@@ -3,8 +3,5 @@
 import type { AreaExpectations } from "../types.js";
 
 export default {
-  "base64.any.js": {
-    comment: "test harness: fetch/data-urls/resources/base64.json is not in the WPT subset",
-    expectedFailures: ["atob() setup."],
-  },
+  "base64.any.js": {},
 } satisfies AreaExpectations;

@@ -4,8 +4,8 @@
  *
  * The GitHub codeload tarball is streamed through gunzip and a small tar reader; only entries under
  * `WPT_PATHS` are written. No git checkout is involved. The result lands in
- * `test/wintertc/wpt/.cache/`, with a `.wpt-sha` marker so a second run with the same pin is a
- * no-op.
+ * `test/wintertc/wpt/.cache/`, with a `.wpt-sha` marker naming the commit and directories, so a second
+ * run with the same ones is a no-op.
  *
  * Usage: `node scripts/fetch-wpt.mjs [--force]`
  */
@@ -20,11 +20,22 @@ import { fileURLToPath } from "node:url";
 export const WPT_SHA = "2f147eb52a5d1f098d3bcd2b3504cb3498da9e96";
 
 /** WPT directories (relative to the repository root) to extract. */
-export const WPT_PATHS = ["resources", "common", "interfaces", "encoding", "html/webappapis/atob"];
+export const WPT_PATHS = [
+  "resources",
+  "common",
+  "interfaces",
+  "encoding",
+  // `base64.json`, the test vectors of `html/webappapis/atob`.
+  "fetch/data-urls/resources",
+  "html/webappapis/atob",
+];
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE_DIR = join(PACKAGE_ROOT, "test", "wintertc", "wpt", ".cache");
 const MARKER = ".wpt-sha";
+
+/** The marker's contents: changing the commit or the directories invalidates the cache. */
+const MARKER_TEXT = [WPT_SHA, ...WPT_PATHS].join("\n");
 
 /**
  * Decide whether a path inside the WPT repository is one we want.
@@ -256,7 +267,7 @@ async function downloadInto(staging) {
 export async function fetchWpt({ force = false } = {}) {
   if (!force) {
     const current = await readFile(join(CACHE_DIR, MARKER), "utf8").catch(() => "");
-    if (current.trim() === WPT_SHA) {
+    if (current.trim() === MARKER_TEXT) {
       console.log(`WPT ${WPT_SHA} already present in ${CACHE_DIR}`);
       return;
     }
@@ -280,7 +291,7 @@ export async function fetchWpt({ force = false } = {}) {
     }
   }
 
-  await writeFile(join(staging, MARKER), `${WPT_SHA}\n`);
+  await writeFile(join(staging, MARKER), `${MARKER_TEXT}\n`);
   await rm(CACHE_DIR, { recursive: true, force: true });
   await rename(staging, CACHE_DIR);
   console.log(`Extracted ${count} files into ${CACHE_DIR}`);
