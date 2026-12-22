@@ -33,8 +33,8 @@ import { rolldown } from "rolldown";
 
 import { startPeer } from "./peer.ts";
 
-// @ts-expect-error -- plain JavaScript build script without declarations
-import { WASM_DIR, findJco, hasCommand } from "../e2e-qjs/build.mjs";
+// @ts-expect-error -- plain JavaScript module without declarations
+import { WASM_DIR, findJco, hasCommand } from "../tools.mjs";
 
 /** This directory. */
 const COMPONENT_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -356,9 +356,6 @@ async function bundleTestFile(testFile: string): Promise<Bundle> {
       // The sources import `.ts` files by their `.js` names.
       extensionAlias: { ".js": [".ts", ".js"] },
     },
-    // An external import whose bindings are all unused is dropped, so the component doesn't
-    // import it.
-    treeshake: { moduleSideEffects: (_id, external) => !external },
     plugins: [
       {
         name: "wintertc-unit-entry",

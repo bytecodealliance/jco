@@ -46,6 +46,17 @@ wac plug app.wasm --plug $WASM/wintertc-encoding.wasm -o app.composed.wasm
 wasmtime run -S p3=y -W component-model-async=y --invoke 'decode([128, 65])' app.composed.wasm
 ```
 
+`jco componentize` keeps every import of the modules it loads, and the package's index loads all of
+them. So if your world doesn't import `jco:wintertc/encoding`, either pass `--bundle`, which drops
+the modules you don't use, or import from the module you need, such as
+`@bytecodealliance/jco-std/wintertc/base64`. The other modules are `dom-exception`, `encoding` and
+`navigator`.
+`TextDecoder` always needs the import, even if you only decode UTF-8.
+
+> [!NOTE]
+> Module top-level code runs while the component is built, when imports can't be called. You can
+> create a `TextDecoder` for any encoding there, but only decode UTF-8 with it.
+
 Most APIs are compiled into your component. A few (so far, non-UTF-8 text decoding) call a
 separate component through a `jco:wintertc` interface, which you compose with yours. The components are in the package's `wasm/` directory. They import only
 WASI 0.3 interfaces (`wasi:cli`, `wasi:clocks` and `wasi:random`) that hosts provide, so composing
