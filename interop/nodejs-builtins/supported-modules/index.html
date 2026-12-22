@@ -40,7 +40,7 @@
             const path_to_root = "../../../";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "../../../searchindex-b3e2c84a.js";
+            window.path_to_searchindex_js = "../../../searchindex-6b870f11.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../../toc-ac470f22.js"></script>
@@ -195,7 +195,8 @@ compatibility suites.</p>
 Use <code>wasi/0.2.x/node/24.x.x</code> or <code>wasi/0.3.x/node/24.x.x</code> for the Node 24 modules.
 The <code>ffi</code> and <code>vfs</code> adapters use <code>node/26.x.x</code> under both previews. Portable and direct
 host-backed modules share their implementation across previews. The WASI socket, HTTP,
-TLS and filesystem transports listed below use Preview 2 resources.</p>
+TLS and filesystem transports listed below use Preview 2 resources, except the
+<code>wasi:tls</code> 0.3 client for <code>node:tls</code>, which exists only under Preview 3.</p>
 <p>When bundling, Jco selects the P3 adapters if the WIT world imports or exports a
 WASI 0.3 interface. For a world without WASI interfaces, the default is P2.
 Use <code>--with-nodejs-wasi-version 0.3.x</code> to select P3 explicitly. An existing
@@ -250,7 +251,7 @@ compatibility limits. Related submodules share their parent API page. See the
 <tr><td><a href="./string-decoder.html"><code>node:string_decoder</code></a></td><td>Guest-local streaming decoder for Node 24. Requires no WIT capability.</td></tr>
 <tr><td><a href="./test.html"><code>node:test</code></a>, <a href="./test.html"><code>node:test/reporters</code></a></td><td>Serial component tests, hooks, assertions, mocks, and reporters. No additional WIT imports. Runner requires engine <code>AbortController</code>; see the API page for engine limits.</td></tr>
 <tr><td><a href="./timers.html"><code>node:timers</code></a>, <a href="./timers.html"><code>node:timers/promises</code></a></td><td>Node 24 timer handles and promise timers over engine task scheduling; see the API page for runtime limits.</td></tr>
-<tr><td><a href="./tls.html"><code>node:tls</code></a></td><td>Encrypted sockets, contexts, and inspection over <code>jco:node/tls</code>; denied by default.</td></tr>
+<tr><td><a href="./tls.html"><code>node:tls</code></a></td><td>Encrypted sockets, contexts, and inspection over <code>jco:node/tls</code>; denied by default. Clients can instead use WASI 0.3 <code>wasi:tls</code> (<code>--with-nodejs-tls-via wasi-tls</code>).</td></tr>
 <tr><td><a href="./trace-events.html"><code>node:trace_events</code></a></td><td>Category control and real host trace capture through an explicitly mapped provider. Denied by default.</td></tr>
 <tr><td><a href="./tty.html"><code>node:tty</code></a></td><td>Node 24.20 <code>isatty</code>, <code>ReadStream</code> and <code>WriteStream</code> over the host process’s descriptors through an explicit host capability; denied by default.</td></tr>
 <tr><td><a href="./url.html"><code>node:url</code></a></td><td>Node 24 URL, URLSearchParams, URLPattern, domain and file conversions; relative file paths use optional WASI environment imports.</td></tr>

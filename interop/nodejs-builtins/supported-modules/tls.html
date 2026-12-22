@@ -40,7 +40,7 @@
             const path_to_root = "../../../";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "../../../searchindex-b3e2c84a.js";
+            window.path_to_searchindex_js = "../../../searchindex-6b870f11.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../../toc-ac470f22.js"></script>
@@ -206,8 +206,47 @@ provider throws <code>ERR_JCO_TLS_ADAPTER_REQUIRED</code> when used.</p>
 capability plus the <code>tls-callbacks</code> guest export. Cryptography, certificate parsing,
 and the TLS protocol run in the injected provider. Importing the module does not
 open sockets or read the host’s trust store.</p>
+<h2 id="selecting-the-implementation"><a class="header" href="#selecting-the-implementation">Selecting the implementation</a></h2>
+<pre><code class="language-console">jco componentize component.js --wit wit --bundle --backend quickjs \
+  --with-nodejs-tls-via wasi-tls -o component.wasm
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>Component boundary</th></tr>
+</thead>
+<tbody>
+<tr><td><code>direct</code> (default)</td><td>Typed <code>jco:node/tls@0.1.0</code>, as described below.</td></tr>
+<tr><td><code>wasi-tls</code></td><td><code>wasi:tls/client@0.3.0-draft</code>; clients only, for WASI 0.3 worlds and async QuickJS.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="clients-over-wasitls-03"><a class="header" href="#clients-over-wasitls-03">Clients over <code>wasi:tls</code> 0.3</a></h2>
+<p>With <code>wasi-tls</code>, Jco builds <code>node:tls</code> from the same core as <code>direct</code>, but
+implements its <code>jco:node/tls</code> capability inside the component with
+<code>@bytecodealliance/jco-std/wasi/0.3.x/node/24.x.x/tls/impl/wasi-tls</code>. The
+component imports <code>wasi:tls/client@0.3.0-draft</code> instead of <code>jco:node/tls</code>, and
+exports no <code>tls-callbacks</code>. The host’s connector encrypts and decrypts byte
+streams. The guest copies TLS records between those streams and a TCP socket
+from <code>node:net</code>, or the <code>socket</code> passed to <code>tls.connect</code>. This lets PostgreSQL
+clients upgrade an existing connection after <code>SSLRequest</code>. Because <code>node:net</code>
+uses <code>wasi:sockets</code>, the world must also import <code>wasi:sockets@0.2.12</code>.</p>
+<p>A blocking socket read would stop the component, and with it the copying of TLS
+records. With <code>wasi-tls</code>, <code>node:net</code> therefore polls idle connections, at most
+16 ms apart, and Jco adds an import of <code>wasi:clocks/monotonic-clock@0.3.0</code> to
+wait between polls. Connecting, accepting and writing still block the component.</p>
+<p>The host verifies the server against its own trust policy, using <code>servername</code>,
+then <code>host</code>, then the host name that the given <code>socket</code> connected to. Options that would change trust,
+client identity or protocol negotiation throw <code>ERR_JCO_UNSUPPORTED_NODE_API</code>
+instead of being ignored. These include <code>ca</code>, <code>cert</code>, <code>key</code>, <code>ALPNProtocols</code>,
+<code>checkServerIdentity</code>, <code>rejectUnauthorized: false</code>, and <code>ciphers</code>, <code>minVersion</code>
+or <code>maxVersion</code> other than Node’s defaults. So do servers, secure contexts and
+certificate or cipher inspection. <code>authorized</code> is <code>true</code> once <code>secureConnect</code> is
+emitted.</p>
 <h2 id="shared-tls-provider"><a class="header" href="#shared-tls-provider">Shared TLS provider</a></h2>
-<p><code>node:tls</code>, direct HTTPS, and secure direct HTTP/2 use <code>jco:node/tls</code>.
+<p><code>node:tls</code> with <code>direct</code>, direct HTTPS, and secure direct HTTP/2 use <code>jco:node/tls</code>.
+<code>--with-nodejs-tls-via</code> selects only the <code>node:tls</code> implementation: HTTPS and HTTP/2
+follow <code>--with-nodejs-http-via</code> and <code>--with-nodejs-http2-via</code>.
 HTTP protocols pass one-use TLS configuration handles to their transport host,
 so their WIT interfaces no longer duplicate certificate and cipher options.
 Bind those HTTP hosts to the <strong>same TLS provider instance</strong>. The native provider
