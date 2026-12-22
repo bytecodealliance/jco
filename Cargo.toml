@@ -109,7 +109,6 @@ wit-parser = { version = "0.264.0", default-features = false }
 wat = { version = "~1.264.0", default-features = false }
 
 wit-bindgen = { version = "0.64.0", default-features = false }
-wit-bindgen-core = { version = "0.64.0", default-features = false }
 
 wast = { version = "264.0.0", default-features = false, features = [ "component-model" ] }
 
