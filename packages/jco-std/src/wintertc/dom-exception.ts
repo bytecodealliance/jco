@@ -6,8 +6,11 @@
  *   every engine. `name`, `message` and `code` are accessors on the prototype, as specified.
  * - No `[Serializable]` support of our own: cloning a `DOMException` is up to the engine's
  *   `structuredClone`.
- * - `Symbol.toStringTag` is an accessor on each prototype rather than a data property.
+ * - `Symbol.toStringTag` is an accessor on each prototype rather than a data property, and the legacy
+ *   code constants are accessors on the class and its prototype. They can't be overwritten, but
+ *   aren't enumerable either.
  */
+import { toDictionary, toDOMString, toDouble } from "./internal/webidl.js";
 
 /**
  * The legacy code for an error name, from the WebIDL error names table, or 0 for names without one.
@@ -68,34 +71,133 @@ function legacyCode(name: string): number {
 
 /** An exception with a name from the WebIDL error names table. */
 export class DOMException extends Error {
-  static readonly INDEX_SIZE_ERR: number = 1;
-  static readonly DOMSTRING_SIZE_ERR: number = 2;
-  static readonly HIERARCHY_REQUEST_ERR: number = 3;
-  static readonly WRONG_DOCUMENT_ERR: number = 4;
-  static readonly INVALID_CHARACTER_ERR: number = 5;
-  static readonly NO_DATA_ALLOWED_ERR: number = 6;
-  static readonly NO_MODIFICATION_ALLOWED_ERR: number = 7;
-  static readonly NOT_FOUND_ERR: number = 8;
-  static readonly NOT_SUPPORTED_ERR: number = 9;
-  static readonly INUSE_ATTRIBUTE_ERR: number = 10;
-  static readonly INVALID_STATE_ERR: number = 11;
-  static readonly SYNTAX_ERR: number = 12;
-  static readonly INVALID_MODIFICATION_ERR: number = 13;
-  static readonly NAMESPACE_ERR: number = 14;
-  static readonly INVALID_ACCESS_ERR: number = 15;
-  static readonly VALIDATION_ERR: number = 16;
-  static readonly TYPE_MISMATCH_ERR: number = 17;
-  static readonly SECURITY_ERR: number = 18;
-  static readonly NETWORK_ERR: number = 19;
-  static readonly ABORT_ERR: number = 20;
-  static readonly URL_MISMATCH_ERR: number = 21;
-  static readonly QUOTA_EXCEEDED_ERR: number = 22;
-  static readonly TIMEOUT_ERR: number = 23;
-  static readonly INVALID_NODE_TYPE_ERR: number = 24;
-  static readonly DATA_CLONE_ERR: number = 25;
+  /** Legacy code 1. */
+  static get INDEX_SIZE_ERR(): number {
+    return 1;
+  }
 
-  private exceptionName: string;
-  private exceptionMessage: string;
+  /** Legacy code 2. */
+  static get DOMSTRING_SIZE_ERR(): number {
+    return 2;
+  }
+
+  /** Legacy code 3. */
+  static get HIERARCHY_REQUEST_ERR(): number {
+    return 3;
+  }
+
+  /** Legacy code 4. */
+  static get WRONG_DOCUMENT_ERR(): number {
+    return 4;
+  }
+
+  /** Legacy code 5. */
+  static get INVALID_CHARACTER_ERR(): number {
+    return 5;
+  }
+
+  /** Legacy code 6. */
+  static get NO_DATA_ALLOWED_ERR(): number {
+    return 6;
+  }
+
+  /** Legacy code 7. */
+  static get NO_MODIFICATION_ALLOWED_ERR(): number {
+    return 7;
+  }
+
+  /** Legacy code 8. */
+  static get NOT_FOUND_ERR(): number {
+    return 8;
+  }
+
+  /** Legacy code 9. */
+  static get NOT_SUPPORTED_ERR(): number {
+    return 9;
+  }
+
+  /** Legacy code 10. */
+  static get INUSE_ATTRIBUTE_ERR(): number {
+    return 10;
+  }
+
+  /** Legacy code 11. */
+  static get INVALID_STATE_ERR(): number {
+    return 11;
+  }
+
+  /** Legacy code 12. */
+  static get SYNTAX_ERR(): number {
+    return 12;
+  }
+
+  /** Legacy code 13. */
+  static get INVALID_MODIFICATION_ERR(): number {
+    return 13;
+  }
+
+  /** Legacy code 14. */
+  static get NAMESPACE_ERR(): number {
+    return 14;
+  }
+
+  /** Legacy code 15. */
+  static get INVALID_ACCESS_ERR(): number {
+    return 15;
+  }
+
+  /** Legacy code 16. */
+  static get VALIDATION_ERR(): number {
+    return 16;
+  }
+
+  /** Legacy code 17. */
+  static get TYPE_MISMATCH_ERR(): number {
+    return 17;
+  }
+
+  /** Legacy code 18. */
+  static get SECURITY_ERR(): number {
+    return 18;
+  }
+
+  /** Legacy code 19. */
+  static get NETWORK_ERR(): number {
+    return 19;
+  }
+
+  /** Legacy code 20. */
+  static get ABORT_ERR(): number {
+    return 20;
+  }
+
+  /** Legacy code 21. */
+  static get URL_MISMATCH_ERR(): number {
+    return 21;
+  }
+
+  /** Legacy code 22. */
+  static get QUOTA_EXCEEDED_ERR(): number {
+    return 22;
+  }
+
+  /** Legacy code 23. */
+  static get TIMEOUT_ERR(): number {
+    return 23;
+  }
+
+  /** Legacy code 24. */
+  static get INVALID_NODE_TYPE_ERR(): number {
+    return 24;
+  }
+
+  /** Legacy code 25. */
+  static get DATA_CLONE_ERR(): number {
+    return 25;
+  }
+
+  readonly #name: string;
+  readonly #message: string;
 
   /**
    * Create a `DOMException`.
@@ -107,23 +209,23 @@ export class DOMException extends Error {
     // No message is passed to `Error`, so the instance gets no own `message` property and the
     // prototype accessor below is what callers see.
     super();
-    this.exceptionName = String(name);
-    this.exceptionMessage = String(message);
+    this.#name = toDOMString(name);
+    this.#message = toDOMString(message);
   }
 
   /** The error name, such as `"AbortError"`. */
   override get name(): string {
-    return this.exceptionName;
+    return this.#name;
   }
 
   /** The message given to the constructor. */
   override get message(): string {
-    return this.exceptionMessage;
+    return this.#message;
   }
 
   /** The legacy code for `name`, or 0. */
   get code(): number {
-    return legacyCode(this.exceptionName);
+    return legacyCode(this.#name);
   }
 
   /** Legacy code 1. */
@@ -265,63 +367,50 @@ export interface QuotaExceededErrorOptions {
 
 /** A `DOMException` named `"QuotaExceededError"`, optionally with the quota and amount requested. */
 export class QuotaExceededError extends DOMException {
-  private readonly quotaValue: number | null;
-  private readonly requestedValue: number | null;
+  readonly #quota: number | null;
+  readonly #requested: number | null;
 
   /**
    * Create a `QuotaExceededError`.
    *
    * @param message - The message; defaults to the empty string.
    * @param options - `quota` and `requested`, each a finite non-negative number.
-   * @throws `RangeError` if either is negative or not finite, or `requested` is below `quota`.
+   * @throws `TypeError` if either is not finite; `RangeError` if either is negative, or `requested`
+   *   is below `quota`.
    */
   constructor(message: string = "", options?: QuotaExceededErrorOptions) {
     super(message, "QuotaExceededError");
     let quota: number | null = null;
     let requested: number | null = null;
-    if (options !== undefined && options !== null) {
-      if (options.quota !== undefined) {
-        quota = checkedAmount(options.quota, "quota");
-      }
-      if (options.requested !== undefined) {
-        requested = checkedAmount(options.requested, "requested");
-      }
+    const dictionary = toDictionary(options);
+    if (dictionary !== null) {
+      // Each member is read once, and both are converted before either is range checked.
+      const { quota: quotaMember, requested: requestedMember } = dictionary;
+      quota = quotaMember === undefined ? null : toDouble(quotaMember, "quota");
+      requested = requestedMember === undefined ? null : toDouble(requestedMember, "requested");
+    }
+    if ((quota !== null && quota < 0) || (requested !== null && requested < 0)) {
+      throw new RangeError("quota and requested must not be negative");
     }
     if (quota !== null && requested !== null && requested < quota) {
       throw new RangeError("requested must not be less than quota");
     }
-    this.quotaValue = quota;
-    this.requestedValue = requested;
+    this.#quota = quota;
+    this.#requested = requested;
   }
 
   /** The quota that was exceeded, or `null`. */
   get quota(): number | null {
-    return this.quotaValue;
+    return this.#quota;
   }
 
   /** The amount requested, or `null`. */
   get requested(): number | null {
-    return this.requestedValue;
+    return this.#requested;
   }
 
   /** `"QuotaExceededError"`. */
   override get [Symbol.toStringTag](): string {
     return "QuotaExceededError";
   }
-}
-
-/**
- * Validate a `QuotaExceededErrorOptions` member.
- *
- * @param value - The value.
- * @param name - The member name, for the message.
- * @returns The value as a number.
- * @throws `RangeError` if it is negative or not finite.
- */
-function checkedAmount(value: number, name: string): number {
-  const amount = Number(value);
-  if (!Number.isFinite(amount) || amount < 0) {
-    throw new RangeError(`${name} must be a finite, non-negative number`);
-  }
-  return amount;
 }
