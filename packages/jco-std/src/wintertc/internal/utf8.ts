@@ -1,275 +1,237 @@
 /**
- * UTF-8 encoding and decoding on plain strings and byte arrays, shared by the Fetch-family modules
- * (form-urlencoded and multipart parsing, header byte strings, body text).
+ * UTF-8 encoding and decoding, and strings built from bytes.
  *
- * Decoding follows the WHATWG Encoding standard's UTF-8 decoder: every maximal ill-formed
- * subsequence becomes one U+FFFD. Encoding first converts the string to a scalar value string
- * (lone surrogates become U+FFFD), as WebIDL `USVString` conversion does.
- *
- * Also holds the WebIDL string conversions ({@link toDOMString}, {@link toUSVString}) the API
- * classes apply to their arguments.
+ * JavaScript loops are slow in the interpreters these modules run on, so whole runs of bytes or code
+ * units are turned into strings with one `String.fromCharCode` call.
  */
 
-/** Code units per `String.fromCodePoint` call when building strings, to bound argument counts. */
+/** Code units per `String.fromCharCode` call, to bound argument counts. */
 const CHUNK = 4096;
 
 /**
- * Build a string from code points.
+ * Build a string from UTF-16 code units; bytes give a byte string (an "isomorphic decode").
  *
- * @param points - Unicode code points.
+ * @param units - The code units.
  * @returns The string.
  */
-export function stringFromCodePoints(points: number[]): string {
-  if (points.length <= CHUNK) {
-    return String.fromCodePoint(...points);
-  }
+export function stringFromCodeUnits(units: Uint8Array | Uint16Array): string {
   let out = "";
-  for (let start = 0; start < points.length; start += CHUNK) {
-    out += String.fromCodePoint(...points.slice(start, start + CHUNK));
+  for (let start = 0; start < units.length; start += CHUNK) {
+    // `Reflect.apply` reads the array directly; spreading it would iterate it first.
+    out += Reflect.apply(String.fromCharCode, null, units.subarray(start, start + CHUNK));
   }
   return out;
 }
 
-/**
- * Convert any value to a string as WebIDL's `DOMString` conversion does (ECMAScript `ToString`).
- *
- * @param value - Any value.
- * @returns The string.
- * @throws TypeError for a symbol, which `ToString` rejects.
- */
-export function toDOMString(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
-  if (typeof value === "symbol") {
-    throw new TypeError("Cannot convert a Symbol value to a string");
-  }
-  return String(value);
+/** How much of a string was encoded, and into how many bytes. */
+export interface EncodeResult {
+  read: number;
+  written: number;
 }
 
 /**
- * Convert any value to a string as WebIDL's `USVString` conversion does: `ToString`, then lone
- * surrogates become U+FFFD.
+ * UTF-8 encode `source` into `destination` until either runs out, never splitting a code point.
+ * Lone surrogates are encoded as U+FFFD.
  *
- * @param value - Any value.
- * @returns The scalar value string.
- * @throws TypeError for a symbol.
+ * @param source - The string.
+ * @param destination - The output buffer.
+ * @returns UTF-16 code units read and bytes written.
  */
-export function toUSVString(value: unknown): string {
-  return toScalarValueString(toDOMString(value));
-}
-
-/**
- * Convert a string to a scalar value string: lone surrogates become U+FFFD.
- *
- * @param input - Any string.
- * @returns The string with every lone surrogate replaced.
- */
-export function toScalarValueString(input: string): string {
-  // Fast path: most strings have no surrogates at all.
-  let hasSurrogate = false;
-  for (let i = 0; i < input.length; i++) {
-    const unit = input.charCodeAt(i);
-    if (unit >= 0xd800 && unit <= 0xdfff) {
-      hasSurrogate = true;
-      break;
+export function utf8EncodeInto(source: string, destination: Uint8Array): EncodeResult {
+  const length = source.length;
+  const capacity = destination.length;
+  let read = 0;
+  let written = 0;
+  while (read < length) {
+    const unit = source.charCodeAt(read);
+    if (unit < 0x80) {
+      if (written >= capacity) {
+        break;
+      }
+      destination[written++] = unit;
+      read++;
+      continue;
     }
-  }
-  if (!hasSurrogate) {
-    return input;
-  }
 
-  const points: number[] = [];
-  let i = 0;
-  while (i < input.length) {
-    const point = input.codePointAt(i) ?? 0xfffd;
-    if (point >= 0xd800 && point <= 0xdfff) {
-      points.push(0xfffd);
-      i += 1;
-    } else {
-      points.push(point);
-      i += point > 0xffff ? 2 : 1;
-    }
-  }
-  return stringFromCodePoints(points);
-}
-
-/**
- * Encode a string as UTF-8. Lone surrogates are encoded as U+FFFD.
- *
- * @param input - The string to encode.
- * @returns The UTF-8 bytes.
- */
-export function utf8Encode(input: string): Uint8Array {
-  // Worst case is three bytes per UTF-16 code unit.
-  const out = new Uint8Array(input.length * 3);
-  let length = 0;
-  let i = 0;
-  while (i < input.length) {
-    let point = input.codePointAt(i) ?? 0xfffd;
-    i += point > 0xffff ? 2 : 1;
+    let point = source.codePointAt(read) ?? 0xfffd;
+    const units = point > 0xffff ? 2 : 1;
     if (point >= 0xd800 && point <= 0xdfff) {
       point = 0xfffd;
     }
 
-    if (point < 0x80) {
-      out[length++] = point;
-    } else if (point < 0x800) {
-      out[length++] = 0xc0 | (point >> 6);
-      out[length++] = 0x80 | (point & 0x3f);
+    if (point < 0x800) {
+      if (written + 2 > capacity) {
+        break;
+      }
+      destination[written++] = 0xc0 | (point >> 6);
     } else if (point < 0x10000) {
-      out[length++] = 0xe0 | (point >> 12);
-      out[length++] = 0x80 | ((point >> 6) & 0x3f);
-      out[length++] = 0x80 | (point & 0x3f);
+      if (written + 3 > capacity) {
+        break;
+      }
+      destination[written++] = 0xe0 | (point >> 12);
+      destination[written++] = 0x80 | ((point >> 6) & 0x3f);
     } else {
-      out[length++] = 0xf0 | (point >> 18);
-      out[length++] = 0x80 | ((point >> 12) & 0x3f);
-      out[length++] = 0x80 | ((point >> 6) & 0x3f);
-      out[length++] = 0x80 | (point & 0x3f);
+      if (written + 4 > capacity) {
+        break;
+      }
+      destination[written++] = 0xf0 | (point >> 18);
+      destination[written++] = 0x80 | ((point >> 12) & 0x3f);
+      destination[written++] = 0x80 | ((point >> 6) & 0x3f);
     }
+    destination[written++] = 0x80 | (point & 0x3f);
+    read += units;
   }
-  return out.slice(0, length);
+  return { read, written };
 }
 
-/**
- * Decode UTF-8 bytes, replacing malformed sequences with U+FFFD. A leading byte order mark is
- * removed when `stripBom` is true ("UTF-8 decode") and kept otherwise ("UTF-8 decode without BOM").
- *
- * @param bytes - The bytes to decode.
- * @param stripBom - Whether to drop a leading EF BB BF.
- * @returns The decoded string.
- */
-export function utf8Decode(bytes: Uint8Array, stripBom: boolean): string {
-  let i = 0;
-  if (
-    stripBom &&
-    bytes.length >= 3 &&
-    bytes[0] === 0xef &&
-    bytes[1] === 0xbb &&
-    bytes[2] === 0xbf
-  ) {
-    i = 3;
-  }
+/** The WHATWG streaming UTF-8 decoder: every maximal ill-formed subsequence is one error. */
+export class Utf8Decoder {
+  /** Continuation bytes still needed, the code point so far, and the next byte's allowed range. */
+  #needed: number = 0;
+  #point: number = 0;
+  #lower: number = 0x80;
+  #upper: number = 0xbf;
 
-  const points: number[] = [];
-  let out = "";
+  /**
+   * Decode the next chunk. A byte order mark is decoded like any other character.
+   *
+   * @param bytes - The bytes of this chunk.
+   * @param flush - Whether this is the end of the stream.
+   * @param fatal - Whether malformed input throws instead of becoming U+FFFD.
+   * @returns The decoded text.
+   * @throws `TypeError` on malformed input when `fatal`.
+   */
+  decode(bytes: Uint8Array, flush: boolean, fatal: boolean): string {
+    const length = bytes.length;
+    let out = "";
+    // Code units of the current stretch of non-ASCII text; room for one extra surrogate pair.
+    let units: Uint16Array | null = null;
+    let count = 0;
+    let i = 0;
 
-  // The WHATWG UTF-8 decoder state: how many continuation bytes are still needed, the code point
-  // built so far, and the allowed range for the next continuation byte.
-  let needed = 0;
-  let seen = 0;
-  let point = 0;
-  let lower = 0x80;
-  let upper = 0xbf;
+    while (i < length) {
+      if (this.#needed === 0) {
+        // Append a run of ASCII bytes with one call.
+        const start = i;
+        while (i < length && (bytes[i] as number) < 0x80) {
+          i++;
+        }
+        if (i > start) {
+          if (units !== null && i - start < 16 && count + i - start <= CHUNK) {
+            // Too short to be worth its own string.
+            for (let at = start; at < i; at++) {
+              units[count++] = bytes[at] as number;
+            }
+          } else {
+            if (units !== null && count > 0) {
+              out += stringFromCodeUnits(units.subarray(0, count));
+              count = 0;
+            }
+            out += stringFromCodeUnits(bytes.subarray(start, i));
+          }
+          if (i >= length) {
+            break;
+          }
+        }
+      }
 
-  while (i < bytes.length) {
-    const byte = bytes[i] ?? 0;
-
-    if (needed === 0) {
-      i++;
-      if (byte <= 0x7f) {
-        points.push(byte);
-      } else if (byte >= 0xc2 && byte <= 0xdf) {
-        needed = 1;
-        point = byte & 0x1f;
-      } else if (byte >= 0xe0 && byte <= 0xef) {
-        if (byte === 0xe0) {
-          lower = 0xa0;
+      units ??= new Uint16Array(CHUNK + 2);
+      const byte = bytes[i] as number;
+      if (this.#needed === 0) {
+        i++;
+        if (!this.#start(byte)) {
+          units[count++] = malformed(fatal);
         }
-        if (byte === 0xed) {
-          upper = 0x9f;
-        }
-        needed = 2;
-        point = byte & 0xf;
-      } else if (byte >= 0xf0 && byte <= 0xf4) {
-        if (byte === 0xf0) {
-          lower = 0x90;
-        }
-        if (byte === 0xf4) {
-          upper = 0x8f;
-        }
-        needed = 3;
-        point = byte & 0x7;
+      } else if (byte < this.#lower || byte > this.#upper) {
+        // Malformed: report it and reprocess this byte as a fresh lead byte.
+        this.reset();
+        units[count++] = malformed(fatal);
       } else {
-        points.push(0xfffd);
+        i++;
+        this.#lower = 0x80;
+        this.#upper = 0xbf;
+        this.#point = (this.#point << 6) | (byte & 0x3f);
+        this.#needed--;
+        if (this.#needed === 0) {
+          const point = this.#point;
+          if (point > 0xffff) {
+            units[count++] = 0xd7c0 + (point >> 10);
+            units[count++] = 0xdc00 | (point & 0x3ff);
+          } else {
+            units[count++] = point;
+          }
+        }
       }
-    } else if (byte < lower || byte > upper) {
-      // Malformed: emit U+FFFD and reprocess this byte as a fresh lead byte.
-      needed = 0;
-      seen = 0;
-      point = 0;
-      lower = 0x80;
-      upper = 0xbf;
-      points.push(0xfffd);
+
+      if (count >= CHUNK) {
+        out += stringFromCodeUnits(units.subarray(0, count));
+        count = 0;
+      }
+    }
+
+    if (units !== null && count > 0) {
+      out += stringFromCodeUnits(units.subarray(0, count));
+    }
+    if (flush && this.#needed !== 0) {
+      this.reset();
+      out += String.fromCharCode(malformed(fatal));
+    }
+    return out;
+  }
+
+  /**
+   * Begin a multi-byte sequence.
+   *
+   * @param byte - The lead byte, 0x80 or above.
+   * @returns Whether it is a valid lead byte.
+   */
+  #start(byte: number): boolean {
+    if (byte >= 0xc2 && byte <= 0xdf) {
+      this.#needed = 1;
+      this.#point = byte & 0x1f;
+    } else if (byte >= 0xe0 && byte <= 0xef) {
+      if (byte === 0xe0) {
+        this.#lower = 0xa0;
+      }
+      if (byte === 0xed) {
+        this.#upper = 0x9f;
+      }
+      this.#needed = 2;
+      this.#point = byte & 0xf;
+    } else if (byte >= 0xf0 && byte <= 0xf4) {
+      if (byte === 0xf0) {
+        this.#lower = 0x90;
+      }
+      if (byte === 0xf4) {
+        this.#upper = 0x8f;
+      }
+      this.#needed = 3;
+      this.#point = byte & 0x7;
     } else {
-      i++;
-      lower = 0x80;
-      upper = 0xbf;
-      point = (point << 6) | (byte & 0x3f);
-      seen++;
-      if (seen === needed) {
-        points.push(point);
-        needed = 0;
-        seen = 0;
-        point = 0;
-      }
+      return false;
     }
+    return true;
+  }
 
-    if (points.length >= CHUNK) {
-      out += String.fromCodePoint(...points);
-      points.length = 0;
-    }
+  /** Forget any partial sequence. */
+  reset(): void {
+    this.#needed = 0;
+    this.#point = 0;
+    this.#lower = 0x80;
+    this.#upper = 0xbf;
   }
-  if (needed !== 0) {
-    points.push(0xfffd);
-  }
-  return out + String.fromCodePoint(...points);
 }
 
 /**
- * Concatenate byte arrays.
+ * Handle malformed input: throw when fatal, otherwise replace it.
  *
- * @param chunks - The arrays, in order.
- * @returns One array holding all of their bytes.
+ * @param fatal - Whether malformed input throws.
+ * @returns U+FFFD.
+ * @throws `TypeError` when `fatal`.
  */
-export function concatBytes(chunks: Uint8Array[]): Uint8Array {
-  let total = 0;
-  for (const chunk of chunks) {
-    total += chunk.length;
+function malformed(fatal: boolean): number {
+  if (fatal) {
+    throw new TypeError("The encoded data was not valid for encoding utf-8");
   }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return out;
-}
-
-/**
- * Convert a string whose code units are all at most 0xFF (a byte string) to bytes.
- *
- * @param input - The byte string.
- * @returns One byte per code unit.
- */
-export function byteStringToBytes(input: string): Uint8Array {
-  const out = new Uint8Array(input.length);
-  for (let i = 0; i < input.length; i++) {
-    out[i] = input.charCodeAt(i) & 0xff;
-  }
-  return out;
-}
-
-/**
- * Convert bytes to a byte string (one code unit per byte, an "isomorphic decode").
- *
- * @param bytes - The bytes.
- * @returns The byte string.
- */
-export function bytesToByteString(bytes: Uint8Array): string {
-  const points: number[] = [];
-  for (let i = 0; i < bytes.length; i++) {
-    points.push(bytes[i] ?? 0);
-  }
-  return stringFromCodePoints(points);
+  return 0xfffd;
 }

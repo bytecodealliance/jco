@@ -31,6 +31,10 @@ adapters to install: import the APIs and use them.
 - **No top-level side effects:** module scope may only import, export and declare. Lazily create
   shared state inside functions. A stateless singleton (such as `navigator`) may be created at
   module scope as `/* @__PURE__ */ new X()`, with a comment saying why it is harmless.
+- **No imports called in constructors:** users construct objects at module scope too. Call WASI and
+  `jco:wintertc` imports from the methods that need them.
+- **Think of interpreters.** A JavaScript loop over every byte is slow in QuickJS. Prefer engine
+  built-ins where available, with a tested fallback, and build strings from whole runs of bytes.
 - **No `static` blocks** or other code that runs when a class is defined: bundlers then keep the
   class, and its component imports, even when it is unused. In particular `Symbol.toStringTag` is a
   prototype getter rather than WebIDL's data property (a known deviation for every class).
