@@ -3,7 +3,7 @@
 use wasmtime::component::{HasData, Linker, ResourceTable};
 use wasmtime_wasi::WasiCtx;
 
-use crate::{Grants, KdfPool, Limits, bindings::jco::node};
+use crate::{Grants, KdfPool, Limits, bindings::jco::node, hosts::zlib::OpenEngines};
 
 /// Per-store state for `jco:node`.
 ///
@@ -13,6 +13,7 @@ pub struct NodeCtx {
     pub grants: Grants,
     pub limits: Limits,
     pub kdf_pool: KdfPool,
+    pub(crate) zlib_engines: OpenEngines,
 }
 
 impl NodeCtx {
@@ -88,5 +89,6 @@ impl HasData for Node {
 pub fn add_to_linker<T: NodeView + 'static>(linker: &mut Linker<T>) -> wasmtime::Result<()> {
     node::console::add_to_linker::<_, Node>(linker, T::node)?;
     node::crypto_kdf::add_to_linker::<_, Node>(linker, T::node)?;
+    node::zlib::add_to_linker::<_, Node>(linker, T::node)?;
     Ok(())
 }

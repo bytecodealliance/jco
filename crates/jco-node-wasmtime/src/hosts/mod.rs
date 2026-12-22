@@ -3,6 +3,8 @@
 mod color;
 pub mod console;
 pub mod crypto_kdf;
+mod number;
+pub mod zlib;
 
 /// Refuse a host function's call unless `capability` was granted, with the error Jco's default
 /// provider raises for that interface. For functions returning `wasmtime::Result<Result<_, E>>`
