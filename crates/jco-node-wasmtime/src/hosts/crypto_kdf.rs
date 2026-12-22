@@ -5,7 +5,10 @@
 //! workers, and waits its turn: a derivation cannot be interrupted, and one whose guest has gone
 //! away still runs to its end.
 
-use std::{sync::LazyLock, thread::available_parallelism};
+use std::{
+    sync::{Arc, LazyLock},
+    thread::available_parallelism,
+};
 
 use hmac::Hmac;
 use sha2::Digest;
@@ -25,10 +28,45 @@ type KdfResult = wasmtime::Result<Result<Vec<u8>, Error>>;
 /// The most `info` Node lets HKDF mix in.
 const MAX_INFO: usize = 1024;
 
-/// How many derivations run at once, which also bounds what they hold in memory together. It
-/// bounds the whole host's CPU, so no one instance's limits can size it.
-static DERIVATIONS: LazyLock<Semaphore> =
-    LazyLock::new(|| Semaphore::new(available_parallelism().map_or(1, usize::from)));
+/// The most derivations the default pool runs at once, which holds scrypt to 2 GiB in total under
+/// the default memory limit.
+const MAX_DEFAULT_CONCURRENCY: usize = 8;
+
+/// Bounds how many derivations run at once, and so the CPU and memory they use together.
+///
+/// Clones share the bound. The default is one pool for the whole process, of half the available
+/// cores and at most eight. A derivation cannot be interrupted, so guests that share a pool can
+/// make each other wait: give each tenant its own pool to keep them apart.
+#[derive(Debug, Clone)]
+pub struct KdfPool(Arc<Semaphore>);
+
+impl KdfPool {
+    /// Create a pool that runs up to `concurrency` derivations at once, and at least one.
+    pub fn new(concurrency: usize) -> Self {
+        Self(Arc::new(Semaphore::new(concurrency.clamp(1, Semaphore::MAX_PERMITS))))
+    }
+
+    /// Run one derivation on a blocking thread, once there is room for it.
+    async fn derive(&self, work: impl FnOnce() -> Result<Vec<u8>, Error> + Send + 'static) -> KdfResult {
+        let turn = self.0.clone().acquire_owned().await?;
+        Ok(tokio::task::spawn_blocking(move || {
+            // Held until the work ends, not until the guest stops waiting for it.
+            let _turn = turn;
+            work()
+        })
+        .await?)
+    }
+}
+
+impl Default for KdfPool {
+    fn default() -> Self {
+        static SHARED: LazyLock<KdfPool> = LazyLock::new(|| {
+            let cores = available_parallelism().map_or(1, usize::from);
+            KdfPool::new((cores / 2).min(MAX_DEFAULT_CONCURRENCY))
+        });
+        SHARED.clone()
+    }
+}
 
 fn coded(name: &str, code: &str, message: impl Into<String>) -> Error {
     NodeError::coded(name, code, message).into()
@@ -189,17 +227,6 @@ fn scrypt(
     Ok(output)
 }
 
-/// Run one derivation on a blocking thread, once there is room for it.
-async fn derive(work: impl FnOnce() -> Result<Vec<u8>, Error> + Send + 'static) -> KdfResult {
-    let turn = DERIVATIONS.acquire().await?;
-    Ok(tokio::task::spawn_blocking(move || {
-        // Held until the work ends, not until the guest stops waiting for it.
-        let _turn = turn;
-        work()
-    })
-    .await?)
-}
-
 impl Host for NodeCtxView<'_> {
     async fn pbkdf2(
         &mut self,
@@ -211,13 +238,13 @@ impl Host for NodeCtxView<'_> {
     ) -> KdfResult {
         require!(self, Capability::CryptoKdf);
         let limits = self.ctx.limits.kdf.clone();
-        derive(move || pbkdf2(&password, &salt, iterations, length, &digest, &limits)).await
+        self.ctx.kdf_pool.derive(move || pbkdf2(&password, &salt, iterations, length, &digest, &limits)).await
     }
 
     async fn hkdf(&mut self, digest: String, key: Vec<u8>, salt: Vec<u8>, info: Vec<u8>, length: u32) -> KdfResult {
         require!(self, Capability::CryptoKdf);
         // Cheap for most keys, but the key and salt are hashed whole and can be any size.
-        derive(move || hkdf(&digest, &key, &salt, &info, length)).await
+        self.ctx.kdf_pool.derive(move || hkdf(&digest, &key, &salt, &info, length)).await
     }
 
     async fn scrypt(
@@ -232,7 +259,10 @@ impl Host for NodeCtxView<'_> {
     ) -> KdfResult {
         require!(self, Capability::CryptoKdf);
         let limits = self.ctx.limits.kdf.clone();
-        derive(move || scrypt(&password, &salt, length, cost, block_size, parallelization, maxmem, &limits)).await
+        self.ctx
+            .kdf_pool
+            .derive(move || scrypt(&password, &salt, length, cost, block_size, parallelization, maxmem, &limits))
+            .await
     }
 }
 
@@ -307,15 +337,15 @@ mod tests {
         }
 
         // The host's ceiling counts every block of output, so a longer key gets fewer iterations.
-        let (code, message) = refusal(pbkdf2(b"p", b"s", (1 << 26) + 1, 32, "sha256"));
+        let (code, message) = refusal(pbkdf2(b"p", b"s", (1 << 22) + 1, 32, "sha256"));
         assert_eq!(code, "ERR_OUT_OF_RANGE");
         assert_eq!(
             message,
-            "The value of \"iterations\" is out of range. It must be <= 67108864 for a key of 32 bytes. \
-             Received 67108865"
+            "The value of \"iterations\" is out of range. It must be <= 4194304 for a key of 32 bytes. \
+             Received 4194305"
         );
-        assert_eq!(refusal(pbkdf2(b"p", b"s", (1 << 25) + 1, 33, "sha256")).0, "ERR_OUT_OF_RANGE");
-        assert_eq!(refusal(pbkdf2(b"p", b"s", (1 << 25) + 1, 65, "sha512")).0, "ERR_OUT_OF_RANGE");
+        assert_eq!(refusal(pbkdf2(b"p", b"s", (1 << 21) + 1, 33, "sha256")).0, "ERR_OUT_OF_RANGE");
+        assert_eq!(refusal(pbkdf2(b"p", b"s", (1 << 21) + 1, 65, "sha512")).0, "ERR_OUT_OF_RANGE");
 
         let (code, message) = refusal(pbkdf2(b"p", b"s", 1, u32::MAX, "sha256"));
         assert_eq!(code, "ERR_OUT_OF_RANGE");
@@ -394,8 +424,22 @@ mod tests {
 
     #[tokio::test]
     async fn derivations_run_off_the_async_workers() {
-        let key = derive(|| pbkdf2(b"password", b"salt", 1, 20, "sha1")).await.unwrap().unwrap();
+        let pool = KdfPool::new(1);
+        let key = pool.derive(|| pbkdf2(b"password", b"salt", 1, 20, "sha1")).await.unwrap().unwrap();
         assert_eq!(hex(&key), "0c60c80f961f0e71f3a9b524af6012062fe037a6");
-        assert_eq!(DERIVATIONS.available_permits(), available_parallelism().map_or(1, usize::from));
+        assert_eq!(pool.0.available_permits(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_full_pool_holds_up_only_its_own_guests() {
+        let busy = KdfPool::new(1);
+        let _turn = busy.0.acquire().await.unwrap();
+        let waiting = busy.clone();
+        let mut waiting = std::pin::pin!(waiting.derive(|| Ok(vec![1])));
+        tokio::select! {
+            biased;
+            _ = &mut waiting => panic!("the pool has no room"),
+            key = async { KdfPool::new(1).derive(|| Ok(vec![2])).await } => assert_eq!(key.unwrap().unwrap(), [2]),
+        }
     }
 }

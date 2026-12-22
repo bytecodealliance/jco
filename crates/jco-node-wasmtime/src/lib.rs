@@ -15,6 +15,7 @@ pub mod limits;
 pub mod state;
 
 pub use ctx::{NodeCtx, NodeCtxView, NodeView, add_to_linker};
+pub use hosts::crypto_kdf::KdfPool;
 pub use limits::Limits;
 pub use state::{Capability, Grants};
 

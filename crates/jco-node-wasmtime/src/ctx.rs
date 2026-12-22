@@ -3,7 +3,7 @@
 use wasmtime::component::{HasData, Linker, ResourceTable};
 use wasmtime_wasi::WasiCtx;
 
-use crate::{Grants, Limits, bindings::jco::node};
+use crate::{Grants, KdfPool, Limits, bindings::jco::node};
 
 /// Per-store state for `jco:node`.
 ///
@@ -12,17 +12,24 @@ use crate::{Grants, Limits, bindings::jco::node};
 pub struct NodeCtx {
     pub grants: Grants,
     pub limits: Limits,
+    pub kdf_pool: KdfPool,
 }
 
 impl NodeCtx {
     /// Create the state for a store whose guest may use the interfaces in `grants`.
     pub fn new(grants: Grants) -> Self {
-        Self { grants, limits: Limits::default() }
+        Self { grants, ..Self::default() }
     }
 
     /// Override the limits applied to the guest's calls.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
+        self
+    }
+
+    /// Run the guest's key derivations in `pool` instead of the one the process shares.
+    pub fn with_kdf_pool(mut self, pool: KdfPool) -> Self {
+        self.kdf_pool = pool;
         self
     }
 }

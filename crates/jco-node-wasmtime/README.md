@@ -10,8 +10,9 @@ Like `wasmtime-wasi`, it is a library for an existing embedding, not a runtime o
 
 Grants are checked on each host call.
 KDFs enforce Node argument ranges and the limits in `Limits::kdf`, which bound key length, PBKDF2 work, and scrypt memory and work.
-A process-wide semaphore bounds active derivations to the number of available cores.
-A derivation that has started runs to completion if its guest is dropped.
+A derivation that has started runs to completion, even if its guest is dropped.
+A `KdfPool` bounds how many run at once, by default one pool for the process with half its cores and at most eight.
+Give each tenant its own pool with `NodeCtx::with_kdf_pool` to keep one from holding up another.
 
 ## Add to an embedding
 
@@ -62,6 +63,6 @@ cargo test --locked
 ```
 
 `test-jco-node-run` is the Cargo integration-test target for the conformance harness.
-It starts Vitest, which componentizes the Jco console fixture and calls its exports in subprocesses with and without the console grant.
+It starts Vitest, which componentizes the `node:console` and `node:crypto` fixtures and calls their exports in subprocesses with and without grants.
 Run the harness on its own with `cargo test --locked --test test-jco-node-run`.
 Set `JCO_DIR` to use a different built Jco checkout.
