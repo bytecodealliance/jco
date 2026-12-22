@@ -5,7 +5,7 @@
  * component (Firefox's `encoding_rs`), so a component that decodes them imports
  * `jco:wintertc/encoding@0.1.0` and must be composed with `wintertc-encoding.wasm`.
  */
-import { decode, free, lookup } from "jco:wintertc/encoding@0.1.0";
+import { decode, free } from "jco:wintertc/encoding@0.1.0";
 
 /** A stateful decoder for one non-UTF-8 encoding, as created for one `TextDecoder`. */
 export abstract class LegacyDecoder {
@@ -28,16 +28,14 @@ export abstract class LegacyDecoder {
  * @param fatal - Whether malformed input throws instead of producing U+FFFD.
  * @param ignoreBOM - Whether a leading byte order mark (UTF-16 only) is kept in the output.
  * @returns The decoder.
- * @throws `RangeError` if the component doesn't know `encoding`.
  */
 export function openLegacyDecoder(
   encoding: string,
   fatal: boolean,
   ignoreBOM: boolean,
 ): LegacyDecoder {
-  if (lookup(encoding) === "") {
-    throw new RangeError(`The encoding "${encoding}" is not supported`);
-  }
+  // Don't call the component here: imports can't be called while a component is being built, which
+  // is when a `TextDecoder` at module scope is constructed.
   return new ComponentDecoder(encoding, fatal, ignoreBOM);
 }
 

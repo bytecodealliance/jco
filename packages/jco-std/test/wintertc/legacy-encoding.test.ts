@@ -3,12 +3,19 @@ import { describe, expect, test } from "vitest";
 
 import { TextDecoder } from "../../src/wintertc/encoding.js";
 
+// Module scope is evaluated while the component is built, when imports can't be called.
+const moduleScopeDecoder = new TextDecoder("latin1");
+
 describe("TextDecoder with encodings other than UTF-8", () => {
   test("decodes single-byte encodings, resolving labels", () => {
     const decoder = new TextDecoder("latin1");
     expect(decoder.encoding).toBe("windows-1252");
     expect(decoder.decode(new Uint8Array([0x48, 0xe9, 0x80]))).toBe("Hé€");
     expect(new TextDecoder("koi8-r").decode(new Uint8Array([0xc1, 0xc2]))).toBe("аб");
+  });
+
+  test("can be constructed at module scope", () => {
+    expect(moduleScopeDecoder.decode(new Uint8Array([0x80]))).toBe("€");
   });
 
   test("accepts any AllowSharedBufferSource", () => {
