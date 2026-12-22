@@ -31,6 +31,9 @@ const apply = Reflect.apply;
 const defineProperty = Reflect.defineProperty;
 const deleteProperty = Reflect.deleteProperty;
 const stringify = JSON.stringify;
+const parse = JSON.parse;
+const decodeComponent = decodeURIComponent;
+const numberToString = Number.prototype.toString;
 const StringConstructor = String;
 const ProxyConstructor = Proxy;
 const PromiseConstructor = Promise;
@@ -490,18 +493,38 @@ function installHarnessGlobals(entry: ManifestEntry, options: RunnerOptions): vo
       if (base64 === undefined) {
         return PromiseConstructor.reject(new TypeErrorConstructor(`Failed to fetch ${text}`));
       }
+      const body = new Uint8ArrayConstructor(decodeBase64(base64));
       const ResponseClass = global.Response as (new (body: Uint8Array) => unknown) | undefined;
-      if (typeof ResponseClass !== "function") {
-        return PromiseConstructor.reject(new TypeErrorConstructor("Response is not available"));
-      }
       return PromiseConstructor.resolve(
-        new ResponseClass(new Uint8ArrayConstructor(decodeBase64(base64))),
+        typeof ResponseClass === "function" ? new ResponseClass(body) : jsonResponse(body),
       );
     }
     if (typeof implementationFetch === "function") {
       return apply(implementationFetch, undefined, [input, init]) as Promise<unknown>;
     }
     return PromiseConstructor.reject(new TypeErrorConstructor("fetch is not implemented"));
+  };
+}
+
+/**
+ * Stand in for `Response` while the implementation has none, for tests that only load JSON vectors
+ * (`fetch_json()` in `testharness.js`).
+ *
+ * @param body - The resource, as UTF-8 JSON.
+ * @returns An object with the `Response` members those tests use.
+ */
+function jsonResponse(body: Uint8Array): { ok: boolean; json(): Promise<unknown> } {
+  return {
+    ok: true,
+    async json(): Promise<unknown> {
+      // Decoded by the engine, since the `TextDecoder` here is the one under test.
+      let escaped = "";
+      for (let i = 0; i < body.length; i++) {
+        const byte = body[i] as number;
+        escaped += (byte < 0x10 ? "%0" : "%") + apply(numberToString, byte, [16]);
+      }
+      return parse(decodeComponent(escaped));
+    },
   };
 }
 
