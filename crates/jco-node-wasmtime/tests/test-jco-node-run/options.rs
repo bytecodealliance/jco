@@ -19,7 +19,7 @@ Options:
   --env <KEY=VALUE>     set a variable in the guest's environment (repeatable)
   --inherit-env         start the guest's environment from this process's
   --limit <name>=<value>
-                        override a KDF limit, for example kdf.max_scrypt_memory=33554432
+                        override a limit, for example kdf.max_scrypt_memory=33554432
 ";
 
 /// What the command line asked for.

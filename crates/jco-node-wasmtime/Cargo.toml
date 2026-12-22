@@ -19,9 +19,11 @@ path = "tests/test-jco-node-run/main.rs"
 harness = false
 
 [dependencies]
+brotli = "9"
 bytes = "1"
 hkdf = "0.13"
 hmac = "0.13"
+libz-rs-sys = "0.6"
 pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 scrypt = { version = "0.12", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -32,6 +34,7 @@ sha3 = "0.12"
 tokio = { version = "1", features = ["rt", "sync"] }
 wasmtime = { version = "51.0.2", default-features = false, features = ["component-model", "async"] }
 wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }
+zstd-safe = "8"
 
 [dev-dependencies]
 anyhow = "1"

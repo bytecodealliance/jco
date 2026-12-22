@@ -4,4 +4,5 @@ package jco:node-wasmtime@0.1.0;
 world imports {
     import jco:node/console@0.1.0;
     import jco:node/crypto-kdf@0.1.0;
+    import jco:node/zlib@0.1.0;
 }

@@ -37,12 +37,32 @@ limits! {
     }
 }
 
+limits! {
+    /// `jco:node/zlib`.
+    ZlibLimits {
+        /// What one call returns, whatever `maxOutputLength` says: a few kilobytes of input
+        /// can expand without end, and all of it is held before the guest sees any.
+        max_output: usize = 512 << 20,
+        /// Streams an instance holds open. Each owns its library's state (a window, hash
+        /// tables, a chunk) until the guest closes it.
+        max_engines: usize = 128,
+        /// The window a guest may ask for or a compressed stream may declare, as the logarithm of
+        /// its size. The default is zstd's own for decoding; beyond it one stream's tables run to
+        /// gigabytes. A zstd compression level brings its own window, of at most 2^27 bytes.
+        max_window_log: u32 = 27,
+        /// The buffer a stream is worked through, whatever `chunkSize` says: the guest sees
+        /// the chunks joined, so a bigger one is honored without being allocated.
+        max_chunk: usize = 1 << 20,
+    }
+}
+
 /// Limits available to each instance.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Limits {
     pub kdf: KdfLimits,
+    pub zlib: ZlibLimits,
 }
 
 impl Limits {

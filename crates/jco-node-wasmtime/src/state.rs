@@ -7,16 +7,18 @@ use std::collections::HashSet;
 pub enum Capability {
     Console,
     CryptoKdf,
+    Zlib,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 2] = [Capability::Console, Capability::CryptoKdf];
+    pub const ALL: [Capability; 3] = [Capability::Console, Capability::CryptoKdf, Capability::Zlib];
 
     /// The interface's name in WIT, e.g. `crypto-kdf`.
     pub fn interface(self) -> &'static str {
         match self {
             Capability::Console => "console",
             Capability::CryptoKdf => "crypto-kdf",
+            Capability::Zlib => "zlib",
         }
     }
 
@@ -25,6 +27,7 @@ impl Capability {
         match self {
             Capability::Console => "node:console",
             Capability::CryptoKdf => "node:crypto",
+            Capability::Zlib => "node:zlib",
         }
     }
 
@@ -34,7 +37,9 @@ impl Capability {
             Capability::CryptoKdf => "node:crypto host derivation is not supported in a WebAssembly component: map a \
                                       key derivation provider"
                 .into(),
-            Capability::Console => format!("{} requires an application-provided host adapter", self.module()),
+            Capability::Console | Capability::Zlib => {
+                format!("{} requires an application-provided host adapter", self.module())
+            }
         }
     }
 

@@ -7,12 +7,17 @@ Like `wasmtime-wasi`, it is a library for an existing embedding, not a runtime o
 | --- | --- | --- |
 | `console` | Routes writes to the guest's WASI stdout and stderr. Reports terminal status and color depth using the guest's streams and environment. | Traps with `ERR_JCO_CONSOLE_ADAPTER_REQUIRED`. |
 | `crypto-kdf` | Provides PBKDF2, HKDF, and scrypt. | Returns a coded `ERR_JCO_UNSUPPORTED_NODE_API` error. |
+| `zlib` | Provides the zlib, gzip, Brotli, and Zstandard codecs, one-shot and streaming, and CRC-32. | Returns a coded `ERR_JCO_ZLIB_ADAPTER_REQUIRED` error. |
 
 Grants are checked on each host call.
 KDFs enforce Node argument ranges and the limits in `Limits::kdf`, which bound key length, PBKDF2 work, and scrypt memory and work.
 A derivation that has started runs to completion, even if its guest is dropped.
 A `KdfPool` bounds how many run at once, by default one pool for the process with half its cores and at most eight.
 Give each tenant its own pool with `NodeCtx::with_kdf_pool` to keep one from holding up another.
+
+Compression enforces Node argument ranges and the limits in `Limits::zlib`, which bound what one call returns, how many streams an instance holds open, and the size of a stream's window and buffer.
+It runs on Tokio's blocking threads, and a call that has started runs to completion.
+Compressed bytes can differ from Node's, but each side decompresses the other's output.
 
 ## Add to an embedding
 
@@ -63,6 +68,6 @@ cargo test --locked
 ```
 
 `test-jco-node-run` is the Cargo integration-test target for the conformance harness.
-It starts Vitest, which componentizes the `node:console` and `node:crypto` fixtures and calls their exports in subprocesses with and without grants.
+It starts Vitest, which componentizes the `node:console`, `node:crypto`, and `node:zlib` fixtures and calls their exports in subprocesses with and without grants.
 Run the harness on its own with `cargo test --locked --test test-jco-node-run`.
 Set `JCO_DIR` to use a different built Jco checkout.

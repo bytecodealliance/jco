@@ -24,5 +24,6 @@ pub mod bindings {
         path: "wit",
         world: "imports",
         imports: { default: async | trappable },
+        with: { "jco:node/zlib.engine": crate::hosts::zlib::ZlibEngine },
     });
 }
