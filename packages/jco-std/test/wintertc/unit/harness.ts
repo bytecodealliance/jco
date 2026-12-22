@@ -1,5 +1,5 @@
 // Runs inside a componentize-qjs component composed with the `jco:wintertc/encoding` Rust
-// component; see `driver.ts`.
+// component; see `../component/driver.ts`.
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 
 import { atob, btoa } from "../../../src/wintertc/base64.js";

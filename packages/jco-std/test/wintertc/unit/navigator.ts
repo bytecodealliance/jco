@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { Navigator, navigator } from "../../src/wintertc/navigator.js";
+import { Navigator, navigator } from "../../../src/wintertc/navigator.js";
 
 test("navigator reports a user agent", () => {
   expect(navigator).toBeInstanceOf(Navigator);

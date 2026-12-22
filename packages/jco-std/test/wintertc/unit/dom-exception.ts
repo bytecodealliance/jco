@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { DOMException, QuotaExceededError } from "../../src/wintertc/dom-exception.js";
+import { DOMException, QuotaExceededError } from "../../../src/wintertc/dom-exception.js";
 
 describe("DOMException", () => {
   test("has a name, message and legacy code", () => {
