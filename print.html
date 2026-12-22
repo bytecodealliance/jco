@@ -41,10 +41,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "searchindex-4f38a025.js";
+            window.path_to_searchindex_js = "searchindex-b3e2c84a.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-e0c14f52.js"></script>
+        <script src="toc-ac470f22.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -1953,6 +1953,126 @@ empty until configured. The same filesystem adapters (<code>InMemoryFilesystemAd
 <code>@bytecodealliance/preview3-shim/filesystem</code>, with descriptors wrapped to expose the 0.3 stream
 based interface. See the <a href="#browsers">Preview 2 shim</a> notes for what each
 interface needs from the embedding application.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="wintertc-apis-for-wasi-03-components"><a class="header" href="#wintertc-apis-for-wasi-03-components">WinterTC APIs for WASI 0.3 components</a></h1>
+<p><code>@bytecodealliance/jco-std</code> provides polyfills for the <a href="https://ecma-international.org/publications-and-standards/standards/ecma-429/">WinterTC Minimum Common API</a>
+(ECMA-429), for JavaScript engines in WASI 0.3 components that don’t have these APIs built in, such
+as QuickJS in <code>jco componentize --backend quickjs</code>. ECMAScript itself, and anything only an engine
+can provide, is the engine’s job.</p>
+<p>The polyfills are ES module exports for now (they don’t install globals). They call WASI directly,
+so they work with any toolchain that follows the types <code>jco guest-types</code> generates.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>The WinterTC implementation is under active development. Module paths, the <code>jco:wintertc</code>
+interfaces and the component sizes below may still change.</p>
+</blockquote>
+<h2 id="using-it"><a class="header" href="#using-it">Using it</a></h2>
+<p>Import what you need:</p>
+<pre><code class="language-ts">import { TextDecoder } from '@bytecodealliance/jco-std/wintertc';
+
+export function decode(bytes: Uint8Array): string {
+    return new TextDecoder('windows-1252').decode(bytes);
+}
+</code></pre>
+<p>Declare a world that has the WASI interfaces and the <code>jco:wintertc</code> interfaces your code uses (the
+<a href="#whats-available">table below</a> lists them). The <code>jco:wintertc</code> WIT ships with the package, in
+<code>node_modules/@bytecodealliance/jco-std/wit/wintertc-0.1.0/</code>; copy it into your <code>wit/deps/</code>:</p>
+<pre><code class="language-wit">package example:app;
+
+world app {
+  import jco:wintertc/encoding@0.1.0;
+  export decode: func(bytes: list&lt;u8&gt;) -&gt; string;
+}
+</code></pre>
+<p>Build, compose and run:</p>
+<pre><code class="language-sh">jco componentize app.js --backend quickjs --wit wit --world-name app -o app.wasm
+WASM=node_modules/@bytecodealliance/jco-std/wasm
+wac plug app.wasm --plug $WASM/wintertc-encoding.wasm -o app.composed.wasm
+wasmtime run -S p3=y -W component-model-async=y --invoke 'decode([128, 65])' app.composed.wasm
+</code></pre>
+<p><code>jco componentize</code> keeps every import of the modules it loads, and the package’s index loads all of
+them. So if your world doesn’t import <code>jco:wintertc/encoding</code>, either pass <code>--bundle</code>, which drops
+the modules you don’t use, or import from the module you need, such as
+<code>@bytecodealliance/jco-std/wintertc/base64</code>. The other modules are <code>dom-exception</code>, <code>encoding</code> and
+<code>navigator</code>.
+<code>TextDecoder</code> always needs the import, even if you only decode UTF-8.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>Module top-level code runs while the component is built, when imports can’t be called. You can
+create a <code>TextDecoder</code> for any encoding there, but only decode UTF-8 with it.</p>
+</blockquote>
+<p>Most APIs are compiled into your component. A few (so far, non-UTF-8 text decoding) call a
+separate component through a <code>jco:wintertc</code> interface, which you compose with yours. The components are in the package’s <code>wasm/</code> directory. They import only
+WASI 0.3 interfaces (<code>wasi:cli</code>, <code>wasi:clocks</code> and <code>wasi:random</code>) that hosts provide, so composing
+them adds no new requirements. Any host can also provide the <code>jco:wintertc</code> interfaces itself.</p>
+<p>If you forget one, instantiation fails with an unsatisfied import:</p>
+<pre><code class="language-text">Error: failed to run main module `app.wasm`
+
+Caused by:
+    0: component imports instance `jco:wintertc/encoding@0.1.0`, but a matching implementation was not found in the linker
+</code></pre>
+<h2 id="whats-available"><a class="header" href="#whats-available">What’s available</a></h2>
+<p>“Yes” means jco-std provides it. Where a row needs more than <code>wasi:cli/imports@0.3.0</code> (clocks,
+random, stdout and stderr), the notes say what to import and compose.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Interface or member</th><th>Available</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td><code>DOMException</code></td><td>Yes</td><td></td></tr>
+<tr><td><code>structuredClone()</code></td><td>No</td><td>A faithful polyfill needs engine internals: copying every built-in type’s internal state, and detecting values that can’t be cloned. It has to come from the engine</td></tr>
+<tr><td><code>TextEncoder</code>, <code>TextDecoder</code></td><td>Yes</td><td>Compose with <code>wintertc-encoding.wasm</code> (only non-UTF-8 decoding calls it)</td></tr>
+<tr><td><code>atob()</code>, <code>btoa()</code></td><td>Yes</td><td></td></tr>
+<tr><td><code>navigator.userAgent</code></td><td>Yes</td><td></td></tr>
+<tr><td><code>globalThis</code></td><td>No</td><td>Part of ECMAScript, so the engine’s job</td></tr>
+<tr><td><code>self</code>, <code>onerror</code>, <code>onunhandledrejection</code>, <code>onrejectionhandled</code></td><td>No</td><td>The polyfills are module exports and install nothing on the global object yet. <code>onunhandledrejection</code> and <code>onrejectionhandled</code> also need the engine to report unhandled rejections</td></tr>
+<tr><td><code>WebAssembly</code> (<code>Module</code>, <code>Instance</code>, <code>Memory</code>, <code>Table</code>, <code>Global</code>, <code>Tag</code>, <code>Exception</code>, the error classes, <code>compile()</code>, <code>instantiate()</code>, <code>validate()</code>, <code>JSTag</code>, <code>compileStreaming()</code>, <code>instantiateStreaming()</code>)</td><td>No</td><td>Polyfilling it would mean shipping a WebAssembly engine inside the component. It has to come from the engine</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="differences-from-the-standards"><a class="header" href="#differences-from-the-standards">Differences from the standards</a></h2>
+<ul>
+<li><strong>State held by composed components:</strong> a <code>TextDecoder</code> in the middle of a <code>{ stream: true }</code>
+sequence keeps state in the encoding component until the sequence ends. If the decoder is dropped
+first, its state is freed when it is garbage collected, on engines that have
+<code>FinalizationRegistry</code>; otherwise it stays for the life of the component instance.</li>
+</ul>
+<p>Each module’s source documents its remaining deviations.</p>
+<h2 id="implementation-notes"><a class="header" href="#implementation-notes">Implementation notes</a></h2>
+<p>The separately composed parts are pure algorithms that need large, well-tested implementations,
+such as every WHATWG text encoding. They are currently written in Rust, using established crates,
+built for the <code>wasm32-wasip3</code> target, and live in jco’s Cargo workspace as
+<code>crates/jco-wintertc-*</code>. The <code>jco:wintertc</code> interfaces are plain records and numbers, so the
+implementation behind them can change without changing the JavaScript side.</p>
+<h3 id="sizes-and-licences"><a class="header" href="#sizes-and-licences">Sizes and licences</a></h3>
+<p>Composition copies these components into your binary, so their licences travel with it. Measured
+from a release build for <code>wasm32-wasip3</code>, not further optimized:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Component</th><th>Size</th><th>Gzipped</th><th>Crates linked in (licences)</th></tr>
+</thead>
+<tbody>
+<tr><td><code>wintertc-encoding.wasm</code></td><td>230 KiB</td><td>150 KiB</td><td><code>encoding_rs</code> ((Apache-2.0 OR MIT) AND BSD-3-Clause), <code>cfg-if</code>, <code>scopeguard</code> (MIT OR Apache-2.0)</td></tr>
+</tbody>
+</table>
+</div>
+<p>Every component also links Rust’s standard library (MIT OR Apache-2.0) and <code>wit-bindgen</code>‘s runtime
+(Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT). The components’ own code is under jco’s
+licence, Apache-2.0 WITH LLVM-exception.</p>
+<h3 id="building-and-testing"><a class="header" href="#building-and-testing">Building and testing</a></h3>
+<p>Building the components needs <a href="https://rustup.rs">rustup</a>, which installs the Rust toolchain and the
+<code>wasm32-wasip3</code> target that the repository’s <code>rust-toolchain.toml</code> names. With
+<a href="https://github.com/bytecodealliance/wasm-tools"><code>wasm-tools</code></a> on the <code>PATH</code>, the build also checks that each component imports only
+WASI 0.3. The package’s <code>prepack</code> builds them, so the published package includes them. From
+<code>packages/jco-std</code>:</p>
+<pre><code class="language-sh">node scripts/build-wintertc-components.mjs           # all components, into wasm/
+node scripts/build-wintertc-components.mjs encoding  # one component
+pnpm run test:wintertc                               # unit tests and WPT
+</code></pre>
+<p>The tests run inside real componentize-qjs components under wasmtime, composed with these
+components.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="javascript-ecosystem-interoperability"><a class="header" href="#javascript-ecosystem-interoperability">JavaScript ecosystem interoperability</a></h1>
 <p>Components transpiled by Jco are ordinary ES modules, and components built with Jco can reuse a
