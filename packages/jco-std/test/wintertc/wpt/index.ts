@@ -1,7 +1,7 @@
 /**
  * Runs the WPT subset against the WinterTC implementation, one componentize-qjs component per
- * area under wasmtime; see `wpt/areas.ts` for the areas, expectation files and environment
- * variables, and `wpt/run.ts` for how the components are run.
+ * area under wasmtime; see `areas.ts` for the areas, expectation files and environment
+ * variables, and `run.ts` for how the components are run.
  */
 
 import { availableParallelism } from "node:os";
@@ -9,8 +9,8 @@ import { writeFile } from "node:fs/promises";
 
 import { afterAll, beforeAll, describe, test } from "vitest";
 
-import { AREAS } from "./wpt/areas.js";
-import { buildArea, missingTools, type AreaComponent } from "./wpt/component/build.js";
+import { AREAS } from "./areas.js";
+import { buildArea, missingTools, type AreaComponent } from "./component/build.js";
 import {
   compare,
   describeMismatch,
@@ -24,13 +24,8 @@ import {
   wptAvailable,
   writeExpectations,
   type SummaryEntry,
-} from "./wpt/run.js";
-import {
-  NOT_IMPLEMENTED,
-  type AreaExpectations,
-  type FileResult,
-  type WptArea,
-} from "./wpt/types.js";
+} from "./run.js";
+import { NOT_IMPLEMENTED, type AreaExpectations, type FileResult, type WptArea } from "./types.js";
 
 const UPDATE = Boolean(process.env.WPT_UPDATE);
 const UPDATE_FORCE = Boolean(process.env.WPT_UPDATE_FORCE);

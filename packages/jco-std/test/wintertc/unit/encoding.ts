@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { getEncoding, TextDecoder, TextEncoder } from "../../src/wintertc/encoding.js";
+import { getEncoding, TextDecoder, TextEncoder } from "../../../src/wintertc/encoding.js";
 
 describe("TextEncoder", () => {
   test("encodes UTF-8, replacing lone surrogates", () => {

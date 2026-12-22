@@ -1,7 +1,7 @@
 // Needs the components built: `node scripts/build-wintertc-components.mjs`.
 import { describe, expect, test } from "vitest";
 
-import { TextDecoder } from "../../src/wintertc/encoding.js";
+import { TextDecoder } from "../../../src/wintertc/encoding.js";
 
 // Module scope is evaluated while the component is built, when imports can't be called.
 const moduleScopeDecoder = new TextDecoder("latin1");

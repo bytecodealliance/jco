@@ -1,4 +1,4 @@
-import { basename, dirname, join } from "node:path";
+import { join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
@@ -10,29 +10,11 @@ const WINTERTC_TEST_DIR = fileURLToPath(new URL(".", import.meta.url));
 /** The driver that builds and runs a test file as a component. */
 const DRIVER = join(WINTERTC_TEST_DIR, "component", "driver.ts");
 
-/** Test files under this directory that run in Node: they drive components themselves. */
-const NODE_TEST_FILES = new Set(["wpt.test.ts"]);
+/** The unit tests, which run inside components. Tests elsewhere run in Node. */
+const UNIT_TEST_DIR = join(WINTERTC_TEST_DIR, "unit");
 
 /**
- * Whether a test file runs inside a component rather than in Node: the unit test files directly in
- * this directory, and those in `component/`.
- *
- * @param file - Absolute path of the test file.
- * @returns Whether it is a component test.
- */
-function isComponentTestFile(file: string): boolean {
-  if (!file.endsWith(".test.ts")) {
-    return false;
-  }
-  const dir = dirname(file);
-  if (dir === join(WINTERTC_TEST_DIR, "component")) {
-    return true;
-  }
-  return dir === WINTERTC_TEST_DIR.replace(/\/$/, "") && !NODE_TEST_FILES.has(basename(file));
-}
-
-/**
- * Replace each component test file, as vitest loads it, with a module that builds the file into a
+ * Replace each unit test file, as vitest loads it, with a module that builds the file into a
  * component, runs it under wasmtime and registers one vitest test per result (see
  * `component/driver.ts`). Failures then point at the test file's own tests.
  *
@@ -44,7 +26,7 @@ function componentTests(): Plugin {
     enforce: "pre",
     load(id) {
       const file = id.split("?")[0] ?? id;
-      if (!isComponentTestFile(file)) {
+      if (!normalize(file).startsWith(UNIT_TEST_DIR + sep)) {
         return null;
       }
       return [
@@ -58,7 +40,7 @@ function componentTests(): Plugin {
 export default defineConfig({
   plugins: [componentTests()],
   test: {
-    include: ["test/wintertc/**/*.test.ts"],
+    include: ["test/wintertc/unit/**/*.ts", "test/wintertc/wpt/index.ts"],
     pool: "forks",
     testTimeout: 1000 * 60,
   },

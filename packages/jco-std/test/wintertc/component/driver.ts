@@ -420,7 +420,7 @@ export async function buildTestComponent(testFile: string): Promise<BuiltCompone
   const wit = await prepareWit();
   const { code, map } = await bundleTestFile(testFile);
   const key = hash(code, wit.key, toolchainFingerprint(jco)).slice(0, 24);
-  const prefix = `${basename(testFile).replace(/\.test\.ts$/, "")}-`;
+  const prefix = `${basename(testFile, ".ts")}-`;
   const dir = join(BUILD_DIR, `${prefix}${key}`);
   await mkdir(dir, { recursive: true });
 

@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { atob, btoa } from "../../src/wintertc/base64.js";
-import { DOMException } from "../../src/wintertc/dom-exception.js";
-import { base64DecodeFallback, base64EncodeFallback } from "../../src/wintertc/internal/base64.js";
+import { atob, btoa } from "../../../src/wintertc/base64.js";
+import { DOMException } from "../../../src/wintertc/dom-exception.js";
+import {
+  base64DecodeFallback,
+  base64EncodeFallback,
+} from "../../../src/wintertc/internal/base64.js";
 
 describe("btoa", () => {
   test("encodes binary strings with padding", () => {
