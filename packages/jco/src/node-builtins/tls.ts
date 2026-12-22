@@ -40,8 +40,8 @@ import { connect as connectTransport } from "node:net";
 import { createTls } from ${JSON.stringify(coreModule)};
 import { createWasiTlsImplementation } from ${JSON.stringify(implementationModule)};
 const host = createWasiTlsImplementation({ client, connectTransport });
-const { api: tls, tlsCallbacks } = createTls(host);
-host.attachCallbacks(tlsCallbacks);
+const { api: tls, dispatch } = createTls(host);
+host.attachDispatch(dispatch);
 export default tls;
 export const { ${TLS_EXPORTS.join(", ")} } = tls;
 `;
@@ -61,8 +61,16 @@ export function createTlsBuiltin({ options, worldMetadata, stdModule }: BuiltinC
                 if (options.wasiVersion !== "0.3.x") {
                     throw new Error(`${specifier} via wasi-tls requires a WASI 0.3 world`);
                 }
-                // The world's own wasi:tls import, if any, must be the version this client speaks.
-                requireWasiPackageVersion(worldMetadata, undefined, `${specifier} via wasi-tls`, "tls", "0.3.0-draft");
+                // Another 0.3 draft in the world would not be the one this client speaks. WASI 0.2's
+                // wasi:tls is unrelated: node:https imports it through jco:node/tls.
+                const preview3Imports = worldMetadata?.imports?.filter(({ version }) => version?.minor === 3n);
+                requireWasiPackageVersion(
+                    { imports: preview3Imports ?? [], exports: [] },
+                    undefined,
+                    `${specifier} via wasi-tls`,
+                    "tls",
+                    "0.3.0-draft",
+                );
                 options.withRequiredWitImports?.(TLS_WASI_TLS_WIT_REQUIREMENT);
             },
         );

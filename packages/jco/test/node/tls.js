@@ -97,24 +97,26 @@ test.concurrent("node:tls via wasi-tls requires a WASI 0.3 world", () => {
     expect(() => plugin.resolveId("node:tls")).toThrow(/node:tls via wasi-tls requires a WASI 0\.3 world/);
 });
 
-test.concurrent("node:tls via wasi-tls rejects a world importing another wasi:tls version", () => {
-    const plugin = nodeBuiltinPlugin(
-        {
-            imports: [
-                {
-                    namespace: "wasi",
-                    package: "tls",
-                    interface: "types",
-                    version: { major: 0n, minor: 2n, patch: 0n, pre: "draft" },
-                },
-            ],
-            exports: [],
-        },
-        wasiTlsOptions,
-    );
+/** The metadata of a world that imports `wasi:tls/types` at `version`. */
+function worldImportingTls(version) {
+    return {
+        imports: [{ namespace: "wasi", package: "tls", interface: "types", version }],
+        exports: [],
+    };
+}
+
+test.concurrent("node:tls via wasi-tls rejects a world importing another wasi:tls 0.3 draft", () => {
+    const world = worldImportingTls({ major: 0n, minor: 3n, patch: 0n, pre: "draft-2" });
+    const plugin = nodeBuiltinPlugin(world, wasiTlsOptions);
     expect(() => plugin.resolveId("node:tls")).toThrow(
-        /requires wasi:tls@0\.3\.0-draft, but the selected WIT world imports wasi:tls@0\.2\.0-draft/,
+        /requires wasi:tls@0\.3\.0-draft, but the selected WIT world imports wasi:tls@0\.3\.0-draft-2/,
     );
+});
+
+test.concurrent("node:tls via wasi-tls accepts the WASI 0.2 wasi:tls that node:https adds to the world", () => {
+    const world = worldImportingTls({ major: 0n, minor: 2n, patch: 0n, pre: "draft" });
+    const plugin = nodeBuiltinPlugin(world, wasiTlsOptions);
+    expect(plugin.resolveId("node:tls")).toBe("\0jco-node-builtin:node:tls");
 });
 
 test.concurrent("documentation echo fixture also runs unchanged on native Node", async () => {
