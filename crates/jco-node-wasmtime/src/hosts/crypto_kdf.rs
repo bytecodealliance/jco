@@ -10,7 +10,7 @@ use std::{
     thread::available_parallelism,
 };
 
-use hmac::Hmac;
+use hmac::{Hmac, SimpleHmac};
 use sha2::Digest;
 use tokio::sync::Semaphore;
 
@@ -88,53 +88,66 @@ fn key_length(length: u32, limits: &KdfLimits) -> Result<usize, Error> {
     Ok(length as usize)
 }
 
-/// Run `$body` with `$hash` bound to the digest type a Node digest name selects.
+/// Run `$body` with `$hash` and `$mac` bound to the digest a Node digest name selects and its HMAC.
+///
+/// The SHA-3 types have no block-level API, which leaves them the slower `SimpleHmac`.
 macro_rules! with_digest {
-    ($name:expr, |$hash:ident| $body:expr) => {{
+    ($name:expr, |$hash:ident, $mac:ident| $body:expr) => {{
         // OpenSSL matches digest names without regard to case, and accepts both spellings.
         match $name.to_ascii_lowercase().replace('_', "-").as_str() {
             "sha1" | "sha-1" => {
                 type $hash = sha1::Sha1;
+                type $mac = Hmac<$hash>;
                 Ok($body)
             }
             "sha224" | "sha-224" => {
                 type $hash = sha2::Sha224;
+                type $mac = Hmac<$hash>;
                 Ok($body)
             }
             "sha256" | "sha-256" => {
                 type $hash = sha2::Sha256;
+                type $mac = Hmac<$hash>;
                 Ok($body)
             }
             "sha384" | "sha-384" => {
                 type $hash = sha2::Sha384;
+                type $mac = Hmac<$hash>;
                 Ok($body)
             }
             "sha512" | "sha-512" => {
                 type $hash = sha2::Sha512;
+                type $mac = Hmac<$hash>;
                 Ok($body)
             }
             "sha512-224" => {
                 type $hash = sha2::Sha512_224;
+                type $mac = Hmac<$hash>;
                 Ok($body)
             }
             "sha512-256" => {
                 type $hash = sha2::Sha512_256;
+                type $mac = Hmac<$hash>;
                 Ok($body)
             }
             "sha3-224" => {
                 type $hash = sha3::Sha3_224;
+                type $mac = SimpleHmac<$hash>;
                 Ok($body)
             }
             "sha3-256" => {
                 type $hash = sha3::Sha3_256;
+                type $mac = SimpleHmac<$hash>;
                 Ok($body)
             }
             "sha3-384" => {
                 type $hash = sha3::Sha3_384;
+                type $mac = SimpleHmac<$hash>;
                 Ok($body)
             }
             "sha3-512" => {
                 type $hash = sha3::Sha3_512;
+                type $mac = SimpleHmac<$hash>;
                 Ok($body)
             }
             _ => Err(invalid_digest(&$name)),
@@ -155,7 +168,7 @@ fn pbkdf2(
         return Err(out_of_range("iterations", &format!(">= 1 && <= {MAX_ITERATIONS}"), iterations));
     }
     let length = key_length(length, limits)?;
-    with_digest!(digest, |Hash| {
+    with_digest!(digest, |Hash, Mac| {
         // Each block of output costs every iteration again.
         let blocks = length.div_ceil(Hash::output_size()).max(1) as u64;
         if u64::from(iterations) * blocks > limits.max_pbkdf2_work {
@@ -163,7 +176,7 @@ fn pbkdf2(
             return Err(out_of_range("iterations", &format!("<= {most} for a key of {length} bytes"), iterations));
         }
         let mut output = vec![0u8; length];
-        pbkdf2::pbkdf2::<Hmac<Hash>>(password, salt, iterations, &mut output)
+        pbkdf2::pbkdf2::<Mac>(password, salt, iterations, &mut output)
             .map_err(|_| coded("Error", "ERR_CRYPTO_OPERATION_FAILED", "PBKDF2 failed"))?;
         output
     })
@@ -174,13 +187,13 @@ fn hkdf(digest: &str, key: &[u8], salt: &[u8], info: &[u8], length: u32) -> Resu
         // The doubled verb is Node's.
         return Err(out_of_range("info", "must not contain more than 1024 bytes", info.len()));
     }
-    with_digest!(digest, |Hash| {
+    with_digest!(digest, |Hash, Mac| {
         // Expansion yields at most 255 blocks, which is checked before making room for more.
         if length as usize > 255 * Hash::output_size() {
             return Err(coded("RangeError", "ERR_CRYPTO_INVALID_KEYLEN", "Invalid key length"));
         }
         let mut output = vec![0u8; length as usize];
-        hkdf::Hkdf::<Hash>::new(Some(salt), key)
+        hkdf::GenericHkdf::<Mac>::new(Some(salt), key)
             .expand(info, &mut output)
             .map_err(|_| coded("RangeError", "ERR_CRYPTO_INVALID_KEYLEN", "Invalid key length"))?;
         output
@@ -440,6 +453,19 @@ mod tests {
             biased;
             _ = &mut waiting => panic!("the pool has no room"),
             key = async { KdfPool::new(1).derive(|| Ok(vec![2])).await } => assert_eq!(key.unwrap().unwrap(), [2]),
+        }
+    }
+
+    #[test]
+    fn sha3_digests_match_node() {
+        for (digest, pbkdf2_key, hkdf_key) in [
+            ("sha3-224", "7979d7e05025f5b056e995939694ad55c644f43f", "e18e75d320ad4bdb6e71db3001c8ad6bfe6cb0da"),
+            ("sha3-256", "4c915baedd1773383e77fcfe38114ca7514010ad", "7c0ef77d81593534a377e29e61bed4e29ffad92b"),
+            ("sha3-384", "0a163df94a9e97f05fb5bf609c4b02854299dc46", "1a93888f0e34c22d0bef3e311969466ac055222c"),
+            ("sha3-512", "d6824ab17801706ad465f3196eb80dde20378696", "bdc190fe6b334e28a00988073218af4cc9dbfaac"),
+        ] {
+            assert_eq!(hex(&pbkdf2(b"password", b"salt", 2, 20, digest).unwrap()), pbkdf2_key, "{digest}");
+            assert_eq!(hex(&hkdf(digest, b"key", b"salt", b"info", 20).unwrap()), hkdf_key, "{digest}");
         }
     }
 }
