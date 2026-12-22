@@ -267,6 +267,81 @@ describe("node:net Socket", () => {
     expect(socket.address()).toEqual({ address: "127.0.0.1", family: "IPv4", port: 49152 });
   });
 
+  test("polls for data without blocking when the provider can wait", async () => {
+    const { provider } = createProvider();
+    const blockingRead = vi.fn(() => new Uint8Array());
+    const results = [[], [], [], [], [], [], [1], [], null];
+    const createSocket = provider.tcpCreateSocket.createTcpSocket;
+    provider.tcpCreateSocket.createTcpSocket = (addressFamily) => {
+      const socket = createSocket(addressFamily);
+      const [, output] = socket.finishConnect();
+      const read = (): Uint8Array => {
+        const bytes = results.shift();
+        if (!bytes) {
+          throw { tag: "closed" };
+        }
+        return Uint8Array.from(bytes);
+      };
+      socket.finishConnect = () => [{ blockingRead, read }, output];
+      return socket;
+    };
+    const delays: number[] = [];
+    provider.wait = async (milliseconds) => void delays.push(milliseconds);
+    provider.schedule = undefined;
+    const socket = createNet(provider).connect(80, "127.0.0.1");
+    const received: number[] = [];
+    socket.on("data", (chunk: Uint8Array) => received.push(...chunk));
+    await new Promise<void>((resolve) => socket.once("close", () => resolve()));
+    expect(received).toEqual([1]);
+    expect(blockingRead).not.toHaveBeenCalled();
+    // The delay grows while the connection is idle, and starts over after data.
+    expect(delays).toEqual([1, 2, 4, 8, 16, 16, 1]);
+  });
+
+  test("a poll that ends after destroy() or during pause() reads nothing", async () => {
+    for (const stop of ["destroy", "pause"] as const) {
+      const { provider } = createProvider();
+      const read = vi.fn(() => new Uint8Array());
+      const createSocket = provider.tcpCreateSocket.createTcpSocket;
+      provider.tcpCreateSocket.createTcpSocket = (addressFamily) => {
+        const socket = createSocket(addressFamily);
+        const [input, output] = socket.finishConnect();
+        socket.finishConnect = () => [{ ...input, read }, output];
+        return socket;
+      };
+      const waits: Array<() => void> = [];
+      provider.wait = () => new Promise((resolve) => waits.push(resolve));
+      provider.schedule = undefined;
+      const socket = createNet(provider).connect(80, "127.0.0.1");
+      await vi.waitFor(() => expect(waits).toHaveLength(1));
+      socket[stop]();
+      waits.shift()!();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(waits).toHaveLength(0);
+      if (stop === "pause") {
+        socket.resume();
+        await vi.waitFor(() => expect(waits).toHaveLength(1));
+        socket.destroy();
+      }
+    }
+  });
+
+  test("records the host name it connects to, as node:tls verifies it", async () => {
+    const net = createNet(clientProvider().provider);
+    const byName = net.connect(8080, "db.example");
+    const byAddress = net.connect(8080, "192.0.2.8");
+    expect(byName._host).toBe("db.example");
+    expect(byAddress._host).toBeNull();
+    await Promise.all(
+      [byName, byAddress].map(
+        (socket) => new Promise<void>((resolve) => socket.once("connect", () => resolve())),
+      ),
+    );
+    byName.destroy();
+    byAddress.destroy();
+  });
+
   test("rejects IPC, custom lookup, and native-only socket options explicitly", () => {
     const net = createNet(clientProvider().provider);
     expect(() => net.connect("/tmp/example.sock")).toThrow(

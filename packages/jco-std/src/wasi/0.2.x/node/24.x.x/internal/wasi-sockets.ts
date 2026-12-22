@@ -37,6 +37,8 @@ export interface NodeTcpAddress {
 
 export interface WasiInputStream {
   blockingRead(length: bigint): Uint8Array;
+  /** Returns without blocking; an empty result means that no data is available yet. */
+  read?(length: bigint): Uint8Array;
   [Symbol.dispose]?(): void;
 }
 
@@ -83,6 +85,11 @@ export interface WasiSocketsProvider {
   /** Convert a safe integer to the component engine's WIT u64 representation. */
   u64?: (value: number) => bigint;
   schedule?: (task: () => void | Promise<void>) => void;
+  /**
+   * Suspend for `milliseconds` while other work in the component runs. With it, sockets poll for
+   * data instead of calling `blockingRead`, which stops the whole component until data arrives.
+   */
+  wait?: (milliseconds: number) => Promise<void>;
 }
 
 export interface ConnectedTcpSocket {
