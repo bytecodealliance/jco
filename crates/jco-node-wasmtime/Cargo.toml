@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.98"
 description = "jco:node@0.1.0 for Wasmtime embeddings, for running components that use Node.js builtins."
-license = "Apache-2.0"
+license = "Apache-2.0 WITH LLVM-exception"
 repository = "https://github.com/bytecodealliance/jco"
 
 # This crate has its own Wasmtime release, lockfile, and compiler profiles.
