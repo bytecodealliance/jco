@@ -1,9 +1,9 @@
 // Shared pieces of the conformance suite: build a Jco fixture into a component, and run it on
 // the Rust host through the `test-jco-node-run` Cargo test target.
 //
-// The fixtures and their expectations are Jco's own (packages/jco/test/fixtures/componentize and
-// packages/jco/test/node). Nothing is copied here: fixtures are componentized from a Jco checkout
-// at test time, so the suite always exercises what that checkout's Node support produces.
+// Fixtures are Jco's own (packages/jco/test/fixtures/componentize) where it has one, and
+// otherwise in ./fixtures. Both are componentized by a Jco checkout at test time, so the suite
+// always exercises what that checkout's Node support produces.
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -139,17 +139,20 @@ function cached(name, build, scratchRoot = tmpdir()) {
 
 /**
  * Componentize a Jco fixture and return the path to the cached component.
- * @param {string} fixture - directory under Jco's componentize fixtures
+ * @param {string} fixture - directory under `fixtures`, unique across all of them
+ * @param {object} [options]
+ * @param {string} [options.fixtures] - where to find it (default: Jco's componentize fixtures)
+ * @param {string[]} [options.args] - more arguments for `jco componentize`
  */
-export function component(fixture) {
+export function component(fixture, { fixtures = FIXTURES, args = [] } = {}) {
     return cached(fixture, async (scratch) => {
         // Componentizing can augment the fixture's WIT with Node imports.
         const app = join(scratch, "app");
-        await cp(join(FIXTURES, fixture), app, { recursive: true });
+        await cp(join(fixtures, fixture), app, { recursive: true });
         const built = join(scratch, "component.wasm");
         const result = await run(
             process.execPath,
-            [JCO, "componentize", join(app, "component.js"), "--bundle", "-w", join(app, "wit"), "-o", built],
+            [JCO, "componentize", join(app, "component.js"), "--bundle", "-w", join(app, "wit"), "-o", built, ...args],
             { cwd: app },
         );
         if (result.status !== 0) {

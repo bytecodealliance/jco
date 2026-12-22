@@ -1,0 +1,8 @@
+package jco-node-wasmtime:node-crypto-kdf;
+
+world component {
+    /// Derive a key with each function and return them in hexadecimal.
+    export run: func() -> string;
+    /// The code of the error PBKDF2 throws, or an empty string if it derives a key.
+    export refusal: func(iterations: u32) -> string;
+}
