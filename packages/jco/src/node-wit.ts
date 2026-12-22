@@ -385,6 +385,12 @@ export const HTTPS_WASI_HTTP_WIT_REQUIREMENTS = forNodeSpecifier(HTTP_WASI_HTTP_
 
 export const NET_WASI_SOCKETS_WIT_REQUIREMENTS = forNodeSpecifier(HTTP_WASI_SOCKETS_WIT_REQUIREMENTS, "node:net");
 
+/** The clock `node:net` waits on between non-blocking reads. */
+export const NET_POLLING_WIT_REQUIREMENT: NodeWitRequirement = {
+    ...wasiRequirement("wasi:clocks/monotonic-clock@0.3.0", [wasiDependency("wasi-clocks", "0.3.0")]),
+    nodeSpecifier: "node:net",
+};
+
 export const NET_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS = forNodeSpecifier(
     HTTP_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS,
     "node:net",

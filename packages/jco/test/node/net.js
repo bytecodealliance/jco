@@ -66,7 +66,35 @@ describe("node:net builtin adapter", () => {
         if (wasiSocketsVersion === "0.2.10") {
             expect(source).toContain("schedule: task => setTimeout(task, 0)");
         }
+        expect(source).not.toContain("wasi:clocks");
     });
+
+    test.each([
+        ["wasi-tls", "0.3.x", true],
+        ["direct", "0.3.x", false],
+        [undefined, "0.3.x", false],
+    ])(
+        "reads without blocking the component only for node:tls via %s (WASI %s)",
+        (nodejsTlsVia, wasiVersion, polls) => {
+            const withRequiredWitImports = vi.fn();
+            const sockets = {
+                namespace: "wasi",
+                package: "sockets",
+                interface: "tcp",
+                version: { major: 0n, minor: 2n, patch: 12n },
+            };
+            const plugin = nodeBuiltinPlugin(
+                { imports: [sockets], exports: [] },
+                { netCoreModule: "/jco/net/core.js", nodejsTlsVia, wasiVersion, withRequiredWitImports },
+            );
+            const source = plugin.load(plugin.resolveId("node:net"));
+            expect(source.includes('import { waitFor } from "wasi:clocks/monotonic-clock@0.3.0"')).toBe(polls);
+            expect(source.includes("wait: milliseconds => waitFor(")).toBe(polls);
+            generateBundleImporting(plugin, "wasi:clocks/monotonic-clock@0.3.0");
+            const imports = withRequiredWitImports.mock.calls.map(([requirement]) => requirement.witImport);
+            expect(imports.includes("wasi:clocks/monotonic-clock@0.3.0")).toBe(polls);
+        },
+    );
 
     test("resolves bare net and tree-shakes an unused builtin", async () => {
         const plugin = nodeBuiltinPlugin({ imports: [], exports: [] }, { netCoreModule: "/jco/net/core.js" });

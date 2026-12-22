@@ -1,7 +1,11 @@
 import { requireWasiPackageVersion } from "./wasi-version.js";
 import { wasiSocketsProviderSource } from "./wasi-sockets.js";
 import { type BuiltinContext, type BuiltinAdapter, builtin } from "./shared.js";
-import { NET_WASI_SOCKETS_WIT_REQUIREMENTS, NET_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS } from "../node-wit.js";
+import {
+    NET_POLLING_WIT_REQUIREMENT,
+    NET_WASI_SOCKETS_WIT_REQUIREMENTS,
+    NET_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS,
+} from "../node-wit.js";
 
 const NET_SPECIFIER = "node:net";
 
@@ -26,8 +30,8 @@ const NET_EXPORTS = [
     "setDefaultAutoSelectFamilyAttemptTimeout",
 ] as const;
 
-function netAdapter(coreModule: string, version: string): string {
-    const provider = wasiSocketsProviderSource(version);
+function netAdapter(coreModule: string, version: string, polling: boolean): string {
+    const provider = wasiSocketsProviderSource(version, { polling });
     return `
 ${provider.imports}
 import { createNet } from ${JSON.stringify(coreModule)};
@@ -39,9 +43,12 @@ export const { ${NET_EXPORTS.join(", ")} } = net;
 
 export function createNetBuiltin({ options, worldMetadata, stdModule }: BuiltinContext): BuiltinAdapter {
     const socketsVersion = options.wasiSocketsVersion ?? "0.2.12";
+    // A blocking read stops the whole component, including the tasks that carry TLS records between
+    // the host and the socket: the handshake would wait for a reply to a record that was never sent.
+    const polling = options.nodejsTlsVia === "wasi-tls" && options.wasiVersion === "0.3.x";
     return builtin(
         NET_SPECIFIER,
-        () => netAdapter(stdModule(options.netCoreModule, "net/core", "24.x.x", "0.2.x"), socketsVersion),
+        () => netAdapter(stdModule(options.netCoreModule, "net/core", "24.x.x", "0.2.x"), socketsVersion, polling),
         () => {
             requireWasiPackageVersion(
                 worldMetadata,
@@ -54,6 +61,9 @@ export function createNetBuiltin({ options, worldMetadata, stdModule }: BuiltinC
                 ? NET_WASI_SOCKETS_WIT_REQUIREMENTS
                 : NET_WASI_SOCKETS_0_2_10_WIT_REQUIREMENTS) {
                 options.withRequiredWitImports?.(requirement);
+            }
+            if (polling) {
+                options.withRequiredWitImports?.(NET_POLLING_WIT_REQUIREMENT);
             }
         },
     );
