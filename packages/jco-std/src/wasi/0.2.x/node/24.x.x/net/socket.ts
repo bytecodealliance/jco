@@ -45,6 +45,7 @@ import {
   getDefaultAutoSelectFamily,
   getDefaultAutoSelectFamilyAttemptTimeout,
 } from "./defaults.js";
+import { isIP } from "./ip.js";
 import { normalizeArgs, normalizedArgsSymbol, type NormalizedArgs } from "./normalize.js";
 import { validatePort } from "./socket-address.js";
 import type {
@@ -60,6 +61,10 @@ import type {
   TcpSocketConnectOptions,
   WritableDestination,
 } from "./types.js";
+
+/** Bounds for polling a connection without data: responsive at first, cheap once it is idle. */
+const MIN_POLL_DELAY_MS = 1;
+const MAX_POLL_DELAY_MS = 16;
 
 type Timer = ReturnType<typeof setTimeout>;
 type Listener = (...args: never[]) => unknown;
@@ -122,6 +127,8 @@ export class SocketBase extends EventEmitter implements AsyncIterable<Uint8Array
   #decoder: StringDecoder | undefined;
   #paused = false;
   #reading = false;
+  /** Milliseconds before the next poll of an idle connection. */
+  #pollDelay = MIN_POLL_DELAY_MS;
   #readQueue: Array<Uint8Array | string> = [];
   #pendingReads: PendingRead[] = [];
   #timeoutTimer: Timer | undefined;
@@ -146,6 +153,8 @@ export class SocketBase extends EventEmitter implements AsyncIterable<Uint8Array
   readonly allowHalfOpen: boolean;
   server: unknown = null;
   _server: unknown = null;
+  /** The host name being connected to, or null for an IP address. `node:tls` verifies it. */
+  _host: string | null = null;
 
   constructor(provider: WasiSocketsProvider, options: SocketConstructorOptions = {}) {
     super();
@@ -369,6 +378,7 @@ export class SocketBase extends EventEmitter implements AsyncIterable<Uint8Array
       );
     }
     const selectedFamily = family(options.family);
+    this._host = isIP(host) ? null : host;
     if (options.timeout !== undefined) {
       this.setTimeout(options.timeout);
     }
@@ -808,7 +818,17 @@ export class SocketBase extends EventEmitter implements AsyncIterable<Uint8Array
       if (target && target.byteLength === 0) {
         throw invalidArgValue("options.onread.buffer", target, "must not be empty");
       }
-      const bytes = this.#input.blockingRead(wasiU64(this.#provider, target?.byteLength ?? 65_536));
+      const length = wasiU64(this.#provider, target?.byteLength ?? 65_536);
+      const wait = this.#input.read && this.#provider.wait;
+      const bytes = wait ? this.#input.read!(length) : this.#input.blockingRead(length);
+      if (wait && bytes.byteLength === 0) {
+        this.#reading = true;
+        const delay = this.#pollDelay;
+        this.#pollDelay = Math.min(delay * 2, MAX_POLL_DELAY_MS);
+        void wait(delay).then(() => this.#readOnce());
+        return;
+      }
+      this.#pollDelay = MIN_POLL_DELAY_MS;
       if (bytes.byteLength > 0) {
         this.#bytesRead += bytes.byteLength;
         this.#refreshTimeout();
