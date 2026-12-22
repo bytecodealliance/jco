@@ -1,6 +1,6 @@
 # jco-node-wasmtime
 
-Adds `jco:node@0.1.0` to a Wasmtime 48 embedding, for running components that use Node.js builtins.
+Adds `jco:node@0.1.0` to a Wasmtime 51 embedding, for running components that use Node.js builtins.
 Like `wasmtime-wasi`, it is a library for an existing embedding, not a runtime of its own.
 
 | Interface | Behavior | Refusal without a grant |
