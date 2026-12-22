@@ -872,6 +872,7 @@ name = "jco-node-wasmtime"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "bytes",
  "hkdf",
  "hmac",
