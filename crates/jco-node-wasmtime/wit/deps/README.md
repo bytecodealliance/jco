@@ -5,9 +5,8 @@ Each keeps its own license.
 
 - `jco-node-0.1.0/`:
   the `jco:node@0.1.0` contract,
-  copied unchanged from [bytecodealliance/jco](https://github.com/bytecodealliance/jco)
-  `packages/jco/lib/wit/builtin/jco-node-0.1.0/`
-  at commit `035d5abe3a036f38b36492996bc2eded15ab1582`.
+  copied unchanged from `packages/jco/lib/wit/builtin/jco-node-0.1.0/` in this repository.
+  CI checks that the two match.
   Apache-2.0 WITH LLVM-exception, the Jco project's license.
 - `wasi-io-0.2.12/`:
   `wasi:io@0.2.12`, from Jco's `builtin/0.2.12` snapshot of

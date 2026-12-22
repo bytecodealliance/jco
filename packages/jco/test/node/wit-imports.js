@@ -4,7 +4,13 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { worldMetadataFor } from "../../src/cmd/componentize.js";
 
-import { CHILD_PROCESS_WIT_REQUIREMENT, injectNodeWitImports, witInjectionWarnings } from "../../src/node-wit.js";
+import {
+    CHILD_PROCESS_WIT_REQUIREMENT,
+    CRYPTO_KDF_WIT_REQUIREMENT,
+    TIMERS_WIT_REQUIREMENT,
+    injectNodeWitImports,
+    witInjectionWarnings,
+} from "../../src/node-wit.js";
 import { exec, getTmpDir, jcoPath, transpileComponent } from "../helpers.js";
 
 async function fixture(files) {
@@ -48,6 +54,19 @@ describe("Node API WIT import injection", () => {
         const component = await import(modulePath);
         expect(component.run()).toBe("function");
     }, 180_000);
+
+    test.concurrent.each([
+        ["crypto-kdf", CRYPTO_KDF_WIT_REQUIREMENT],
+        ["timers", TIMERS_WIT_REQUIREMENT],
+    ])("installs a %s dependency that parses on its own", async (name, requirement) => {
+        const root = await fixture({
+            "app.wit": "package example:app;\n\nworld app {\n  export run: func();\n}\n",
+        });
+
+        await injectNodeWitImports(root, undefined, [requirement]);
+        const { imports } = await worldMetadataFor(root);
+        expect(imports).toContainEqual(expect.objectContaining({ namespace: "jco", package: "node", interface: name }));
+    });
 
     test.concurrent("adds a generated import and dependency to a single-world WIT directory", async () => {
         const root = await fixture({

@@ -1,3 +1,5 @@
+package jco:node@0.1.0;
+
 interface crypto-kdf {
   record error { name: string, message: string, code: option<string> }
   pbkdf2: func(password: list<u8>, salt: list<u8>, iterations: u32, length: u32, digest: string) -> result<list<u8>, error>;

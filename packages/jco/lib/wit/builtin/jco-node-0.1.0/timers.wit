@@ -1,3 +1,5 @@
+package jco:node@0.1.0;
+
 interface timers-callbacks {
   dispatch: func(id: u32);
 }
