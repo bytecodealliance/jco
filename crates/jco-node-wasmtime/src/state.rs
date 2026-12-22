@@ -1,13 +1,8 @@
-//! Grants and environment for a single component instance.
+//! The interfaces a guest may use, and how the others refuse.
 
-use std::{
-    collections::{BTreeMap, HashSet},
-    sync::Arc,
-};
+use std::collections::HashSet;
 
-use crate::Limits;
-
-/// One interface of `jco:node@0.1.0`, as a thing a workload can be granted.
+/// One interface of `jco:node@0.1.0`, as a thing a guest can be granted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Capability {
     Console,
@@ -79,9 +74,9 @@ impl Denied {
     /// For an interface whose functions return no `result`. Jco's JavaScript host throws a coded
     /// `Error` there; a WIT function with no error case has nothing to carry one in, so the call
     /// traps with the same code and message.
-    pub fn trap(self) -> wash_runtime::wasmtime::Error {
-        wash_runtime::wasmtime::Error::msg(format!(
-            "{}: {} (grant jco:node/{} to the workload)",
+    pub fn trap(self) -> wasmtime::Error {
+        wasmtime::Error::msg(format!(
+            "{}: {} (grant jco:node/{} to the guest)",
             self.code(),
             self.message(),
             self.0.interface()
@@ -89,13 +84,13 @@ impl Denied {
     }
 }
 
-impl From<Denied> for wash_runtime::wasmtime::Error {
+impl From<Denied> for wasmtime::Error {
     fn from(denied: Denied) -> Self {
         denied.trap()
     }
 }
 
-/// The interfaces one workload component may use. Everything else is linked but refuses, the way
+/// The interfaces one guest may use. Everything else is linked but refuses, the way
 /// Jco's default providers do, so a guest can catch the refusal instead of failing to start.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Grants(HashSet<Capability>);
@@ -117,6 +112,11 @@ impl Grants {
         self.0.contains(&capability)
     }
 
+    /// Refuse a call on an interface that was not granted.
+    pub(crate) fn require(&self, capability: Capability) -> Result<(), Denied> {
+        if self.allows(capability) { Ok(()) } else { Err(Denied(capability)) }
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = Capability> + '_ {
         let mut sorted: Vec<_> = self.0.iter().copied().collect();
         sorted.sort();
@@ -127,42 +127,5 @@ impl Grants {
 impl FromIterator<Capability> for Grants {
     fn from_iter<I: IntoIterator<Item = Capability>>(iter: I) -> Self {
         Self(iter.into_iter().collect())
-    }
-}
-
-/// Settings copied into each instance of a component.
-#[derive(Debug, Clone, Default)]
-pub struct InstanceTemplate {
-    pub grants: Grants,
-    /// Environment visible to Node console color detection.
-    pub environment: BTreeMap<String, String>,
-    pub limits: Arc<Limits>,
-}
-
-/// The state shared by Node host calls from one store.
-pub struct NodeInstance {
-    pub grants: Grants,
-    pub environment: BTreeMap<String, String>,
-    pub limits: Arc<Limits>,
-}
-
-impl NodeInstance {
-    /// Create the Node state for one instance from its template.
-    pub fn new(template: &InstanceTemplate) -> Arc<Self> {
-        Arc::new(Self {
-            grants: template.grants.clone(),
-            environment: template.environment.clone(),
-            limits: template.limits.clone(),
-        })
-    }
-
-    /// Whether the instance may use the interface.
-    pub fn allows(&self, capability: Capability) -> bool {
-        self.grants.allows(capability)
-    }
-
-    /// Refuse a call on an interface that was not granted.
-    pub fn require(&self, capability: Capability) -> Result<(), Denied> {
-        if self.allows(capability) { Ok(()) } else { Err(Denied(capability)) }
     }
 }

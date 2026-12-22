@@ -2,19 +2,18 @@
 //! stderr, so whatever the embedder did with those streams (inherit, capture, redirect) applies.
 
 use bytes::Bytes;
-use wash_runtime::wasmtime;
 use wasmtime_wasi::{
     cli::WasiCliCtxView,
-    p2::bindings::cli::{stderr, stdout, terminal_stderr, terminal_stdout},
+    p2::bindings::cli::{environment, stderr, stdout, terminal_stderr, terminal_stdout},
 };
 
 use crate::{
+    NodeCtxView,
     bindings::jco::node::console::{Host, OutputDestination},
-    plugin::NodeView,
     state::Capability,
 };
 
-impl NodeView<'_> {
+impl NodeCtxView<'_> {
     pub(crate) fn cli(&mut self) -> WasiCliCtxView<'_> {
         WasiCliCtxView { ctx: self.wasi.cli(), table: self.table }
     }
@@ -78,21 +77,22 @@ pub(crate) fn color_depth(environment: &std::collections::BTreeMap<String, Strin
     }
 }
 
-impl Host for NodeView<'_> {
+impl Host for NodeCtxView<'_> {
     async fn write(&mut self, destination: OutputDestination, value: String) -> wasmtime::Result<()> {
-        self.node.require(Capability::Console)?;
+        self.ctx.grants.require(Capability::Console)?;
         self.write_stdio(destination, value.into_bytes()).await
     }
 
     async fn is_terminal(&mut self, destination: OutputDestination) -> wasmtime::Result<bool> {
-        self.node.require(Capability::Console)?;
+        self.ctx.grants.require(Capability::Console)?;
         self.stdio_is_terminal(destination)
     }
 
     async fn color_depth(&mut self, destination: OutputDestination) -> wasmtime::Result<u8> {
-        self.node.require(Capability::Console)?;
+        self.ctx.grants.require(Capability::Console)?;
         let is_terminal = self.stdio_is_terminal(destination)?;
-        Ok(color_depth(&self.node.environment, is_terminal))
+        let environment = environment::Host::get_environment(&mut self.cli())?.into_iter().collect();
+        Ok(color_depth(&environment, is_terminal))
     }
 }
 

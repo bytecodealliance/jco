@@ -7,7 +7,7 @@
 
 use anyhow::{Context as _, anyhow, bail};
 use serde_json::{Map, Number, Value};
-use wash_runtime::wasmtime::component::{Val, types::Type};
+use wasmtime::component::{Val, types::Type};
 
 /// `kebab-case` (WIT) to `camelCase` (JavaScript).
 fn camel_case(name: &str) -> String {

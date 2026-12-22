@@ -10,14 +10,13 @@ use std::{sync::LazyLock, thread::available_parallelism};
 use hmac::Hmac;
 use sha2::Digest;
 use tokio::sync::Semaphore;
-use wash_runtime::wasmtime;
 
 use crate::{
+    NodeCtxView,
     bindings::jco::node::crypto_kdf::{Error, Host},
     errno::NodeError,
     hosts::require,
     limits::KdfLimits,
-    plugin::NodeView,
     state::Capability,
 };
 
@@ -201,7 +200,7 @@ async fn derive(work: impl FnOnce() -> Result<Vec<u8>, Error> + Send + 'static) 
     .await?)
 }
 
-impl Host for NodeView<'_> {
+impl Host for NodeCtxView<'_> {
     async fn pbkdf2(
         &mut self,
         password: Vec<u8>,
@@ -211,7 +210,7 @@ impl Host for NodeView<'_> {
         digest: String,
     ) -> KdfResult {
         require!(self, Capability::CryptoKdf);
-        let limits = self.node.limits.kdf.clone();
+        let limits = self.ctx.limits.kdf.clone();
         derive(move || pbkdf2(&password, &salt, iterations, length, &digest, &limits)).await
     }
 
@@ -232,7 +231,7 @@ impl Host for NodeView<'_> {
         maxmem: u64,
     ) -> KdfResult {
         require!(self, Capability::CryptoKdf);
-        let limits = self.node.limits.kdf.clone();
+        let limits = self.ctx.limits.kdf.clone();
         derive(move || scrypt(&password, &salt, length, cost, block_size, parallelization, maxmem, &limits)).await
     }
 }

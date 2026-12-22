@@ -1,16 +1,26 @@
-//! Verify that standalone Wasmtime linking uses the calling store's grants.
+//! Verify that an embedder's own store type links, and that calls use the calling store's state.
 
-use jco_node_wasmtime::{Capability, InstanceTemplate, NodeCtx, add_to_linker, init_crypto};
+use jco_node_wasmtime::{Capability, NodeCtx, NodeCtxView, NodeView, add_to_linker};
 use wasmtime::{
     Engine, Store,
-    component::{Component, Linker},
+    component::{Component, Linker, ResourceTable},
 };
 use wasmtime_wasi::WasiCtx;
-use wasmtime_wasi_tls::WasiTlsCtxBuilder;
+
+struct State {
+    table: ResourceTable,
+    wasi: WasiCtx,
+    node: NodeCtx,
+}
+
+impl NodeView for State {
+    fn node(&mut self) -> NodeCtxView<'_> {
+        NodeCtxView { ctx: &mut self.node, wasi: &mut self.wasi, table: &mut self.table }
+    }
+}
 
 #[tokio::test]
 async fn console_color_depth_uses_the_calling_store() -> anyhow::Result<()> {
-    init_crypto();
     let engine = Engine::default();
     let component = Component::new(
         &engine,
@@ -33,18 +43,16 @@ async fn console_color_depth_uses_the_calling_store() -> anyhow::Result<()> {
         )?,
     )?;
     let mut linker = Linker::new(&engine);
-    wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
-    add_to_linker(&mut linker, NodeCtx::view)?;
+    add_to_linker(&mut linker)?;
     let pre = linker.instantiate_pre(&component)?;
 
     for granted in [true, false] {
-        let mut config = InstanceTemplate::default();
-        config.environment.insert("FORCE_COLOR".into(), "3".into());
+        let mut node = NodeCtx::default();
         if granted {
-            config.grants.grant(Capability::Console);
+            node.grants.grant(Capability::Console);
         }
-
-        let state = NodeCtx::new(&config, WasiCtx::builder().build(), WasiTlsCtxBuilder::new().build());
+        let wasi = WasiCtx::builder().env("FORCE_COLOR", "3").build();
+        let state = State { table: ResourceTable::new(), wasi, node };
         let mut store = Store::new(&engine, state);
         let instance = pre.instantiate_async(&mut store).await?;
         let probe = instance.get_typed_func::<(), (u8,)>(&mut store, "probe")?;
