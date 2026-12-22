@@ -1,5 +1,6 @@
 //! Host implementations of the Node interfaces.
 
+mod color;
 pub mod console;
 pub mod crypto_kdf;
 
