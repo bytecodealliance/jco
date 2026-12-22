@@ -1,16 +1,15 @@
 /**
  * `TextEncoder` and `TextDecoder` (Encoding § 7).
  *
- * UTF-8 is implemented here. Every other label from the Encoding standard is recognised, and its
- * decoder is requested from `openLegacyDecoder` (`internal/legacy-decoder.ts`), which throws a
- * `RangeError` until the `jco:wintertc/encoding` component is plugged in there.
+ * UTF-8 is implemented here. Every other encoding is decoded by the `jco:wintertc/encoding`
+ * component (`internal/legacy-decoder.ts`).
  *
  * Spec deviations:
- * - Non-UTF-8 encodings throw `RangeError` from the constructor until a decoder is plugged in.
  * - `Symbol.toStringTag` is an accessor on the prototype, not a data property.
  */
-import { LegacyDecoder, openLegacyDecoder } from "./internal/legacy-decoder.js";
-import { stringFromCodePoints, toDOMString } from "./internal/utf8.js";
+import { ComponentDecoder } from "./internal/legacy-decoder.js";
+import { Utf8Decoder, utf8EncodeInto } from "./internal/utf8.js";
+import { toDictionary, toDOMString } from "./internal/webidl.js";
 
 /**
  * The WebIDL `AllowSharedBufferSource` type: an `ArrayBuffer`, a `SharedArrayBuffer`, or a view
@@ -162,8 +161,7 @@ export class TextEncoder {
   encode(input: string = ""): Uint8Array {
     const text = toDOMString(input);
     const out = new Uint8Array(text.length * 3);
-    const result = encodeUtf8Into(text, out);
-    return out.slice(0, result.written);
+    return out.slice(0, utf8EncodeInto(text, out).written);
   }
 
   /**
@@ -179,58 +177,8 @@ export class TextEncoder {
         "Failed to execute 'encodeInto': parameter 2 is not of type 'Uint8Array'",
       );
     }
-    return encodeUtf8Into(toDOMString(source), destination);
+    return utf8EncodeInto(toDOMString(source), destination);
   }
-}
-
-/**
- * UTF-8 encode `source` into `destination` until either runs out.
- *
- * @param source - The string.
- * @param destination - The output buffer.
- * @returns Code units read and bytes written.
- */
-function encodeUtf8Into(source: string, destination: Uint8Array): TextEncoderEncodeIntoResult {
-  const capacity = destination.length;
-  let read = 0;
-  let written = 0;
-  while (read < source.length) {
-    let point = source.codePointAt(read) ?? 0xfffd;
-    const units = point > 0xffff ? 2 : 1;
-    if (point >= 0xd800 && point <= 0xdfff) {
-      point = 0xfffd;
-    }
-
-    if (point < 0x80) {
-      if (written + 1 > capacity) {
-        break;
-      }
-      destination[written++] = point;
-    } else if (point < 0x800) {
-      if (written + 2 > capacity) {
-        break;
-      }
-      destination[written++] = 0xc0 | (point >> 6);
-      destination[written++] = 0x80 | (point & 0x3f);
-    } else if (point < 0x10000) {
-      if (written + 3 > capacity) {
-        break;
-      }
-      destination[written++] = 0xe0 | (point >> 12);
-      destination[written++] = 0x80 | ((point >> 6) & 0x3f);
-      destination[written++] = 0x80 | (point & 0x3f);
-    } else {
-      if (written + 4 > capacity) {
-        break;
-      }
-      destination[written++] = 0xf0 | (point >> 18);
-      destination[written++] = 0x80 | ((point >> 12) & 0x3f);
-      destination[written++] = 0x80 | ((point >> 6) & 0x3f);
-      destination[written++] = 0x80 | (point & 0x3f);
-    }
-    read += units;
-  }
-  return { read: read, written: written };
 }
 
 /** `TextDecoderOptions` dictionary. */
@@ -244,155 +192,55 @@ export interface TextDecodeOptions {
   stream?: boolean;
 }
 
-/** The WHATWG streaming UTF-8 decoder state. */
-class Utf8Decoder {
-  private needed: number = 0;
-  private seen: number = 0;
-  private point: number = 0;
-  private lower: number = 0x80;
-  private upper: number = 0xbf;
-
-  constructor() {}
-
-  /**
-   * Decode bytes into code points.
-   *
-   * @param bytes - The next chunk.
-   * @param flush - Whether this is the end of the stream.
-   * @param fatal - Whether errors throw.
-   * @param out - Receives the code points.
-   * @throws `TypeError` on malformed input when `fatal`.
-   */
-  decode(bytes: Uint8Array, flush: boolean, fatal: boolean, out: number[]): void {
-    let i = 0;
-    while (i < bytes.length) {
-      const byte = bytes[i] ?? 0;
-
-      if (this.needed === 0) {
-        i++;
-        if (byte <= 0x7f) {
-          out.push(byte);
-        } else if (byte >= 0xc2 && byte <= 0xdf) {
-          this.needed = 1;
-          this.point = byte & 0x1f;
-        } else if (byte >= 0xe0 && byte <= 0xef) {
-          if (byte === 0xe0) {
-            this.lower = 0xa0;
-          }
-          if (byte === 0xed) {
-            this.upper = 0x9f;
-          }
-          this.needed = 2;
-          this.point = byte & 0xf;
-        } else if (byte >= 0xf0 && byte <= 0xf4) {
-          if (byte === 0xf0) {
-            this.lower = 0x90;
-          }
-          if (byte === 0xf4) {
-            this.upper = 0x8f;
-          }
-          this.needed = 3;
-          this.point = byte & 0x7;
-        } else {
-          error(fatal, out);
-        }
-      } else if (byte < this.lower || byte > this.upper) {
-        // Malformed: report it and reprocess this byte as a fresh lead byte.
-        this.reset();
-        error(fatal, out);
-      } else {
-        i++;
-        this.lower = 0x80;
-        this.upper = 0xbf;
-        this.point = (this.point << 6) | (byte & 0x3f);
-        this.seen++;
-        if (this.seen === this.needed) {
-          out.push(this.point);
-          this.reset();
-        }
-      }
-    }
-
-    if (flush && this.needed !== 0) {
-      this.reset();
-      error(fatal, out);
-    }
-  }
-
-  /** Forget any partial sequence. */
-  reset(): void {
-    this.needed = 0;
-    this.seen = 0;
-    this.point = 0;
-    this.lower = 0x80;
-    this.upper = 0xbf;
-  }
-}
-
-/**
- * Handle a decoding error: throw when fatal, otherwise emit U+FFFD.
- *
- * @param fatal - Whether errors throw.
- * @param out - The code point output.
- */
-function error(fatal: boolean, out: number[]): void {
-  if (fatal) {
-    throw new TypeError("The encoded data was not valid for encoding utf-8");
-  }
-  out.push(0xfffd);
-}
-
 /** Decodes bytes to strings. */
 export class TextDecoder {
-  private readonly encodingName: string;
-  private readonly fatalFlag: boolean;
-  private readonly ignoreBOMFlag: boolean;
-  private readonly utf8: Utf8Decoder | null;
-  private readonly legacy: LegacyDecoder | null;
-  private bomSeen: boolean = false;
-  private doNotFlush: boolean = false;
+  readonly #encoding: string;
+  readonly #fatal: boolean;
+  readonly #ignoreBOM: boolean;
+  /** The decoder for UTF-8 (`null` for other encodings), and for everything else. */
+  readonly #utf8: Utf8Decoder | null;
+  readonly #legacy: ComponentDecoder | null;
+  #bomSeen: boolean = false;
+  #doNotFlush: boolean = false;
 
   /**
    * Create a decoder.
    *
    * @param label - An encoding label; defaults to `"utf-8"`.
    * @param options - `fatal` and `ignoreBOM`.
-   * @throws `RangeError` for an unknown label, the replacement encoding, or (for now) any encoding
-   *   other than UTF-8.
+   * @throws `RangeError` for an unknown label or the replacement encoding.
    */
   constructor(label: string = "utf-8", options?: TextDecoderOptions) {
     const text = toDOMString(label);
+    const dictionary = toDictionary(options);
+    this.#fatal = Boolean(dictionary?.fatal);
+    this.#ignoreBOM = Boolean(dictionary?.ignoreBOM);
+
     const name = getEncoding(text);
     if (name === null || name === "replacement") {
       throw new RangeError(
         `Failed to construct 'TextDecoder': The encoding label provided ('${text}') is invalid.`,
       );
     }
-    this.encodingName = name.toLowerCase();
-    this.fatalFlag = options !== undefined && options !== null && Boolean(options.fatal);
-    this.ignoreBOMFlag = options !== undefined && options !== null && Boolean(options.ignoreBOM);
-    if (name === "UTF-8") {
-      this.utf8 = new Utf8Decoder();
-      this.legacy = null;
-    } else {
-      this.utf8 = null;
-      this.legacy = openLegacyDecoder(name, this.fatalFlag, this.ignoreBOMFlag);
-    }
+    this.#encoding = name.toLowerCase();
+    const isUtf8 = name === "UTF-8";
+    this.#utf8 = isUtf8 ? new Utf8Decoder() : null;
+    this.#legacy = isUtf8 ? null : new ComponentDecoder(name, this.#fatal, this.#ignoreBOM);
   }
 
   /** The encoding's name, lowercased, such as `"utf-8"`. */
   get encoding(): string {
-    return this.encodingName;
+    return this.#encoding;
   }
 
   /** Whether malformed input throws. */
   get fatal(): boolean {
-    return this.fatalFlag;
+    return this.#fatal;
   }
 
   /** Whether a leading byte order mark is kept. */
   get ignoreBOM(): boolean {
-    return this.ignoreBOMFlag;
+    return this.#ignoreBOM;
   }
 
   /** `"TextDecoder"`, for `Object.prototype.toString`. */
@@ -413,40 +261,36 @@ export class TextDecoder {
     options: TextDecodeOptions | undefined = undefined,
   ): string {
     const bytes = bufferSourceBytes(input);
-    const stream = options !== undefined && options !== null && Boolean(options.stream);
+    const stream = Boolean(toDictionary(options)?.stream);
 
-    if (!this.doNotFlush) {
-      if (this.utf8 !== null) {
-        this.utf8.reset();
-      }
-      this.bomSeen = false;
+    if (!this.#doNotFlush) {
+      this.#utf8?.reset();
+      this.#bomSeen = false;
     }
-    this.doNotFlush = stream;
+    this.#doNotFlush = stream;
 
-    if (this.legacy !== null) {
-      return this.legacy.decode(bytes, stream);
+    if (this.#legacy !== null) {
+      return this.#legacy.decode(bytes, stream);
     }
 
-    const points: number[] = [];
-    const decoder = this.utf8;
-    if (decoder !== null) {
+    let text = "";
+    if (this.#utf8 !== null) {
       try {
-        decoder.decode(bytes, !stream, this.fatalFlag, points);
+        text = this.#utf8.decode(bytes, !stream, this.#fatal);
       } catch (e) {
         // A fatal error ends the stream: the next call starts afresh, BOM handling included.
-        this.doNotFlush = false;
+        this.#doNotFlush = false;
         throw e;
       }
     }
 
-    let start = 0;
-    if (!this.ignoreBOMFlag && !this.bomSeen && points.length > 0) {
-      this.bomSeen = true;
-      if (points[0] === 0xfeff) {
-        start = 1;
+    if (!this.#ignoreBOM && !this.#bomSeen && text !== "") {
+      this.#bomSeen = true;
+      if (text.charCodeAt(0) === 0xfeff) {
+        return text.slice(1);
       }
     }
-    return stringFromCodePoints(start === 0 ? points : points.slice(start));
+    return text;
   }
 }
 

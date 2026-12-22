@@ -60,6 +60,18 @@ describe("TextDecoder", () => {
     expect(Object.prototype.toString.call(new TextDecoder())).toBe("[object TextDecoder]");
   });
 
+  test("decodes text longer than one string-building chunk", () => {
+    const text = "a€😀é".repeat(3000) + "plain ASCII ".repeat(1000) + "😀";
+    expect(new TextDecoder().decode(new TextEncoder().encode(text))).toBe(text);
+  });
+
+  test("rejects options that aren't objects and exposes no internal state", () => {
+    expect(() => new TextDecoder("utf-8", 5 as unknown as object)).toThrow(TypeError);
+    expect(() => new TextDecoder().decode(undefined, 5 as unknown as object)).toThrow(TypeError);
+    expect(new TextDecoder("utf-8", null as unknown as undefined).fatal).toBe(false);
+    expect(Object.keys(new TextDecoder())).toEqual([]);
+  });
+
   test("BOM handling", () => {
     const bytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x61]);
     expect(new TextDecoder().decode(bytes)).toBe("a");
