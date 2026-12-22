@@ -40,8 +40,13 @@ from `node:net`, or the `socket` passed to `tls.connect`. This lets PostgreSQL
 clients upgrade an existing connection after `SSLRequest`. Because `node:net`
 uses `wasi:sockets`, the world must also import `wasi:sockets@0.2.12`.
 
+A blocking socket read would stop the component, and with it the copying of TLS
+records. With `wasi-tls`, `node:net` therefore polls idle connections, at most
+16 ms apart, and Jco adds an import of `wasi:clocks/monotonic-clock@0.3.0` to
+wait between polls. Connecting, accepting and writing still block the component.
+
 The host verifies the server against its own trust policy, using `servername`,
-or `host` when no `servername` is given. Options that would change trust,
+then `host`, then the host name that the given `socket` connected to. Options that would change trust,
 client identity or protocol negotiation throw `ERR_JCO_UNSUPPORTED_NODE_API`
 instead of being ignored. These include `ca`, `cert`, `key`, `ALPNProtocols`,
 `checkServerIdentity`, `rejectUnauthorized: false`, and `ciphers`, `minVersion`
