@@ -220,7 +220,7 @@ fn scrypt(
     if length == 0 {
         return Ok(Vec::new());
     }
-    let parameters = scrypt::Params::new(cost.trailing_zeros() as u8, block_size, parallelization, 32)
+    let parameters = scrypt::Params::new(cost.trailing_zeros() as u8, block_size, parallelization)
         .map_err(|_| invalid("invalid r or p"))?;
     let mut output = vec![0u8; length];
     scrypt::scrypt(password, salt, &parameters, &mut output).map_err(|_| invalid("invalid output length"))?;
