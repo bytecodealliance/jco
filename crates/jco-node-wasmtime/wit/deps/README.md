@@ -1,6 +1,6 @@
 # Vendored WIT
 
-Third-party WIT this plugin implements or depends on.
+Third-party WIT this crate implements or depends on.
 Each keeps its own license.
 
 - `jco-node-0.1.0/`:

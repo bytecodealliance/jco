@@ -1,25 +1,15 @@
-//! Run one component instance in a wasmCloud workload.
+//! Run one component instance in a plain Wasmtime store.
 
-use std::{collections::HashMap, process::ExitCode, sync::Arc};
+use std::process::ExitCode;
 
 use anyhow::{Context as _, bail};
-use jco_node_wasmtime::{
-    Capability, JcoNode, PLUGIN_ID,
-    plugin::{DENY_KEY, PACKAGE_VERSION},
-};
+use jco_node_wasmtime::{NodeCtx, NodeCtxView, NodeView, add_to_linker};
 use serde_json::Value;
-use wash_runtime::{
-    engine::{Engine, ctx::SharedCtx},
-    host::HostRef,
-    plugin::HostPlugin,
-    types::{Component, LocalResources, Workload},
-    wasmtime::{
-        Store,
-        component::{Func, Instance, Val},
-    },
-    wit::WitInterface,
+use wasmtime::{
+    Engine, Store,
+    component::{Component, Func, Instance, Linker, ResourceTable, Val},
 };
-use wasmtime_wasi::{I32Exit, WasiCtxBuilder};
+use wasmtime_wasi::{I32Exit, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 
 use crate::{
     json::{from_json, to_json},
@@ -69,77 +59,52 @@ impl Stop {
     }
 }
 
+/// The store's state, as an embedder would write it.
+struct State {
+    table: ResourceTable,
+    wasi: WasiCtx,
+    node: NodeCtx,
+}
+
+impl WasiView for State {
+    fn ctx(&mut self) -> WasiCtxView<'_> {
+        WasiCtxView { ctx: &mut self.wasi, table: &mut self.table }
+    }
+}
+
+impl NodeView for State {
+    fn node(&mut self) -> NodeCtxView<'_> {
+        NodeCtxView { ctx: &mut self.node, wasi: &mut self.wasi, table: &mut self.table }
+    }
+}
+
 /// A live instance and the means to call it.
 pub(crate) struct Session {
-    store: Store<SharedCtx>,
+    store: Store<State>,
     instance: Instance,
-}
-
-/// The `jco:node` interfaces as a workload lists them. A host links only the interfaces a
-/// workload lists, so every interface is listed and the ones not granted are named in `deny`:
-/// they link, and refuse every call.
-fn interfaces(grants: &[Capability]) -> WitInterface {
-    let listed = Capability::ALL.map(Capability::interface).join(",");
-    let denied: Vec<&str> = Capability::ALL
-        .into_iter()
-        .filter(|capability| !grants.contains(capability))
-        .map(Capability::interface)
-        .collect();
-    let mut interface = WitInterface::from(format!("jco:node/{listed},types@{PACKAGE_VERSION}").as_str());
-    interface.config.insert(DENY_KEY.to_owned(), denied.join(","));
-    interface
-}
-
-/// Build the workload containing the component and its configured grants.
-fn workload(options: &Options, bytes: Vec<u8>) -> Workload {
-    Workload {
-        name: "test-jco-node-run".into(),
-        namespace: "default".into(),
-        annotations: HashMap::new(),
-        owner: None,
-        service: None,
-        volumes: Vec::new(),
-        host_interfaces: vec![interfaces(&options.grants)],
-        components: vec![Component {
-            name: "component".into(),
-            bytes: bytes.into(),
-            local_resources: LocalResources { environment: options.environment.clone(), ..Default::default() },
-            ..Default::default()
-        }],
-    }
 }
 
 impl Session {
     pub(crate) async fn start(options: &Options) -> anyhow::Result<Self> {
         let path = &options.component;
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let engine = Engine::builder().with_pooling_allocator(false).build()?;
-        let plugin: Arc<dyn HostPlugin> = Arc::new(JcoNode::new().with_limits(options.limits.clone()));
-        let plugins = HashMap::from([(PLUGIN_ID, plugin)]);
-        let resolved = engine
-            .initialize_workload("test-jco-node-run", workload(options, bytes))
-            .await?
-            .resolve(Some(&plugins), &Default::default(), &HostRef::detached(), &Default::default())
-            .await?;
-        let id = resolved
-            .components()
-            .read_owned()
-            .await
-            .keys()
-            .next()
-            .cloned()
-            .context("the workload resolved without its component")?;
-        let pre = resolved.instantiate_pre(&id).await?;
-        let mut store = resolved.new_store(&id).await?;
+        let engine = Engine::default();
+        let component = Component::new(&engine, bytes)?;
 
-        // Replace only the WASI CLI context so the workload keeps its other WASI settings.
-        let environment: Vec<_> =
-            options.environment.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
-        let mut cli = WasiCtxBuilder::new();
-        cli.envs(&environment).inherit_stdio();
-        *store.data_mut().active_ctx.ctx.cli() = std::mem::take(cli.build().cli());
+        let mut linker = Linker::new(&engine);
+        wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
+        add_to_linker(&mut linker)?;
+        // The JavaScript engine imports more of WASI than the fixtures call, such as WASI HTTP.
+        linker.define_unknown_imports_as_traps(&component)?;
 
-        let instance = pre.instantiate_async(&mut store).await?;
+        let environment: Vec<_> = options.environment.iter().collect();
+        let state = State {
+            table: ResourceTable::new(),
+            wasi: WasiCtxBuilder::new().envs(&environment).inherit_stdio().build(),
+            node: NodeCtx::new(options.grants.iter().copied().collect()).with_limits(options.limits.clone()),
+        };
+        let mut store = Store::new(&engine, state);
+        let instance = linker.instantiate_async(&mut store, &component).await?;
         Ok(Self { store, instance })
     }
 

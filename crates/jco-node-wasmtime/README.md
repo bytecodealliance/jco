@@ -1,67 +1,51 @@
 # jco-node-wasmtime
 
-A Wasmtime 48 host for components that import `jco:node@0.1.0`.
-Use it in a standalone Wasmtime application or as a native wasmCloud host plugin.
+Adds `jco:node@0.1.0` to a Wasmtime 48 embedding, for running components that use Node.js builtins.
+Like `wasmtime-wasi`, it is a library for an existing embedding, not a runtime of its own.
 
-| Interface | Host behavior | Refusal without a grant |
+| Interface | Behavior | Refusal without a grant |
 | --- | --- | --- |
 | `console` | Routes writes to the guest's WASI stdout and stderr. Reports terminal status and color depth using the guest's streams and environment. | Traps with `ERR_JCO_CONSOLE_ADAPTER_REQUIRED`. |
 | `crypto-kdf` | Provides PBKDF2, HKDF, and scrypt. | Returns a coded `ERR_JCO_UNSUPPORTED_NODE_API` error. |
 
 Grants are checked on each host call.
-KDFs enforce Node argument ranges and host limits on key length and work.
-The host limits PBKDF2 work and scrypt memory and work through `Limits::kdf`.
+KDFs enforce Node argument ranges and the limits in `Limits::kdf`, which bound key length, PBKDF2 work, and scrypt memory and work.
 A process-wide semaphore bounds active derivations to the number of available cores.
 A derivation that has started runs to completion if its guest is dropped.
 
-## Embed in Wasmtime
+## Add to an embedding
 
-Add `jco-node-wasmtime`, `wasmtime`, `wasmtime-wasi`, and `wasmtime-wasi-tls` to the application.
-Use version 48 for the three Wasmtime crates.
+Keep a `NodeCtx` in the store, implement `NodeView`, and add the interfaces to the linker.
 
 ```rust
-use jco_node_wasmtime::{Capability, InstanceTemplate, NodeCtx, add_to_linker};
-use wasmtime::{Engine, Store, component::Linker};
+use jco_node_wasmtime::{Capability, NodeCtx, NodeCtxView, NodeView, add_to_linker};
+use wasmtime::component::ResourceTable;
 use wasmtime_wasi::WasiCtx;
-use wasmtime_wasi_tls::WasiTlsCtxBuilder;
 
-jco_node_wasmtime::init_crypto();
-let engine = Engine::default();
-let mut linker = Linker::new(&engine);
-let mut config = InstanceTemplate::default();
-config.grants.grant(Capability::Console);
-wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
-add_to_linker(&mut linker, NodeCtx::view)?;
+struct State {
+    table: ResourceTable,
+    wasi: WasiCtx,
+    node: NodeCtx,
+}
 
-let wasi = WasiCtx::builder().inherit_stdout().inherit_stderr().build();
-let state = NodeCtx::new(&config, wasi, WasiTlsCtxBuilder::new().build());
-let mut store = Store::new(&engine, state);
-let instance = linker.instantiate_async(&mut store, &component).await?;
+impl NodeView for State {
+    fn node(&mut self) -> NodeCtxView<'_> {
+        NodeCtxView { ctx: &mut self.node, wasi: &mut self.wasi, table: &mut self.table }
+    }
+}
+
+add_to_linker(&mut linker)?;
+
+let state = State {
+    table: ResourceTable::new(),
+    wasi: WasiCtx::builder().inherit_stdio().build(),
+    node: NodeCtx::new([Capability::Console].into_iter().collect()),
+};
 ```
 
-An application with its own Rustls provider can omit `init_crypto()`.
-Create a `NodeCtx` for each store, or expose the same resource table and context through `NodeView` in a larger store.
-Set the console environment and KDF limits in `InstanceTemplate`.
-A component that imports additional WASI interfaces, such as WASI HTTP, needs their host implementations on the same linker.
-
-## Register with wasmCloud
-
-Register `JcoNode` as a `wash_runtime::plugin::HostPlugin` under `PLUGIN_ID`.
-A workload can name its grants in `hostInterfaces`.
-
-```yaml
-hostInterfaces:
-  - namespace: jco
-    package: node
-    interfaces: [console, crypto-kdf]
-    version: 0.1.0
-    config:
-      deny: crypto-kdf
-```
-
-Use a comma-separated `deny` list to keep interfaces linked while refusing calls.
-`deny: '*'` refuses all Node host calls, and a deny entry takes precedence over any grant.
-Use `JcoNode::with_limits` to configure instance limits.
+`NodeCtx::default()` grants nothing, and `NodeCtx::with_limits` overrides the limits.
+The functions are async, so instantiate and call components with Wasmtime's async methods.
+Other imports are the embedder's to link: components built by Jco also need WASI, from `wasmtime-wasi`.
 
 ## Build and test
 

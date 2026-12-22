@@ -8,7 +8,7 @@ pub mod crypto_kdf;
 /// where `E: From<Denied>`.
 macro_rules! require {
     ($view:expr, $capability:expr) => {
-        if let Err(denied) = $view.node.require($capability) {
+        if let Err(denied) = $view.ctx.grants.require($capability) {
             return Ok(Err(denied.into()));
         }
     };
