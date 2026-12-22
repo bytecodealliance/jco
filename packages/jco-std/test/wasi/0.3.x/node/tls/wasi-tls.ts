@@ -3,6 +3,8 @@ import { once } from "node:events";
 import { createServer, connect as netConnect, type Socket } from "node:net";
 import { expect, test } from "vitest";
 import { createTls } from "../../../../../src/wasi/0.2.x/node/24.x.x/tls/core.js";
+import { createNet } from "../../../../../src/wasi/0.2.x/node/24.x.x/net/core.js";
+import type { SocketBase } from "../../../../../src/wasi/0.2.x/node/24.x.x/net/socket.js";
 import type { TlsSocket } from "../../../../../src/wasi/0.2.x/node/24.x.x/tls/types.js";
 import {
   createWasiTlsImplementation,
@@ -22,8 +24,8 @@ function setup() {
       return transport as unknown as never;
     },
   });
-  const { api: tls, tlsCallbacks } = createTls(implementation);
-  implementation.attachCallbacks(tlsCallbacks);
+  const { api: tls, dispatch } = createTls(implementation);
+  implementation.attachDispatch(dispatch);
   return { host, tls, transport, peer, transports };
 }
 
@@ -77,6 +79,57 @@ async function loopback() {
   const [remote] = await accepted;
   server.close();
   return { client, remote };
+}
+
+/**
+ * Connects jco's `node:net`, which components use as the transport, to an in-memory peer. Its
+ * blocking read fails the test: in a component it would stop the TLS records from being copied.
+ */
+async function guestTransport() {
+  const written: Uint8Array[] = [];
+  const incoming: Uint8Array[] = [];
+  const peer = { written, incoming, ended: false };
+  const input = {
+    blockingRead(): Uint8Array {
+      throw new Error("a blocking read stops the component");
+    },
+    read(): Uint8Array {
+      const chunk = incoming.shift();
+      if (!chunk && peer.ended) {
+        throw { tag: "closed" };
+      }
+      return chunk ?? new Uint8Array();
+    },
+  };
+  const output = {
+    blockingWriteAndFlush: (bytes: Uint8Array): void => void written.push(bytes.slice()),
+  };
+  const net = createNet({
+    instanceNetwork: { instanceNetwork: () => ({}) },
+    ipNameLookup: {
+      resolveAddresses() {
+        const addresses = [
+          { tag: "ipv4" as const, val: [192, 0, 2, 8] as [number, number, number, number] },
+        ];
+        return {
+          resolveNextAddress: () => addresses.shift(),
+          subscribe: () => ({ block() {} }),
+        };
+      },
+    },
+    tcpCreateSocket: {
+      createTcpSocket: () => ({
+        startConnect() {},
+        finishConnect: () => [input, output],
+        subscribe: () => ({ block() {} }),
+        shutdown() {},
+      }),
+    },
+    wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  });
+  const transport = net.connect(5432, "db.example") as SocketBase;
+  await new Promise<void>((resolve) => transport.once("connect", () => resolve()));
+  return { transport, peer };
 }
 
 /** Records a socket's events by name, with error messages. */
@@ -285,7 +338,7 @@ test("the transport closing without an error closes the socket and its handles",
   socket.resume();
   client.destroy();
   await closed;
-  expect(seen).toEqual(["end", "close"]);
+  expect(seen).toEqual(["end", "finish", "close"]);
   await settle();
   expect(host.tracker.open.size).toBe(0);
   expect(host.tracker.doubleDrops).toBe(0);
@@ -471,4 +524,168 @@ test("transport controls on a closed socket do nothing, as in Node", async () =>
   await once(socket, "close");
   expect(() => socket.setTimeout(0).setNoDelay().setKeepAlive(false).ref().unref()).not.toThrow();
   expect(socket.address()).toEqual({});
+});
+
+test("completes a handshake and carries data over the guest's node:net", async () => {
+  const { transport, peer } = await guestTransport();
+  const { tls } = setup();
+  const socket = tls.connect({ socket: transport as never });
+  await once(socket, "secureConnect");
+  socket.write("ping");
+  peer.incoming.push(xor(Buffer.from("pong")));
+  const [data] = await once(socket, "data");
+  expect(Buffer.from(data).toString()).toBe("pong");
+  expect(Buffer.concat(peer.written)).toEqual(Buffer.concat([HELLO, xor(Buffer.from("ping"))]));
+  const { seen, closed } = events(socket);
+  peer.ended = true;
+  await closed;
+  expect(seen).toEqual(["end", "finish", "close"]);
+});
+
+test("destroying the guest's node:net transport closes the socket and its handles", async () => {
+  const { transport } = await guestTransport();
+  const { tls, host } = setup();
+  const socket = tls.connect({ socket: transport as never });
+  await once(socket, "secureConnect");
+  const { closed } = events(socket);
+  socket.resume();
+  transport.destroy();
+  await closed;
+  await settle();
+  expect(host.tracker.open.size).toBe(0);
+});
+
+test("verifies the host the given socket connected to when no name is passed", async () => {
+  const { transport } = await guestTransport();
+  const { tls, host } = setup();
+  const socket = tls.connect({ socket: transport as never });
+  expect(host.serverNames).toEqual(["db.example"]);
+  socket.destroy();
+});
+
+test("a slow reader gets everything sent before the server closed", async () => {
+  const { client, remote } = await loopback();
+  const { tls } = setup();
+  const socket = tls.connect({ socket: client as never, host: "db.example" });
+  await once(socket, "secureConnect");
+  const chunks: Buffer[] = [];
+  remote.write(xor(Buffer.from("one,")));
+  for await (const chunk of socket as unknown as AsyncIterable<Buffer>) {
+    if (!chunks.length) {
+      remote.write(xor(Buffer.from("two,")));
+      remote.end(xor(Buffer.from("three")));
+      await once(client, "close");
+      await settle();
+    }
+    chunks.push(chunk);
+  }
+  expect(Buffer.concat(chunks).toString()).toBe("one,two,three");
+});
+
+test.each([false, true])(
+  "a paused socket stays readable after its transport closes (allowHalfOpen: %s)",
+  async (allowHalfOpen) => {
+    const { client, remote } = await loopback();
+    const { tls, host } = setup();
+    const socket = tls.connect({ socket: client as never, host: "db.example", allowHalfOpen });
+    await once(socket, "secureConnect");
+    socket.pause();
+    const { seen, closed } = events(socket);
+    remote.end(xor(Buffer.from("last")));
+    await once(client, "close");
+    await settle();
+    expect(seen).toEqual([]);
+    const received = collect(socket as unknown as Duplex);
+    socket.resume();
+    await closed;
+    expect(received.bytes().toString()).toBe("last");
+    expect(seen).toEqual(allowHalfOpen ? ["end", "close"] : ["end", "finish", "close"]);
+    await settle();
+    expect(host.tracker.open.size).toBe(0);
+  },
+);
+
+test("end(data) fails if the transport has already ended", async () => {
+  const { tls, transport, peer } = setup();
+  const socket = tls.connect({ socket: transport as never, host: "db.example" });
+  await connected(socket, peer);
+  const { seen, closed } = events(socket);
+  transport.end();
+  socket.end("late");
+  await closed;
+  expect(seen).toEqual([expect.stringContaining("closed before the data was sent"), "close"]);
+});
+
+test("errors from listeners and the transport are reported unchanged", async () => {
+  // Neither can be encoded as data.
+  const failure = Object.assign(new RangeError("failed", { cause: "reason" }), { retry() {} });
+  for (const source of ["listener", "transport"]) {
+    const { tls, transport, peer } = setup();
+    const socket = tls.connect({ socket: transport as never, host: "db.example" });
+    await connected(socket, peer);
+    socket.on("data", () => {
+      throw failure;
+    });
+    const reported = new Promise((resolve) => socket.once("error", resolve));
+    if (source === "listener") {
+      await settle();
+      peer.write(xor(Buffer.from("row")));
+    } else {
+      transport.destroy(failure);
+    }
+    expect(await reported).toBe(failure);
+  }
+});
+
+test("a failed handshake is reported even if the host first stops reading", async () => {
+  const { tls, transport, peer, host } = setup();
+  let fail!: (error: Error) => void;
+  host.client.Connector.connect = () => new Promise((_resolve, reject) => (fail = reject));
+  host.client.Connector.prototype.receive = (ciphertext) => {
+    const records = ciphertext[Symbol.asyncIterator]();
+    void records.next().then(async () => {
+      // The next record is queued by now, and is refused.
+      await settle();
+      await records.return?.();
+      await settle();
+      fail(
+        Object.assign(new Error("[object Object] (see error.payload)"), {
+          payload: new FakeError("invalid peer certificate: UnknownIssuer"),
+        }),
+      );
+    });
+    return [
+      { next: () => new Promise(() => {}), drop() {} },
+      {
+        read: async () => ({ tag: "err", val: new FakeError("broken pipe") }),
+        drop() {},
+      },
+    ];
+  };
+  const socket = tls.connect({ socket: transport as never, host: "db.example" });
+  const { seen, closed } = events(socket);
+  peer.write("certificate");
+  peer.write("finished");
+  await closed;
+  expect(seen).toEqual([expect.stringContaining("UnknownIssuer"), "close"]);
+});
+
+test("a server's close finishes the socket even if the host is slow to end its output", async () => {
+  const { client, remote } = await loopback();
+  const { tls, host } = setup();
+  const send = host.client.Connector.prototype.send;
+  host.client.Connector.prototype.send = function (cleartext) {
+    async function* neverEnding() {
+      yield* cleartext;
+      await new Promise(() => {});
+    }
+    return send.call(this, neverEnding());
+  };
+  const socket = tls.connect({ socket: client as never, host: "db.example" });
+  await once(socket, "secureConnect");
+  const { seen, closed } = events(socket);
+  socket.resume();
+  remote.end();
+  await closed;
+  expect(seen).toEqual(["end", "finish", "close"]);
 });
