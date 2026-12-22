@@ -30,6 +30,11 @@
     "wasm"
   ],
   "type": "module",
+  "sideEffects": [
+    "./dist/wasi/**",
+    "./src/wasi/**",
+    "./test/**"
+  ],
   "exports": {
     "./wasi/0.2.x/node/24.x.x/web-globals": {
       "types": "./dist/wasi/0.2.x/node/24.x.x/web-globals.d.ts",

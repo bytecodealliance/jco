@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 
 import { rolldown } from "rolldown";
 
-import { WASM_DIR, findJco, hasCommand } from "../../e2e-qjs/build.mjs";
+import { WASM_DIR, findJco, hasCommand } from "../../tools.mjs";
 import type { WptArea } from "../types.js";
 import { LINE_PREFIX } from "./protocol.js";
 import type { EmbeddedFiles, HelloEvent, ManifestEntry } from "./protocol.js";
@@ -350,7 +350,6 @@ async function bundle(entry: string, out: string): Promise<void> {
     external: (id: string): boolean => /^(wasi|jco):/.test(id),
     // The sources import `.ts` files by their `.js` names.
     resolve: { extensionAlias: { ".js": [".ts", ".js"] } },
-    treeshake: { moduleSideEffects: (_id: string, external: boolean): boolean => !external },
     logLevel: "silent",
   });
   try {
