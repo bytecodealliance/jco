@@ -30,6 +30,12 @@ export function createTlsSocketClass(runtime: TlsRuntime): InternalTlsSocketCons
     #state: SocketState = {};
     #ready = false;
     #started = false;
+    /** The peer's end of stream was queued behind any data the reader has yet to take. */
+    #ended = false;
+    /** The transport closed, so there is nothing left to end. */
+    #transportClosed = false;
+    /** Completes the writable side while the host is still ending it. */
+    #finish: Callback | undefined;
     #abort: (() => void) | undefined;
     #readRequested = false;
     #token = 1;
@@ -155,13 +161,12 @@ export function createTlsSocketClass(runtime: TlsRuntime): InternalTlsSocketCons
           this.#operation("resume");
         }
       } else if (name === "end") {
+        this.#ended = true;
         this.push(null);
       } else if (name === "error") {
         this.destroy(value as Error);
       } else if (name === "close") {
-        if (!this.destroyed) {
-          this.destroy();
-        }
+        this.#closeTransport();
       } else if (name === "session" || name === "keylog") {
         this.emit(name, Buffer.from(data));
       } else if (name === "connect" || name === "timeout") {
@@ -169,6 +174,23 @@ export function createTlsSocketClass(runtime: TlsRuntime): InternalTlsSocketCons
       } else {
         this.emit(name, value);
       }
+    }
+
+    /** Closes the socket with its transport, once the reader has taken the data that came first. */
+    #closeTransport(): void {
+      this.#transportClosed = true;
+      const finish = this.#finish;
+      this.#finish = undefined;
+      if (this.#ended && finish) {
+        // Every write has completed, and there is no transport left to carry the closing record.
+        finish();
+      } else if (!this.#ended || this.readableEnded) {
+        this.destroy();
+      } else if (this.allowHalfOpen) {
+        this.once("end", () => this.destroy());
+      }
+      // Otherwise the socket is destroyed once both sides have ended, as the end of the readable
+      // side also ends the writable one.
     }
 
     override _read(): void {
@@ -203,7 +225,17 @@ export function createTlsSocketClass(runtime: TlsRuntime): InternalTlsSocketCons
     }
 
     override _final(callback: Callback): void {
-      this.#sendWrite(undefined, callback);
+      if (this.#transportClosed) {
+        callback();
+        return;
+      }
+      this.#finish = callback;
+      this.#sendWrite(undefined, (error) => {
+        if (this.#finish) {
+          this.#finish = undefined;
+          callback(error);
+        }
+      });
     }
 
     override _destroy(error: Error | null, callback: Callback): void {

@@ -6,7 +6,7 @@ import { TLS_DEFAULTS } from "./defaults.js";
 import { lazyCertificates } from "./certificates.js";
 import { encode, decode } from "./wire.js";
 import { hostCall, unsupported } from "./errors.js";
-import type { TlsCallbacks, TlsHost, TlsTransportHost } from "./host-types.js";
+import type { TlsCallbacks, TlsEventDispatch, TlsHost, TlsTransportHost } from "./host-types.js";
 import type {
   ConnectionOptions,
   SecureContextOptions,
@@ -19,6 +19,8 @@ import type {
 export function createTls(host: TlsHost & Partial<TlsTransportHost>): {
   api: import("./types.js").NodeTlsModule;
   tlsCallbacks: TlsCallbacks;
+  /** For implementations inside the component; hosts across the boundary use `tlsCallbacks`. */
+  dispatch: TlsEventDispatch;
 } {
   let nextId = 1;
   const listeners = new Map<number, (name: string, value: unknown, data: Uint8Array) => void>();
@@ -205,15 +207,18 @@ export function createTls(host: TlsHost & Partial<TlsTransportHost>): {
       set: () => unsupported(name, "renegotiation limits are host policy"),
     });
   }
+  const dispatch: TlsEventDispatch = (target, name, value, data = new Uint8Array()) =>
+    listeners.get(target)?.(name, value, data);
   const tlsCallbacks: TlsCallbacks = {
-    dispatch: (event) => listeners.get(event.target)?.(event.name, decode(event.value), event.data),
+    dispatch: (event) => dispatch(event.target, event.name, decode(event.value), event.data),
   };
-  return { api, tlsCallbacks };
+  return { api, tlsCallbacks, dispatch };
 }
 
 export type {
   TlsHost,
   TlsCallbacks,
+  TlsEventDispatch,
   TlsStreamHost,
   TlsTransportHost,
   TlsConfigurationProvider,

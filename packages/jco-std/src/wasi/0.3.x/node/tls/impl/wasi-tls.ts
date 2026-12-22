@@ -20,7 +20,7 @@ import { TLS_DEFAULTS } from "../../../../0.2.x/node/24.x.x/tls/defaults.js";
 import type {
   Query,
   SocketOperation,
-  TlsCallbacks,
+  TlsEventDispatch,
   TlsHost,
   TlsTransportHost,
 } from "../../../../0.2.x/node/24.x.x/tls/host-types.js";
@@ -68,6 +68,8 @@ export interface TransportSocket {
   readonly writable: boolean;
   readonly writableEnded: boolean;
   readonly readableEnded: boolean;
+  /** The host name it connected to, which `node:net` records and Node verifies by default. */
+  readonly _host?: string | null;
   write(chunk: Uint8Array): boolean;
   end(): void;
   destroy(): void;
@@ -96,15 +98,16 @@ export interface WasiTlsClientProvider {
   connectTransport(options: TransportOptions): TransportSocket;
 }
 
-/** The `jco:node/tls` capability for the shared core, which dispatches its events back. */
+/** The `jco:node/tls` capability for the shared core, which takes its events back. */
 export interface WasiTlsImplementation extends TlsHost, TlsTransportHost {
-  attachCallbacks(callbacks: TlsCallbacks): void;
+  attachDispatch(dispatch: TlsEventDispatch): void;
 }
 
 const ERR_JCO_WASI_TLS = "ERR_JCO_WASI_TLS" satisfies ErrorCode;
 
 const POLICY_REASON =
   "wasi:tls@0.3.0-draft only accepts a server name; trust, verification, ALPN and other TLS settings are host policy";
+const UNSENT = "TLS transport closed before the data was sent";
 const CLIENT_ONLY = "wasi:tls@0.3.0-draft only provides a client";
 
 /** Options that change verification, identity or negotiation, which wasi:tls cannot carry. */
@@ -384,6 +387,9 @@ class Connection {
 
   /** Encrypts `data`; completes once the host has taken it. */
   write(data: Uint8Array): Promise<void> {
+    if (this.#transport.destroyed || this.#transport.writableEnded) {
+      return Promise.reject(tlsError(UNSENT));
+    }
     return this.#cleartext.write(new Uint8Array(data));
   }
 
@@ -450,6 +456,18 @@ class Connection {
     }
   }
 
+  /**
+   * Runs `action` once the handshake has succeeded. A failed handshake also breaks the streams,
+   * and its own error is the one to report.
+   */
+  #afterHandshake(action: () => void): void {
+    void this.#secured.then((secured) => {
+      if (secured) {
+        action();
+      }
+    });
+  }
+
   /** Node closes the socket when its transport closes, even when it allows half-open use. */
   #closeAfterEnd(): void {
     if (this.#readEnded && this.#transportClosed) {
@@ -465,7 +483,8 @@ class Connection {
         (result) => {
           future.release();
           if (result.tag === "err") {
-            this.#fail(fromWasiError(context, result.val));
+            const failure = fromWasiError(context, result.val);
+            this.#afterHandshake(() => this.#fail(failure));
           }
         },
         () => future.release(),
@@ -487,7 +506,7 @@ class Connection {
           // are opaque, so a record for `end(data)` still in the host when the transport closes
           // is dropped with close_notify; Node would have written it already.
           if (!this.#ending) {
-            throw tlsError("TLS transport closed before the data was sent");
+            throw tlsError(UNSENT);
           }
           continue;
         }
@@ -551,23 +570,34 @@ class Connection {
   #pumpFromTransport(): () => void {
     const transport = this.#transport;
     const ciphertextIn = this.#ciphertextIn;
+    const proceed = () => {
+      if (!this.#released) {
+        transport.resume();
+      }
+    };
     const onData = (chunk: Uint8Array | string) => {
       const bytes = typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
       transport.pause();
-      ciphertextIn.write(new Uint8Array(bytes)).then(
-        () => {
-          if (!this.#released) {
-            transport.resume();
-          }
-        },
-        (error) => this.#fail(tlsError("TLS input failed", error)),
-      );
+      ciphertextIn.write(new Uint8Array(bytes)).then(proceed, (error) => {
+        if (transport.destroyed) {
+          this.#afterHandshake(() => this.#fail(tlsError("TLS input failed", error)));
+        } else {
+          // The host stopped reading, and reports why through `connect` or the `receive` result.
+          // Drain the transport so that its end is still seen.
+          proceed();
+        }
+      });
     };
+    let ended = false;
     // Ending the ciphertext stream after the last write signals end of input to the host.
-    const onEnd = () => ciphertextIn.end();
+    const onEnd = () => {
+      ended = true;
+      ciphertextIn.end();
+    };
     const onError = (error: Error) => this.#fail(error);
     const onClose = () => {
-      if (!transport.readableEnded) {
+      // `readableEnded` cannot tell: a destroyed `node:net` socket reports it without an "end".
+      if (!ended) {
         ciphertextIn.abort();
       }
       this.#transportClosed = true;
@@ -579,6 +609,9 @@ class Connection {
     transport.on("error", onError);
     transport.once("close", onClose);
     transport.on("timeout", onTimeout);
+    if (transport.readableEnded) {
+      onEnd();
+    }
     transport.resume();
     return () => {
       transport.off("data", onData);
@@ -591,7 +624,10 @@ class Connection {
 }
 
 /** Rejects options wasi:tls cannot honour, and returns the name the host verifies. */
-function serverNameFor(options: ConnectionOptions & Record<string, unknown>): string {
+function serverNameFor(
+  options: ConnectionOptions & Record<string, unknown>,
+  transport: TransportSocket | undefined,
+): string {
   for (const name of HOST_POLICY_OPTIONS) {
     if (options[name] !== undefined) {
       unsupported(`connect option ${name}`);
@@ -619,26 +655,26 @@ function serverNameFor(options: ConnectionOptions & Record<string, unknown>): st
   if (options.path !== undefined) {
     unsupported("connect option path", "only TCP transports are available");
   }
-  // Node verifies against `servername`, then `host`. wasi:tls has one name for both SNI and
+  // Node verifies against `servername`, then `host`, then the host `socket` connected to. wasi:tls has one name for both SNI and
   // verification, so an IP address host is passed as the name and checked by the host.
-  return options.servername || options.host || "localhost";
+  return options.servername || options.host || transport?._host || "localhost";
 }
 
 /**
- * Implements the `jco:node/tls` capability for `createTls`. Pass the core's `tlsCallbacks` to
- * `attachCallbacks` before connecting.
+ * Implements the `jco:node/tls` capability for `createTls`. Pass the core's `dispatch` to
+ * `attachDispatch` before connecting.
  */
 export function createWasiTlsImplementation(
   provider: WasiTlsClientProvider,
 ): WasiTlsImplementation {
   const { client, connectTransport } = provider;
   const connections = new Map<number, Connection>();
-  let callbacks: TlsCallbacks | undefined;
+  let dispatchEvent: TlsEventDispatch | undefined;
 
   const dispatchFor =
     (id: number): Dispatch =>
-    (name, value, data = new Uint8Array()) =>
-      void callbacks?.dispatch({ target: id, name, value: encode(value), data });
+    (name, value, data) =>
+      dispatchEvent?.(id, name, value, data);
 
   function connection(id: number): Connection {
     const found = connections.get(id);
@@ -650,7 +686,7 @@ export function createWasiTlsImplementation(
 
   function start(id: number, encoded: string, transport: TransportSocket | undefined): void {
     const options = decode(encoded) as ConnectionOptions & Record<string, unknown>;
-    const serverName = serverNameFor(options);
+    const serverName = serverNameFor(options, transport);
     const socket =
       transport ??
       connectTransport(
@@ -674,7 +710,7 @@ export function createWasiTlsImplementation(
     const dispatch = dispatchFor(id);
     operation.then(
       () => dispatch("write", { token }),
-      (error: Error) => dispatch("write", { token, error: tlsError("TLS write failed", error) }),
+      (error: Error) => dispatch("write", { token, error }),
     );
   }
 
@@ -698,8 +734,8 @@ export function createWasiTlsImplementation(
   };
 
   return {
-    attachCallbacks(value) {
-      callbacks = value;
+    attachDispatch(value) {
+      dispatchEvent = value;
     },
     isAvailable: () => false,
     startTls: () =>

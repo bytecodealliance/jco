@@ -89,6 +89,17 @@ export interface TlsTransportHost {
   connectSocket(id: number, options: string, socket: unknown): void;
 }
 
+/**
+ * Delivers an event to a socket of the core in the same realm. Unlike `TlsCallbacks`, whose values
+ * are encoded for the WIT boundary, it passes values as they are, so errors keep their identity.
+ */
+export type TlsEventDispatch = (
+  target: number,
+  name: string,
+  value?: unknown,
+  data?: Uint8Array,
+) => void;
+
 /** Local integration contract for HTTP hosts consuming one-use TLS configurations. */
 export interface TlsConfigurationProvider {
   takeContextOptions(id: number): ConnectionOptions & ServerOptions;
