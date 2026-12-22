@@ -10,6 +10,9 @@ use wasmtime::{
     component::{Component, Func, Instance, Linker, ResourceTable, Val},
 };
 use wasmtime_wasi::{I32Exit, WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
+use wasmtime_wasi_http::{
+    WasiHttpCtx, WasiHttpCtxView, WasiHttpView, default_hooks, p2::add_only_http_to_linker_async,
+};
 
 use crate::{
     json::{from_json, to_json},
@@ -63,12 +66,19 @@ impl Stop {
 struct State {
     table: ResourceTable,
     wasi: WasiCtx,
+    http: WasiHttpCtx,
     node: NodeCtx,
 }
 
 impl WasiView for State {
     fn ctx(&mut self) -> WasiCtxView<'_> {
         WasiCtxView { ctx: &mut self.wasi, table: &mut self.table }
+    }
+}
+
+impl WasiHttpView for State {
+    fn http(&mut self) -> WasiHttpCtxView<'_> {
+        WasiHttpCtxView { hooks: default_hooks(), table: &mut self.table, ctx: &mut self.http }
     }
 }
 
@@ -93,14 +103,15 @@ impl Session {
 
         let mut linker = Linker::new(&engine);
         wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
+        // The JavaScript engine imports WASI HTTP whether or not a fixture uses it.
+        add_only_http_to_linker_async(&mut linker)?;
         add_to_linker(&mut linker)?;
-        // The JavaScript engine imports more of WASI than the fixtures call, such as WASI HTTP.
-        linker.define_unknown_imports_as_traps(&component)?;
 
         let environment: Vec<_> = options.environment.iter().collect();
         let state = State {
             table: ResourceTable::new(),
             wasi: WasiCtxBuilder::new().envs(&environment).inherit_stdio().build(),
+            http: WasiHttpCtx::new(),
             node: NodeCtx::new(options.grants.iter().copied().collect()).with_limits(options.limits.clone()),
         };
         let mut store = Store::new(&engine, state);

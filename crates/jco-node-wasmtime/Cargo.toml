@@ -41,6 +41,7 @@ libtest-mimic = "0.8"
 pico-args = "0.5"
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread"] }
 wasmtime = { version = "48.0.10", default-features = false, features = ["anyhow", "cranelift", "runtime"] }
+wasmtime-wasi-http = "48"
 wat = "~1.254.0"
 
 # The runner compiles each component with Cranelift when it starts. Unoptimized, Cranelift takes

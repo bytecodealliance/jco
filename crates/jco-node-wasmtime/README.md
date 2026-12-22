@@ -46,7 +46,7 @@ let state = State {
 
 `NodeCtx::default()` grants nothing, and `NodeCtx::with_limits` overrides the limits.
 The functions are async, so instantiate and call components with Wasmtime's async methods.
-Other imports are the embedder's to link: components built by Jco also need WASI, from `wasmtime-wasi`.
+Other imports are the embedder's to link: components built by Jco also need WASI and, unless built with `--disable http`, WASI HTTP, from `wasmtime-wasi` and `wasmtime-wasi-http`.
 
 ## Build and test
 
