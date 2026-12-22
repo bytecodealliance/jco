@@ -16,8 +16,12 @@ wit_bindgen::generate!({
 
 use exports::jco::wintertc::encoding::{Decoded, Guest};
 
+#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
 struct Component;
 
+// The export names (`jco:wintertc/encoding@0.1.0#decode`) are not valid in native linkers' symbol
+// lists, so host builds of the workspace compile and lint this crate without exporting them.
+#[cfg(target_family = "wasm")]
 export!(Component);
 
 /// Resolve `label` to an encoding a `TextDecoder` may use: `None` for unknown labels and for the
