@@ -27,13 +27,13 @@ limits! {
     KdfLimits {
         /// A derived key. Node's own limit is 2^31 - 1 bytes, which no guest can use.
         max_key_length: u32 = 64 << 20,
-        /// PBKDF2 iterations times output blocks. The default is some tens of seconds of one
-        /// core, two orders of magnitude past what password hashing is advised to use.
-        max_pbkdf2_work: u64 = 1 << 26,
+        /// PBKDF2 iterations times output blocks. The default is several seconds of one core, and
+        /// several times the 600,000 iterations OWASP advises for hashing passwords with SHA-256.
+        max_pbkdf2_work: u64 = 1 << 22,
         /// scrypt's memory, whatever `maxmem` says (Node's default for that is 32 MiB),
         max_scrypt_memory: u64 = 256 << 20,
         /// and its `N * r * p`: by default a few seconds of one core.
-        max_scrypt_work: u64 = 1 << 24,
+        max_scrypt_work: u64 = 1 << 22,
     }
 }
 
