@@ -51,6 +51,16 @@ updates:
         patterns:
           - 'oxc'
           - 'oxc_*'
+      # The RustCrypto crates share the traits in digest, so a new digest release moves them all.
+      rustcrypto:
+        patterns:
+          - 'sha1'
+          - 'sha2'
+          - 'sha3'
+          - 'hmac'
+          - 'hkdf'
+          - 'pbkdf2'
+          - 'scrypt'
       upstream-wasm:
         patterns:
           - 'wasm*'
