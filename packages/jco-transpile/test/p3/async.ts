@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { suite, test, assert, expect } from 'vitest';
 
 import { WASIShim } from '@bytecodealliance/preview2-shim/instantiation';
+import { monotonicClock } from '@bytecodealliance/preview3-shim/clocks';
 
 import { transpile } from '../transpilation.js';
 import { setupAsyncTest } from '../helpers.js';
@@ -215,6 +216,40 @@ suite('Async (WASI P3)', () => {
         try {
             assert.strictEqual(
                 await Promise.race([instance.run(), timeoutMs(5_000, 'async host import timed out')]),
+                42,
+            );
+        } finally {
+            await cleanup();
+        }
+    });
+
+    // Regression test: a host import called right after a wait-for resume must not hang.
+    //
+    // Uses the preview3-shim clock, the same implementation as the browser build.
+    test.concurrent('async host import does not hang immediately after a wait-for resume', async () => {
+        const { instance, cleanup } = await setupAsyncTest({
+            component: {
+                path: join(LOCAL_TEST_COMPONENTS_DIR, 'async-wait-then-import-hang.wasm'),
+                imports: {
+                    ...new WASIShim().getImportObject(),
+                    'wasi:clocks/monotonic-clock': monotonicClock,
+                    load: { default: async () => 42 },
+                },
+            },
+            jco: {
+                transpile: {
+                    extraArgs: {
+                        asyncMode: 'jspi',
+                        asyncImports: ['wasi:clocks/monotonic-clock#wait-for', 'load'],
+                        asyncExports: ['run'],
+                    },
+                },
+            },
+        });
+
+        try {
+            assert.strictEqual(
+                await Promise.race([instance.run(), timeoutMs(5_000, 'host import after wait-for resume timed out')]),
                 42,
             );
         } finally {
