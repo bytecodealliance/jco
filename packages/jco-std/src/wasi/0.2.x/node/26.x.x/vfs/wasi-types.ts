@@ -31,6 +31,12 @@ export interface DescriptorStat {
   statusChangeTimestamp?: Datetime;
 }
 
+export interface MetadataHash {
+  upper: bigint;
+
+  lower: bigint;
+}
+
 export interface DirectoryEntryStream {
   readDirectoryEntry(): { type: DescriptorType; name: string } | undefined;
   [Symbol.dispose](): void;
@@ -47,10 +53,8 @@ export interface Descriptor {
   write(data: Uint8Array, offset: bigint): bigint;
   stat(): DescriptorStat;
   statAt(flags: { symlinkFollow?: boolean }, path: string): DescriptorStat;
-  metadataHashAt(
-    flags: { symlinkFollow?: boolean },
-    path: string,
-  ): { upper: bigint; lower: bigint };
+  metadataHash(): MetadataHash;
+  metadataHashAt(flags: { symlinkFollow?: boolean }, path: string): MetadataHash;
   readDirectory(): DirectoryEntryStream;
   createDirectoryAt(path: string): void;
   removeDirectoryAt(path: string): void;

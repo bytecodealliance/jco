@@ -10,7 +10,7 @@ import {
   validateStorageRoot,
   realpathWithin,
 } from "./wasi-paths.js";
-import { fileIdentity, wasiStats } from "./wasi-stats.js";
+import { wasiStats } from "./wasi-stats.js";
 import { createWasiFiles } from "./wasi-files.js";
 import { wasiCp } from "./wasi-copy.js";
 import { wasiGlob } from "./wasi-glob.js";
@@ -36,12 +36,10 @@ function createWasiHost(
     return descriptor.statAt({ symlinkFollow }, local);
   }
 
-  function statAtWithIdentity(value: FsPath, symlinkFollow: boolean) {
-    const { descriptor, local, guestRoot } = resolve(value);
-    return {
-      stat: descriptor.statAt({ symlinkFollow }, local),
-      identity: fileIdentity(guestRoot, local),
-    };
+  function statsAt(value: FsPath, symlinkFollow: boolean, bigint: boolean) {
+    const { descriptor, local } = resolve(value);
+    const stat = descriptor.statAt({ symlinkFollow }, local);
+    return wasiStats(stat, descriptor.metadataHashAt({ symlinkFollow }, local), bigint);
   }
 
   const host: HostImports<FsHost> = {
@@ -72,8 +70,7 @@ function createWasiHost(
     },
     stat(value, opts) {
       try {
-        const { stat, identity } = statAtWithIdentity(value, true);
-        return wasiStats(stat, opts.bigint, identity);
+        return statsAt(value, true, opts.bigint);
       } catch (error) {
         if (wasiErrorCode(error) === "no-entry" && !opts.throwIfNoEntry) {
           return undefined;
@@ -83,8 +80,7 @@ function createWasiHost(
     },
     lstat(value, opts) {
       try {
-        const { stat, identity } = statAtWithIdentity(value, false);
-        return wasiStats(stat, opts.bigint, identity);
+        return statsAt(value, false, opts.bigint);
       } catch (error) {
         if (wasiErrorCode(error) === "no-entry" && !opts.throwIfNoEntry) {
           return undefined;
@@ -92,7 +88,10 @@ function createWasiHost(
         throw error;
       }
     },
-    fstat: (fd, opts) => wasiStats(file(fd).descriptor.stat(), opts.bigint, file(fd).identity),
+    fstat(fd, opts) {
+      const { descriptor } = file(fd);
+      return wasiStats(descriptor.stat(), descriptor.metadataHash(), opts.bigint);
+    },
     ftruncate: (fd, length) => file(fd).descriptor.setSize(BigInt(length)),
     truncate: (value, length) =>
       withFile({ tag: "path", val: value }, "r+", (fd) =>
@@ -199,22 +198,17 @@ function createWasiHost(
       }
       return bytesWritten;
     },
-    // `wasi:filesystem@0.2.12` has no permission bits. Only the lookup runs, so missing paths still fail.
+    // `wasi:filesystem@0.2.12` has no permission bits. Copy helpers call chmod after every file, so
+    // the mode is ignored rather than rejected. Only the lookup runs, so missing paths still fail.
     chmod(value, _mode) {
       statAt(value, true);
     },
-    chown(value, _uid, _gid) {
-      statAt(value, true);
-    },
+    chown: unsupported,
     fchmod(descriptor, _mode) {
       file(descriptor);
     },
-    fchown(descriptor, _uid, _gid) {
-      file(descriptor);
-    },
-    lchown(value, _uid, _gid) {
-      statAt(value, false);
-    },
+    fchown: unsupported,
+    lchown: unsupported,
     statfs: unsupported,
     cp: (source, destination, opts) => wasiCp(resolve, source, destination, opts),
     glob: (patterns, opts) => wasiGlob(resolve, patterns, opts, initialCwd() ?? "/"),

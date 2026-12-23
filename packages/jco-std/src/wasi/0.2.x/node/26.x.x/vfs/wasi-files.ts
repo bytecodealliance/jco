@@ -9,7 +9,6 @@ import type {
 } from "../../24.x.x/fs/types.js";
 import type { Descriptor, ResolvePath } from "./wasi-types.js";
 import { createEBADF, createEINVAL } from "./errors.js";
-import { fileIdentity } from "./wasi-stats.js";
 
 interface OpenFile {
   descriptor: Descriptor;
@@ -17,8 +16,6 @@ interface OpenFile {
   position: bigint;
 
   append: boolean;
-
-  identity: { dev: number; ino: number };
 }
 
 function openFlags(mode: FsOpenMode): {
@@ -86,12 +83,7 @@ export function createWasiFiles(resolve: ResolvePath) {
       selected,
     );
     const fd = nextFd++;
-    opened.set(fd, {
-      descriptor,
-      position: 0n,
-      append: selected.append,
-      identity: fileIdentity(resolved.guestRoot, resolved.local),
-    });
+    opened.set(fd, { descriptor, position: 0n, append: selected.append });
     return fd;
   }
 

@@ -52,69 +52,99 @@ for (const custom of [false, true]) {
   });
 }
 
-test("chmod/chown/fchmod/fchown/lchown are no-ops that still validate the target", async () => {
+function openData(root: string) {
+  const filesystem = createFilesystem({ preopens: { "/data": root, "/alias": root } });
+  const preopens = {
+    getDirectories: () => filesystem.preopens.getDirectories() as unknown as [Descriptor, string][],
+  };
+  return { preopens, core: createFsCore(createWasiFsHost(preopens, () => "/data")) };
+}
+
+test("chmod validates its target and chown is unsupported", async () => {
   await withDirectory(async (root) => {
-    const filesystem = createFilesystem({ preopens: { "/data": root } });
-    const preopens = {
-      getDirectories: () =>
-        filesystem.preopens.getDirectories() as unknown as [Descriptor, string][],
-    };
+    const { preopens, core } = openData(root);
     const vfs = createWasiVfs({ preopens });
     const fs = vfs.create(new vfs.RealFSProvider("/data"));
+    const unsupported = expect.objectContaining({ code: "ERR_JCO_UNSUPPORTED_NODE_API" });
 
     fs.writeFileSync("/file", "x");
-    expect(() => fs.chmodSync("/file", 0o600)).not.toThrow();
-    expect(() => fs.chownSync("/file", 1, 1)).not.toThrow();
-    expect(() => fs.lchownSync("/file", 1, 1)).not.toThrow();
-    await expect(fs.promises.chmod("/file", 0o600)).resolves.toBeUndefined();
-    await expect(fs.promises.chown("/file", 1, 1)).resolves.toBeUndefined();
-
-    const core = createFsCore(createWasiFsHost(preopens, () => "/data"));
-    const fd = core.openSync("/data/file", "r");
-    try {
-      expect(() => core.fchmodSync(fd, 0o600)).not.toThrow();
-      expect(() => core.fchownSync(fd, 1, 1)).not.toThrow();
-    } finally {
-      core.closeSync(fd);
-    }
-
+    const { mode } = fs.statSync("/file");
+    fs.chmodSync("/file", 0o600);
+    await fs.promises.chmod("/file", 0o600);
+    expect(fs.statSync("/file").mode).toBe(mode);
     expect(() => fs.chmodSync("/missing", 0o600)).toThrow(
       expect.objectContaining({ code: "ENOENT" }),
     );
+    expect(() => fs.chownSync("/file", 1, 1)).toThrow(unsupported);
+    expect(() => fs.lchownSync("/file", 1, 1)).toThrow(unsupported);
+
+    const fd = core.openSync("/data/file", "r");
+    try {
+      core.fchmodSync(fd, 0o600);
+      expect(() => core.fchownSync(fd, 1, 1)).toThrow(unsupported);
+    } finally {
+      core.closeSync(fd);
+    }
     expect(() => core.fchmodSync(fd, 0o600)).toThrow(expect.objectContaining({ code: "EBADF" }));
   });
 });
 
-test("stat/lstat/fstat report a stable, path-derived dev/ino instead of always 0", async () => {
+test("dev and ino match for every path to one file", async () => {
   await withDirectory(async (root) => {
-    const filesystem = createFilesystem({ preopens: { "/data": root } });
-    const preopens = {
-      getDirectories: () =>
-        filesystem.preopens.getDirectories() as unknown as [Descriptor, string][],
+    const { core } = openData(root);
+    const id = (path: string) => {
+      const { dev, ino } = core.statSync(path, { bigint: true })!;
+      return { dev, ino };
     };
-    const vfs = createWasiVfs({ preopens });
-    const fs = vfs.create(new vfs.RealFSProvider("/data"));
+    core.mkdirSync("/data/dir");
+    core.writeFileSync("/data/dir/file", "a");
+    core.writeFileSync("/data/other", "b");
+    core.linkSync("/data/dir/file", "/data/hard");
+    // Windows needs elevated rights to create symbolic links.
+    const links = process.platform === "win32" ? [] : ["/data/soft", "/data/linked/file"];
+    if (links.length) {
+      core.symlinkSync("dir/file", "/data/soft");
+      core.symlinkSync("dir", "/data/linked");
+    }
 
-    fs.writeFileSync("/a", "a");
-    fs.writeFileSync("/b", "b");
+    const file = id("/data/dir/file");
+    expect(file.dev).not.toBe(0n);
+    expect(file.ino).not.toBe(0n);
+    expect(id("/data/other")).not.toEqual(file);
+    for (const path of ["/data/hard", "/alias/dir/file", ...links]) {
+      expect(id(path), path).toEqual(file);
+    }
+    if (links.length) {
+      expect(core.lstatSync("/data/soft", { bigint: true })!.ino).not.toBe(file.ino);
+    }
+  });
+});
 
-    const statA = fs.statSync("/a");
-    const statAAgain = fs.statSync("/a");
-    const statB = fs.statSync("/b");
-
-    expect(statA.ino).not.toBe(0);
-    expect(statA.dev).toBe(statAAgain.dev);
-    expect(statA.ino).toBe(statAAgain.ino);
-    expect(statA.ino).not.toBe(statB.ino);
-
-    const core = createFsCore(createWasiFsHost(preopens, () => "/data"));
-    const fd = core.openSync("/data/a", "r");
+test("ino follows a file through writes and renames", async () => {
+  await withDirectory(async (root) => {
+    const { core } = openData(root);
+    const ino = (path: string) => core.statSync(path, { bigint: true })!.ino;
+    core.writeFileSync("/data/log", "one");
+    const original = ino("/data/log");
+    const fd = core.openSync("/data/log", "r+");
     try {
-      const fstatA = core.fstatSync(fd);
-      expect(fstatA?.dev).toBe(statA.dev);
-      expect(fstatA?.ino).toBe(statA.ino);
+      core.writeFileSync(fd, "changed");
+      expect(ino("/data/log")).toBe(original);
+
+      core.renameSync("/data/log", "/data/log.1");
+      core.writeFileSync("/data/log", "two");
+      expect(ino("/data/log.1")).toBe(original);
+      expect(ino("/data/log")).not.toBe(original);
+      expect(core.fstatSync(fd, { bigint: true })!.ino).toBe(original);
     } finally {
       core.closeSync(fd);
+    }
+
+    const directory = core.openSync("/data", "r");
+    try {
+      expect(core.fstatSync(directory, { bigint: true })!.ino).toBe(ino("/data"));
+    } finally {
+      core.closeSync(directory);
     }
   });
 });
