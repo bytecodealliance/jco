@@ -18,6 +18,7 @@ Give each tenant its own pool with `NodeCtx::with_kdf_pool` to keep one from hol
 Compression enforces Node argument ranges and the limits in `Limits::zlib`, which bound what one call returns, how many streams an instance holds open, and the size of a stream's window and buffer.
 It runs on Tokio's blocking threads, and a call that has started runs to completion.
 Compressed bytes can differ from Node's, but each side decompresses the other's output.
+`params` on an open deflate stream applies the new level but not the strategy, which only affects how well data compresses.
 
 ## Add to an embedding
 

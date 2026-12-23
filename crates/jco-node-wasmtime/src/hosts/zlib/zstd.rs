@@ -4,7 +4,11 @@ use zstd_safe::{CCtx, CParameter, DCtx, DParameter, InBuffer, OutBuffer, ResetDi
 
 use super::{Error, FlushKinds, Step, Stream, compression_error, error, initialization_failed};
 
+/// `ZSTD_e_continue`, which lets the encoder buffer as it likes: the flush kind of a write,
+/// unless `options.flush` names another.
 const ZSTD_CONTINUE: i32 = 0;
+/// `ZSTD_e_end`, which ends the frame: the flush kind of a finish, unless `options.finishFlush`
+/// names another, and the largest Node accepts.
 const ZSTD_END: i32 = 2;
 
 pub(super) const FLUSH: FlushKinds = FlushKinds { max: ZSTD_END, write: ZSTD_CONTINUE, finish: ZSTD_END };
