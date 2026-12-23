@@ -195,7 +195,9 @@ function containsEntry(root: FileDataEntry, target: FileDataEntry): boolean {
 const fileWriteBuffers = new WeakMap<FileDataEntry, Uint8Array>();
 
 interface EntryMetadata {
+    /** Lower half of the metadata hash, which guests use as the inode number. */
     id: bigint;
+    /** Upper half of the metadata hash. */
     version: bigint;
     linkCount: bigint;
 }
@@ -673,12 +675,12 @@ class Descriptor extends WasiResource implements BrowserFilesystemDescriptor {
 
     metadataHash() {
         const value = metadata(this.#entry);
-        return { upper: value.id, lower: value.version };
+        return { upper: value.version, lower: value.id };
     }
 
     metadataHashAt(pathFlags: PathFlags, path: string) {
         const value = metadata(getChildEntry(this.#entry, path, pathFlags.symlinkFollow));
-        return { upper: value.id, lower: value.version };
+        return { upper: value.version, lower: value.id };
     }
 
     /**
