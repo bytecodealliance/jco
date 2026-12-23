@@ -249,7 +249,7 @@ suite("Browser HTTP input stream", () => {
         });
         const { stream, source } = await controlledBody(cancel);
         const pollable = own(stream.subscribe());
-        const wait = assert.rejects(Promise.resolve(pollable.block()), /disposed/);
+        const wait = Promise.resolve(pollable.block());
         const read = assert.rejects(Promise.resolve(stream.blockingRead(1n)), { tag: "closed" });
         dispose(stream);
         dispose(stream);
