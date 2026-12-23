@@ -145,34 +145,38 @@ suite("Browser HTTP between-bytes-timeout", () => {
         assert.strictEqual(cancel.mock.calls.length, 0);
     });
 
-    test("without a timeout from the guest, a stalled body keeps waiting", async () => {
-        const cancel = vi.fn();
-        const { response, controller } = controlledResponse(cancel);
-        const stream = await openBody(response);
-        const pollable = own(stream.subscribe());
+    test("without a timeout from the guest, the default timeout applies", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+            const cancel = vi.fn();
+            const { response } = controlledResponse(cancel);
+            const stream = await openBody(response);
+            const pollable = own(stream.subscribe());
 
-        stream.read(1n);
-        await sleep(100);
+            stream.read(1n);
+            await vi.advanceTimersByTimeAsync(599_000);
+            assert.strictEqual(pollable.ready(), false);
+            assert.strictEqual(cancel.mock.calls.length, 0);
 
-        assert.strictEqual(pollable.ready(), false);
-        assert.strictEqual(cancel.mock.calls.length, 0);
-
-        controller.enqueue(encode("late"));
-        await pollable.block();
-        assert.deepStrictEqual(stream.read(10n), encode("late"));
+            await vi.advanceTimersByTimeAsync(2_000);
+            assert.strictEqual(pollable.ready(), true);
+            assert.throws(() => stream.read(1n), { tag: "last-operation-failed" });
+            assert.strictEqual(cancel.mock.calls.length, 1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
-    test("a timeout of zero does not limit the body", async () => {
-        const { response, controller } = controlledResponse(() => {});
+    test("a timeout of zero fails the stalled body immediately", async () => {
+        const cancel = vi.fn();
+        const { response } = controlledResponse(cancel);
         const stream = await openBody(response, 0);
         const pollable = own(stream.subscribe());
 
         stream.read(1n);
-        await sleep(100);
-        assert.strictEqual(pollable.ready(), false);
-
-        controller.enqueue(encode("ok"));
         await pollable.block();
-        assert.deepStrictEqual(stream.read(10n), encode("ok"));
+
+        assert.throws(() => stream.read(1n), { tag: "last-operation-failed" });
+        assert.strictEqual(cancel.mock.calls.length, 1);
     });
 });
