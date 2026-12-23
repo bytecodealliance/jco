@@ -3,7 +3,7 @@ import * as stream from '../src/intrinsics/stream.js';
 import { lowerFlatStream } from '../src/intrinsics/lower.js';
 import { stopStore } from './component-helpers.js';
 import { create, createPair, dropPair, guestOptions, lateValue, scalar } from './stream-helpers.js';
-import type { StreamReadResult } from '../src/runtime.js';
+import type { StreamCleanup, StreamReadResult } from '../src/runtime.js';
 
 class SelectedTrap extends Error {}
 
@@ -238,6 +238,29 @@ suite.concurrent('instance stop', () => {
         await expect(s.read.read()).rejects.toMatchObject(stopped);
         expect(s.read.isDropped()).toBe(true);
         expect(s.write.isDropped()).toBe(true);
+    });
+
+    test('cancelling a host-injected copy during stop raises no unhandled rejection', async () => {
+        const s = createPair(),
+            ops = s.operations(),
+            opts = guestOptions({ buffer: new ArrayBuffer(16) });
+
+        s.read.setHostInjectFn(async () => (() => {}) as StreamCleanup);
+        expect(stream.streamRead(ops.readable, opts, s.readIdx, 0, 2)).toBe(0xffffffff);
+
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown) => unhandled.push(reason);
+        process.on('unhandledRejection', onUnhandled);
+        try {
+            // Host injection defers the cancel behind a tracked host operation.
+            // Stopping the instance before it settles rejects that operation.
+            stream.streamCancelRead(ops.readable, { ...opts, isAsync: true }, s.readIdx);
+            s.stopInstance();
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        } finally {
+            process.off('unhandledRejection', onUnhandled);
+        }
+        expect(unhandled).toEqual([]);
     });
 
     test('a stream closed before the stop still ends normally', async () => {

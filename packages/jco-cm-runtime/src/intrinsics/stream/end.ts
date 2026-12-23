@@ -17,6 +17,7 @@ import { yieldToHost } from '../core/scheduling.js';
 import { debugLog } from '../core/debug.js';
 import { trackHostOperation } from '../component.js';
 import { trackGuestWaitOnHost } from '../component/host-wait.js';
+import { emptyFunc } from '../js-helper.js';
 import { getCurrentTask } from '../async-task/task-operations.js';
 import { asyncBlockedCode } from '../async-task.js';
 import { waitSynchronously } from '../sync-waiter.js';
@@ -680,20 +681,23 @@ export function initializeStreamEndClass(_context: StreamEndClassContext): Strea
                 // Count it like a host operation so a deadlock check scheduled
                 // before this timer does not report the wait as a deadlock. It
                 // counts for the cancelling instance, whose thread it makes ready.
-                trackHostOperation(
-                    _context.tracking,
-                    () =>
-                        new Promise<void>((resolve) => {
-                            setTimeout(() => {
-                                try {
-                                    completeCancel();
-                                } finally {
-                                    resolve();
-                                }
-                            }, 0);
-                        }),
-                    this.#waitable.componentIdx(),
-                );
+                // Nothing awaits this promise. Catch its rejection when the instance stops.
+                Promise.resolve(
+                    trackHostOperation(
+                        _context.tracking,
+                        () =>
+                            new Promise<void>((resolve) => {
+                                setTimeout(() => {
+                                    try {
+                                        completeCancel();
+                                    } finally {
+                                        resolve();
+                                    }
+                                }, 0);
+                            }),
+                        this.#waitable.componentIdx(),
+                    ),
+                ).catch(emptyFunc);
             } else {
                 completeCancel();
             }
