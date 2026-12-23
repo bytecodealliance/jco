@@ -313,6 +313,13 @@ world async-host-import-hang {
   export run: async func() -> u32;
 }
 
+// Regression test: an async host import called right after a wait-for resume must complete.
+world async-wait-then-import-hang {
+  import wasi:clocks/monotonic-clock@0.3.0;
+  import load: async func() -> u32;
+  export run: async func() -> u32;
+}
+
 world async-error-context {
   export local-run-async;
 }
