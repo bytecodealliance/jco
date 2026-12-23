@@ -1,5 +1,5 @@
 import type { FsStats, FsNumeric, FsFileType } from "../../24.x.x/fs/types.js";
-import type { Datetime, DescriptorStat, DescriptorType } from "./wasi-types.js";
+import type { Datetime, DescriptorStat, DescriptorType, MetadataHash } from "./wasi-types.js";
 
 export function fileType(type: DescriptorType): FsFileType {
   switch (type) {
@@ -16,31 +16,12 @@ export function fileType(type: DescriptorType): FsFileType {
   }
 }
 
-/** Computes a 32-bit FNV-1a hash of a string. */
-function fnv1a(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index++) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
 /**
- * Synthesizes a `dev`/`ino` pair from a resolved guest path.
- *
- * `wasi:filesystem@0.2.12` has no device or inode numbers. The same path always gives the same
- * pair, and different paths give different pairs. Hardlinks are not detected.
+ * `wasi:filesystem@0.2.12` has no device or inode numbers. The lower half of the metadata hash
+ * stands in for the inode, so every path to an object reports the same one. The upper half is
+ * unused because hosts may change it whenever the file is modified.
  */
-export function fileIdentity(guestRoot: string, local: string): { dev: number; ino: number } {
-  return { dev: fnv1a(guestRoot), ino: fnv1a(`${guestRoot}\u0000${local}`) };
-}
-
-export function wasiStats(
-  stat: DescriptorStat,
-  bigint: boolean,
-  identity?: { dev: number; ino: number },
-): FsStats {
+export function wasiStats(stat: DescriptorStat, hash: MetadataHash, bigint: boolean): FsStats {
   const numeric = (value: number | bigint): FsNumeric =>
     bigint ? { tag: "bigint", val: BigInt(value) } : { tag: "number", val: Number(value) };
   const nanos = (value?: Datetime): bigint =>
@@ -50,8 +31,8 @@ export function wasiStats(
   const mode =
     stat.type === "directory" ? 0o40755 : stat.type === "symbolic-link" ? 0o120777 : 0o100644;
   return {
-    dev: numeric(identity?.dev ?? 0),
-    ino: numeric(identity?.ino ?? 0),
+    dev: numeric(1),
+    ino: numeric(hash.lower),
     mode: numeric(mode),
     nlink: numeric(stat.linkCount),
     uid: numeric(0),

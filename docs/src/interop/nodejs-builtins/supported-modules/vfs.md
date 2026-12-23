@@ -152,10 +152,13 @@ provider primitives throw `ERR_METHOD_NOT_IMPLEMENTED`. The component does not
 emit Node's process-wide experimental warning. Memory metadata uses UID/GID zero
 rather than consulting the host process.
 
-WASI 0.2.12 has no chmod/chown or access-permission test operation. Those calls
-fail explicitly; existence-only `access` works. WASI stat fields absent from the
-interface use zero for device, inode, ownership and birth time, and conventional
-file/directory mode bits. Actual size, link count and available timestamps come
+WASI 0.2.12 has no chmod/chown or access-permission test operation. `chown` and
+permission-testing `access` calls fail explicitly; existence-only `access` works.
+`chmod` checks that the file exists, then succeeds without changing its permissions.
+The inode number comes from the host's metadata hash, so symbolic links, hard links
+and overlapping preopens report the same inode as the file they reach. The device
+number is always one. Other WASI stat fields absent from the interface use zero for
+ownership and birth time, and conventional file/directory mode bits. Actual size, link count and available timestamps come
 from WASI. Directory listing order is host-dependent. Resource operations use
 WASI's synchronous descriptor methods and preserve 64-bit offsets.
 
