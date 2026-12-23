@@ -20,6 +20,9 @@ const utf8Decoder = new TextDecoder();
 const forbiddenHeaders = new Set(["connection", "keep-alive", "host"]);
 const DEFAULT_HTTP_TIMEOUT_NS = 600_000_000_000n;
 
+/** Largest delay `setTimeout` accepts; larger values fire immediately. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
+
 // RFC 9110 compliant header validation
 const TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const FIELD_VALUE_RE = /^[\t\x20-\x7E\x80-\xFF]*$/;
@@ -449,19 +452,15 @@ class OutgoingRequest extends WasiResource implements TypesNamespace.OutgoingReq
             : null;
 
         let timeoutMs = Number(DEFAULT_HTTP_TIMEOUT_NS / 1_000_000n);
-        // `undefined` means the guest set no between-bytes timeout.
-        let betweenBytesTimeoutMs: number | undefined;
+        let betweenBytesTimeoutMs = Number(DEFAULT_HTTP_TIMEOUT_NS / 1_000_000n);
         if (options) {
             const ct = options.connectTimeout?.() ?? DEFAULT_HTTP_TIMEOUT_NS;
             const fbt = options.firstByteTimeout?.() ?? DEFAULT_HTTP_TIMEOUT_NS;
             const minTimeout = ct < fbt ? ct : fbt;
             timeoutMs = Number(minTimeout / 1_000_000n);
-            const bbt = options.betweenBytesTimeout?.();
-            if (bbt !== undefined) {
-                betweenBytesTimeoutMs = Number(bbt / 1_000_000n);
-            }
+            const bbt = options.betweenBytesTimeout?.() ?? DEFAULT_HTTP_TIMEOUT_NS;
+            betweenBytesTimeoutMs = Math.min(Number(bbt / 1_000_000n), MAX_TIMER_DELAY_MS);
         }
-
         return futureIncomingResponseCreate(
             url,
             method.toUpperCase(),
@@ -537,8 +536,7 @@ class IncomingBody extends WasiResource implements TypesNamespace.IncomingBody {
                         const readOnePromise = activeReader.read();
                         let result: ReadableStreamReadResult<Uint8Array>;
                         try {
-                            result = await (betweenBytesTimeoutMs &&
-                            betweenBytesTimeoutMs < Infinity
+                            result = await (betweenBytesTimeoutMs !== undefined
                                 ? Promise.race([
                                       readOnePromise,
                                       new Promise<never>((_, reject) => {
