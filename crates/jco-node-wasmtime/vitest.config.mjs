@@ -3,7 +3,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
     test: {
-        include: ["tests/conformance/**/*.test.mjs"],
+        include: ["tests/conformance/*.mjs"],
+        exclude: ["tests/conformance/lib.mjs"],
         testTimeout: 10 * 60_000,
     },
 });
