@@ -1,5 +1,11 @@
-use super::*;
-use crate::limits::Limits;
+use super::{
+    engine::{Engine, Slot},
+    *,
+};
+use crate::{
+    NodeCtx,
+    limits::{Limits, ZlibLimits},
+};
 
 /// An engine held to the host's default limits.
 fn open(algorithm: Algorithm, options: &Options) -> Result<Engine, Error> {
@@ -126,6 +132,21 @@ fn gzip_members_and_trailing_bytes_follow_node() {
     let strict = Options { reject_garbage_after_end: Some(true), ..options() };
     let rejected = compress(Algorithm::Gunzip, &[a, vec![0]].concat(), &strict).unwrap_err();
     assert_eq!(rejected.code.as_deref(), Some("ERR_TRAILING_JUNK_AFTER_STREAM_END"));
+}
+
+#[test]
+fn unzip_tells_the_formats_apart_a_byte_at_a_time() {
+    let member = compress(Algorithm::Gzip, b"a", &options()).unwrap();
+    let zlib = compress(Algorithm::Deflate, b"aa", &options()).unwrap();
+    for packed in [[member.clone(), member].concat(), zlib] {
+        let mut engine = open(Algorithm::Unzip, &options()).unwrap();
+        let mut unpacked = Vec::new();
+        for byte in &packed {
+            unpacked.extend(engine.write(&[*byte]).unwrap().data);
+        }
+        unpacked.extend(engine.finish(&[]).unwrap().data);
+        assert_eq!(unpacked, b"aa");
+    }
 }
 
 #[test]
@@ -312,11 +333,17 @@ fn params_take_effect_when_the_pending_output_outgrows_a_chunk() {
     packed.extend(flushed);
 
     // Level 0 stores what follows, which shows in the size of the output.
-    let mut engine = Engine { stream: Box::new(stream), ..open(Algorithm::Deflate, &options()).unwrap() };
+    let mut engine = open(Algorithm::Deflate, &options()).unwrap();
+    engine.stream = Box::new(stream);
     let stored = engine.finish(&second).unwrap().data;
     assert!(stored.len() >= second.len(), "the second half was compressed to {} bytes", stored.len());
     packed.extend(stored);
     assert_eq!(compress(Algorithm::Inflate, &packed, &options()).unwrap(), [first, second].concat());
+
+    // Any strategy zlib has is taken, though it is not applied; others are refused.
+    let mut engine = open(Algorithm::Deflate, &options()).unwrap();
+    engine.params(1.0, 2.0).unwrap();
+    assert_eq!(engine.params(1.0, 5.0).unwrap_err().code.as_deref(), Some("Z_STREAM_ERROR"));
 
     // Node leaves `params` on the other zlib streams alone, and has none for the other families.
     assert!(open(Algorithm::Inflate, &options()).unwrap().params(1.0, 0.0).unwrap().data.is_empty());

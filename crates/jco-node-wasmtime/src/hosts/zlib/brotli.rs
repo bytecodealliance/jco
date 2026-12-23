@@ -7,13 +7,21 @@ use brotli::{
         encode::{BrotliEncoderOperation, BrotliEncoderParameter, BrotliEncoderStateStruct},
     },
 };
-use libz_rs_sys::Z_BUF_ERROR;
 
 use super::{Error, FlushKinds, Step, Stream, compression_error, initialization_failed};
 
+/// `BROTLI_OPERATION_PROCESS`, which lets the encoder buffer as it likes: the flush kind of a
+/// write, unless `options.flush` names another.
 const BROTLI_PROCESS: i32 = 0;
+/// `BROTLI_OPERATION_FINISH`, which ends the stream: the flush kind of a finish, unless
+/// `options.finishFlush` names another. A decoder left wanting input under it reports an error.
 const BROTLI_FINISH: i32 = 2;
+/// `BROTLI_OPERATION_EMIT_METADATA`, which writes the input as a metadata block: the largest
+/// flush kind Node accepts.
 const BROTLI_EMIT_METADATA: i32 = 3;
+
+/// zlib's `Z_BUF_ERROR`, the errno Node also gives a Brotli stream that ends early.
+const Z_BUF_ERROR: i64 = -5;
 
 pub(super) const FLUSH: FlushKinds =
     FlushKinds { max: BROTLI_EMIT_METADATA, write: BROTLI_PROCESS, finish: BROTLI_FINISH };
@@ -29,6 +37,7 @@ const LARGE_WINDOW_MARKER: u8 = 0x11;
 
 type Decoder = BrotliState<StandardAlloc, StandardAlloc, StandardAlloc>;
 
+/// The `brotli` crate's stream for the codec's direction.
 enum State {
     Encoder(Box<BrotliEncoderStateStruct<StandardAlloc>>),
     Decoder(Box<Decoder>),
@@ -170,7 +179,7 @@ impl Stream for BrotliCodec {
                         return Err(decoder_error(&format!("{code:?}"), code as i64));
                     }
                     BrotliResult::NeedsMoreInput if flush == BROTLI_FINISH => {
-                        return Err(compression_error("unexpected end of file", "Z_BUF_ERROR", i64::from(Z_BUF_ERROR)));
+                        return Err(compression_error("unexpected end of file", "Z_BUF_ERROR", Z_BUF_ERROR));
                     }
                     _ => {}
                 }
