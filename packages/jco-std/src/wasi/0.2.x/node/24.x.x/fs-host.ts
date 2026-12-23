@@ -13,8 +13,8 @@ const deny = (): FsResult<never> => ({
     code: "ERR_JCO_FS_ADAPTER_REQUIRED",
     message:
       "node:fs requires an explicitly configured filesystem host provider " +
-      "(jco componentize's --with-nodejs-vfs-via wasi-filesystem backs it with wasi:filesystem, " +
-      "with no Node.js host required at runtime)",
+      "(map jco:node/fs@0.1.0 to one with jco transpile --map, or build with " +
+      "jco componentize --bundle --with-nodejs-vfs-via wasi-filesystem to use wasi:filesystem)",
   },
 });
 
