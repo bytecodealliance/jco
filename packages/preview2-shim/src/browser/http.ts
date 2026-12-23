@@ -449,11 +449,17 @@ class OutgoingRequest extends WasiResource implements TypesNamespace.OutgoingReq
             : null;
 
         let timeoutMs = Number(DEFAULT_HTTP_TIMEOUT_NS / 1_000_000n);
+        // `undefined` means the guest set no between-bytes timeout.
+        let betweenBytesTimeoutMs: number | undefined;
         if (options) {
             const ct = options.connectTimeout?.() ?? DEFAULT_HTTP_TIMEOUT_NS;
             const fbt = options.firstByteTimeout?.() ?? DEFAULT_HTTP_TIMEOUT_NS;
             const minTimeout = ct < fbt ? ct : fbt;
             timeoutMs = Number(minTimeout / 1_000_000n);
+            const bbt = options.betweenBytesTimeout?.();
+            if (bbt !== undefined) {
+                betweenBytesTimeoutMs = Number(bbt / 1_000_000n);
+            }
         }
 
         return futureIncomingResponseCreate(
@@ -462,6 +468,7 @@ class OutgoingRequest extends WasiResource implements TypesNamespace.OutgoingReq
             headers,
             bodyData,
             timeoutMs,
+            betweenBytesTimeoutMs,
         );
     }
 }
@@ -492,7 +499,11 @@ class IncomingBody extends WasiResource implements TypesNamespace.IncomingBody {
 
     [symbolDispose]() {}
 
-    static _create(fetchResponse: Response, bufferedBody?: Uint8Array): IncomingBody {
+    static _create(
+        fetchResponse: Response,
+        bufferedBody?: Uint8Array,
+        betweenBytesTimeoutMs?: number,
+    ): IncomingBody {
         const incomingBody = new IncomingBody();
         let buffer: Uint8Array | null = bufferedBody ?? null;
         let bufferOffset = 0;
@@ -521,7 +532,26 @@ class IncomingBody extends WasiResource implements TypesNamespace.IncomingBody {
                     // Empty Fetch chunks do not make a WASI input stream readable.
                     // Keep a single read in flight and buffer at most one nonempty chunk.
                     while (!done) {
-                        const result = await activeReader.read();
+                        // Fail the read when no bytes arrive within the between-bytes timeout.
+                        let timer: ReturnType<typeof setTimeout> | undefined;
+                        const readOnePromise = activeReader.read();
+                        let result: ReadableStreamReadResult<Uint8Array>;
+                        try {
+                            result = await (betweenBytesTimeoutMs &&
+                            betweenBytesTimeoutMs < Infinity
+                                ? Promise.race([
+                                      readOnePromise,
+                                      new Promise<never>((_, reject) => {
+                                          timer = setTimeout(
+                                              () => reject(new Error("between-bytes-timeout")),
+                                              betweenBytesTimeoutMs,
+                                          );
+                                      }),
+                                  ])
+                                : readOnePromise);
+                        } finally {
+                            clearTimeout(timer);
+                        }
                         if (disposed) {
                             return;
                         }
@@ -539,6 +569,12 @@ class IncomingBody extends WasiResource implements TypesNamespace.IncomingBody {
                         readError = ioErrorCreate(
                             cause instanceof Error ? cause.message : String(cause),
                         );
+                    }
+                    // Cancel the stream to close a stalled connection.
+                    try {
+                        activeReader.cancel(cause).catch(() => {});
+                    } catch {
+                        // The stream is already cancelled.
                     }
                 } finally {
                     readPromise = null;
@@ -654,7 +690,7 @@ class IncomingResponse extends WasiResource implements TypesNamespace.IncomingRe
 
     [symbolDispose]() {}
 
-    static _create(fetchResponse: Response): IncomingResponse {
+    static _create(fetchResponse: Response, betweenBytesTimeoutMs?: number): IncomingResponse {
         const res = new IncomingResponse();
         res.#status = fetchResponse.status;
 
@@ -664,7 +700,7 @@ class IncomingResponse extends WasiResource implements TypesNamespace.IncomingRe
             headerEntries.push([key, encoder.encode(value)]);
         });
         res.#headers = fieldsLock(fieldsFromEntriesChecked(headerEntries));
-        res.#body = incomingBodyCreate(fetchResponse);
+        res.#body = incomingBodyCreate(fetchResponse, undefined, betweenBytesTimeoutMs);
         return res;
     }
 }
@@ -913,6 +949,7 @@ class FutureIncomingResponse extends WasiResource implements TypesNamespace.Futu
         headers: Headers,
         bodyData: Promise<Uint8Array | null> | ReadableStream<Uint8Array> | null,
         timeoutMs: number,
+        betweenBytesTimeoutMs?: number,
     ): FutureIncomingResponse {
         const future = new FutureIncomingResponse();
 
@@ -948,7 +985,7 @@ class FutureIncomingResponse extends WasiResource implements TypesNamespace.Futu
                         tag: "ok",
                         val: {
                             tag: "ok",
-                            val: incomingResponseCreate(response),
+                            val: incomingResponseCreate(response, betweenBytesTimeoutMs),
                         },
                     };
                 },
