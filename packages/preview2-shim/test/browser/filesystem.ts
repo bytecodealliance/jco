@@ -168,6 +168,7 @@ suite("Browser filesystem", () => {
         const before = first.metadataHash();
         second.write(new Uint8Array([1]), 0n);
         assert.notDeepEqual(first.metadataHash(), before);
+        assert.strictEqual(first.metadataHash().lower, before.lower);
         assert.deepStrictEqual(first.metadataHash(), second.metadataHash());
 
         root.linkAt({}, "file", root, "link");
