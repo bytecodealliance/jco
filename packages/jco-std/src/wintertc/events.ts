@@ -367,6 +367,8 @@ export class EventTarget {
     checkCallback(callback, "addEventListener");
     const init = typeof options === "object" ? options : null;
     const capture = Boolean(init === null ? options : init.capture);
+    const once = Boolean(init?.once);
+    const passive = Boolean(init?.passive);
     const signal = init?.signal;
     // Not `instanceof`: importing `AbortSignal` as a value here would be circular.
     if (signal !== undefined && typeof signal?._addAlgorithm !== "function") {
@@ -385,13 +387,7 @@ export class EventTarget {
       return;
     }
 
-    const listener = new Listener(
-      eventType,
-      callback,
-      capture,
-      Boolean(init?.once),
-      Boolean(init?.passive),
-    );
+    const listener = new Listener(eventType, callback, capture, once, passive);
     this.#listeners.push(listener);
     if (signal !== undefined) {
       const algorithm = (): void => this.#removeListener(listener);

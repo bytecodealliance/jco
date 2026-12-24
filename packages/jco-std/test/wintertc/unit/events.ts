@@ -422,6 +422,15 @@ describe("EventTarget", () => {
     expect(() => add.call(target, "x", "not an object")).toThrow(TypeError);
     expect(() => add.call(target, "x", null)).not.toThrow();
     expect(() => add.call(target, Symbol("x"), null)).toThrow(TypeError);
+    let read = false;
+    const options = {
+      get passive(): boolean {
+        read = true;
+        return false;
+      },
+    };
+    target.addEventListener("x", null, options);
+    expect(read).toBe(true);
     for (const signal of [null, {}, 5]) {
       expect(() => add.call(target, "x", () => {}, { signal })).toThrow(TypeError);
     }
