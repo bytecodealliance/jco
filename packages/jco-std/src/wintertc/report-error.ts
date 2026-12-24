@@ -13,8 +13,9 @@
  * Non-standard additions:
  * - `errorTarget()`; see its documentation for why it exists.
  */
-import { checkArgumentCount, getErrorTarget, reportException } from "./events.js";
+import { getErrorTarget, reportException } from "./events.js";
 import type { ErrorTarget } from "./events.js";
+import { checkArgumentCount } from "./internal/webidl.js";
 
 /**
  * Report an exception as if it were uncaught: fire an `error` event at `errorTarget()`, then write

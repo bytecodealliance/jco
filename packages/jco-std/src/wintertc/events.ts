@@ -22,6 +22,7 @@ import type { AbortSignal } from "./abort.js";
 import { DOMException } from "./dom-exception.js";
 import { describeError, writeLine } from "./internal/console-output.js";
 import { relativeHighResNow } from "./internal/time-origin.js";
+import { checkArgumentCount, toDictionary, toDOMString } from "./internal/webidl.js";
 
 /** A listener function (DOM `EventListener` callback interface, function form). */
 export interface EventListener {
@@ -61,23 +62,6 @@ export interface AddEventListenerOptions extends EventListenerOptions {
   once?: boolean;
   passive?: boolean;
   signal?: AbortSignal;
-}
-
-/**
- * @internal Throw the `TypeError` WebIDL requires when an operation or constructor gets fewer
- * arguments than it has required parameters.
- *
- * @param present - `arguments.length`.
- * @param required - The number of required parameters.
- * @param context - The operation, such as `"Failed to construct 'Event'"`.
- * @throws `TypeError` if `present` is less than `required`.
- */
-export function checkArgumentCount(present: number, required: number, context: string): void {
-  if (present >= required) {
-    return;
-  }
-  const noun = required === 1 ? "argument" : "arguments";
-  throw new TypeError(`${context}: ${required} ${noun} required, but only ${present} present.`);
 }
 
 /**
@@ -151,12 +135,11 @@ export class Event {
       enumerable: true,
       configurable: false,
     });
-    this._type = String(type);
-    if (eventInitDict !== undefined && eventInitDict !== null) {
-      this._bubbles = Boolean(eventInitDict.bubbles);
-      this._cancelable = Boolean(eventInitDict.cancelable);
-      this._composed = Boolean(eventInitDict.composed);
-    }
+    this._type = toDOMString(type);
+    const init = toDictionary(eventInitDict);
+    this._bubbles = Boolean(init?.bubbles);
+    this._cancelable = Boolean(init?.cancelable);
+    this._composed = Boolean(init?.composed);
   }
 
   /** The event type. */
@@ -300,7 +283,7 @@ export class Event {
     this._canceled = false;
     this._isTrusted = false;
     this._target = null;
-    this._type = String(type);
+    this._type = toDOMString(type);
     this._bubbles = Boolean(bubbles);
     this._cancelable = Boolean(cancelable);
   }
@@ -380,40 +363,35 @@ export class EventTarget {
       "Failed to execute 'addEventListener' on 'EventTarget'",
     );
     checkCallback(callback, "addEventListener");
-    let capture = false;
-    let once = false;
-    let passive = false;
-    let signal: AbortSignal | null = null;
-    if (typeof options === "object" && options !== null) {
-      capture = Boolean(options.capture);
-      once = Boolean(options.once);
-      passive = Boolean(options.passive);
-      if (options.signal === null) {
-        throw new TypeError(
-          "Failed to execute 'addEventListener': member signal is not of type 'AbortSignal'",
-        );
-      }
-      if (options.signal !== undefined) {
-        signal = options.signal;
-      }
-    } else {
-      capture = Boolean(options);
+    const init = typeof options === "object" ? options : null;
+    const capture = Boolean(init === null ? options : init.capture);
+    const signal = init?.signal;
+    // Not `instanceof`: importing `AbortSignal` as a value here would be circular.
+    if (signal !== undefined && typeof signal?._addAlgorithm !== "function") {
+      throw new TypeError(
+        "Failed to execute 'addEventListener': member signal is not of type 'AbortSignal'",
+      );
     }
-
-    if (signal !== null && signal.aborted) {
+    const eventType = toDOMString(type);
+    if (signal?.aborted) {
       return;
     }
     if (callback === null || callback === undefined) {
       return;
     }
-    const eventType = String(type);
     if (this.#find(eventType, callback, capture) !== null) {
       return;
     }
 
-    const listener = new Listener(eventType, callback, capture, once, passive);
+    const listener = new Listener(
+      eventType,
+      callback,
+      capture,
+      Boolean(init?.once),
+      Boolean(init?.passive),
+    );
     this.#listeners.push(listener);
-    if (signal !== null) {
+    if (signal !== undefined) {
       signal._addAlgorithm(() => this.#removeListener(listener));
     }
     this._listenersChanged(eventType);
@@ -438,16 +416,14 @@ export class EventTarget {
       "Failed to execute 'removeEventListener' on 'EventTarget'",
     );
     checkCallback(callback, "removeEventListener");
-    let capture = false;
-    if (typeof options === "object" && options !== null) {
-      capture = Boolean(options.capture);
-    } else {
-      capture = Boolean(options);
-    }
+    const capture = Boolean(
+      typeof options === "object" && options !== null ? options.capture : options,
+    );
+    const eventType = toDOMString(type);
     if (callback === null || callback === undefined) {
       return;
     }
-    const listener = this.#find(String(type), callback, capture);
+    const listener = this.#find(eventType, callback, capture);
     if (listener !== null) {
       this.#removeListener(listener);
     }
@@ -487,6 +463,7 @@ export class EventTarget {
    * @returns `false` if the event was canceled.
    */
   _dispatch(event: Event): boolean {
+    // Reading it records the time, on first dispatch.
     void event.timeStamp;
     event._dispatching = true;
     event._target = this;
@@ -730,14 +707,8 @@ export class CustomEvent<T = unknown> extends Event {
   constructor(type: string, eventInitDict?: CustomEventInit<T>) {
     checkArgumentCount(arguments.length, 1, "Failed to construct 'CustomEvent'");
     super(type, eventInitDict);
-    this.#detailValue = null;
-    if (
-      eventInitDict !== undefined &&
-      eventInitDict !== null &&
-      eventInitDict.detail !== undefined
-    ) {
-      this.#detailValue = eventInitDict.detail;
-    }
+    const detail = eventInitDict?.detail;
+    this.#detailValue = detail === undefined ? null : detail;
   }
 
   /** The data given at construction, or `null`. */
@@ -801,30 +772,11 @@ export class ErrorEvent extends Event {
   constructor(type: string, eventInitDict?: ErrorEventInit) {
     checkArgumentCount(arguments.length, 1, "Failed to construct 'ErrorEvent'");
     super(type, eventInitDict);
-    let message = "";
-    let filename = "";
-    let lineno = 0;
-    let colno = 0;
-    let error: unknown = undefined;
-    if (eventInitDict !== undefined && eventInitDict !== null) {
-      if (eventInitDict.message !== undefined) {
-        message = String(eventInitDict.message);
-      }
-      if (eventInitDict.filename !== undefined) {
-        filename = String(eventInitDict.filename);
-      }
-      if (eventInitDict.lineno !== undefined) {
-        lineno = Number(eventInitDict.lineno) >>> 0;
-      }
-      if (eventInitDict.colno !== undefined) {
-        colno = Number(eventInitDict.colno) >>> 0;
-      }
-      error = eventInitDict.error;
-    }
-    this.#messageValue = message;
-    this.#filenameValue = filename;
-    this.#linenoValue = lineno;
-    this.#colnoValue = colno;
+    const { message = "", filename = "", lineno = 0, colno = 0, error } = eventInitDict ?? {};
+    this.#messageValue = toDOMString(message);
+    this.#filenameValue = toDOMString(filename);
+    this.#linenoValue = Number(lineno) >>> 0;
+    this.#colnoValue = Number(colno) >>> 0;
     this.#errorValue = error;
   }
 

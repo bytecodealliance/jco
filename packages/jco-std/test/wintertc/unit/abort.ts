@@ -81,6 +81,8 @@ describe("AbortSignal statics", () => {
     await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
     expect(reasonName(signal)).toBe("TimeoutError");
     expect(() => AbortSignal.timeout(-1)).toThrow(TypeError);
+    expect(() => AbortSignal.timeout(NaN)).toThrow(TypeError);
+    expect(AbortSignal.timeout(-0.5).aborted).toBe(false);
   });
 
   test("any() follows the first source to abort and detaches", () => {

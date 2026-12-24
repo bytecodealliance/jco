@@ -13,7 +13,7 @@
  * - `Symbol.toStringTag` is an accessor on each prototype rather than a data property.
  */
 import { DOMException } from "./dom-exception.js";
-import { Event, EventTarget, checkArgumentCount } from "./events.js";
+import { Event, EventTarget } from "./events.js";
 import type {
   AddEventListenerOptions,
   EventHandler,
@@ -21,6 +21,7 @@ import type {
   EventListenerOrEventListenerObject,
 } from "./events.js";
 import { sleep } from "./internal/monotonic-clock.js";
+import { checkArgumentCount } from "./internal/webidl.js";
 
 /** An abort algorithm: internal steps run, before the `abort` event, when the signal aborts. */
 export type AbortAlgorithm = () => void;
@@ -135,14 +136,14 @@ export class AbortSignal extends EventTarget {
    */
   static timeout(milliseconds: number): AbortSignal {
     checkArgumentCount(arguments.length, 1, "Failed to execute 'timeout' on 'AbortSignal'");
-    const ms = Number(milliseconds);
+    const ms = Math.trunc(milliseconds);
     if (!Number.isFinite(ms) || ms < 0 || ms > Number.MAX_SAFE_INTEGER) {
       throw new TypeError(
         "Failed to execute 'timeout': value is outside the 'unsigned long long' value range",
       );
     }
     const signal = createSignal();
-    sleep(Math.trunc(ms)).then(() =>
+    sleep(ms).then(() =>
       signal._signalAbort(new DOMException("The operation timed out.", "TimeoutError")),
     );
     return signal;

@@ -421,6 +421,14 @@ describe("EventTarget", () => {
     expect(() => add.call(target, "x")).toThrow(TypeError);
     expect(() => add.call(target, "x", "not an object")).toThrow(TypeError);
     expect(() => add.call(target, "x", null)).not.toThrow();
+    expect(() => add.call(target, Symbol("x"), null)).toThrow(TypeError);
+    for (const signal of [null, {}, 5]) {
+      expect(() => add.call(target, "x", () => {}, { signal })).toThrow(TypeError);
+    }
+    const construct = Event as unknown as new (...args: unknown[]) => Event;
+    expect(() => new construct(Symbol("x"))).toThrow(TypeError);
+    expect(() => new construct("x", 5)).toThrow(TypeError);
+    expect(new construct("x", null).bubbles).toBe(false);
     const dispatch = target.dispatchEvent as unknown as (this: EventTarget) => boolean;
     expect(() => dispatch.call(target)).toThrow(TypeError);
   });

@@ -53,3 +53,20 @@ export function toDictionary<T extends object>(value: T | null | undefined): T |
   }
   return value;
 }
+
+/**
+ * Throw the `TypeError` WebIDL requires when an operation or constructor gets fewer
+ * arguments than it has required parameters.
+ *
+ * @param present - `arguments.length`.
+ * @param required - The number of required parameters.
+ * @param context - The operation, such as `"Failed to construct 'Event'"`.
+ * @throws `TypeError` if `present` is less than `required`.
+ */
+export function checkArgumentCount(present: number, required: number, context: string): void {
+  if (present >= required) {
+    return;
+  }
+  const noun = required === 1 ? "argument" : "arguments";
+  throw new TypeError(`${context}: ${required} ${noun} required, but only ${present} present.`);
+}
