@@ -115,8 +115,8 @@ describe("timers", () => {
 });
 
 // Whether clearing timers cancels the host wait can't be observed from inside a command
-// component (wasmtime ends the process when `run` returns, pending waits or not); the e2e tests
-// check it under `wasmtime serve`. These tests check the scheduling that re-arms the wait.
+// component (wasmtime ends the process when `run` returns, pending waits or not). These tests
+// check the scheduling that re-arms the wait.
 describe("timers share one host wait", () => {
   test("an earlier timer runs first; clearing the earliest re-arms for the next", async () => {
     const order: string[] = [];
@@ -128,6 +128,15 @@ describe("timers share one host wait", () => {
     clearTimeout(late);
     await wait(130);
     expect(order).toEqual(["early", "later"]);
+  });
+
+  test("timers run by deadline, whatever order they were set and cleared in", async () => {
+    const order: number[] = [];
+    const ids = [40, 10, 30, 20, 10, 50].map((ms, i) => setTimeout(() => order.push(i), ms));
+    clearTimeout(ids[2]);
+    clearTimeout(ids[1]);
+    await wait(100);
+    expect(order).toEqual([4, 3, 0, 5]);
   });
 
   test("a timer set after all others were cleared still runs", async () => {
