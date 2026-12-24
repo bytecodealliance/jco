@@ -1598,6 +1598,531 @@ impl Intrinsic {
     }
 }
 
+/// Profile for determinism to be used by async implementation
+#[derive(Debug, Default, PartialEq, Eq)]
+pub enum AsyncDeterminismProfile {
+    /// Allow random ordering non-determinism
+    #[default]
+    Random,
+
+    /// Require determinism
+    #[allow(unused)]
+    Deterministic,
+}
+
+impl std::fmt::Display for AsyncDeterminismProfile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}",
+            match self {
+                Self::Deterministic => "deterministic",
+                Self::Random => "random",
+            }
+        )
+    }
+}
+
+/// Arguments to `render_intrinsics`
+#[derive(bon::Builder)]
+#[non_exhaustive]
+pub struct RenderIntrinsicsArgs<'a> {
+    /// List of intrinsics being built for use
+    pub(crate) intrinsics: &'a mut BTreeSet<Intrinsic>,
+    /// Whether instantiation has occurred
+    #[builder(default)]
+    pub(crate) instantiation_occurred: bool,
+    /// Emit invocation tracking in host binding glue.
+    #[builder(default)]
+    pub(crate) call_tracking: bool,
+    /// The bundled runtime can omit capabilities for unreachable subtask operations.
+    #[builder(default)]
+    pub(crate) sync_import_leaf: bool,
+    /// The kind of determinism to use
+    #[builder(default)]
+    pub(crate) determinism_profile: AsyncDeterminismProfile,
+    /// Options provided when performing transpilation
+    pub(crate) transpile_opts: &'a TranspileOpts,
+    /// Whether runtime-provided intrinsics are enabled.
+    #[cfg(feature = "external-runtime")]
+    #[builder(default)]
+    pub(crate) external_runtime: bool,
+    /// The standard provider's own task bookkeeping can be specialized. Custom
+    /// providers may observe their tasks even when they opt into sync imports.
+    #[builder(default)]
+    pub(crate) standard_runtime: bool,
+    /// Intrinsic dependencies discovered while rendering one intrinsic
+    #[builder(default)]
+    discovered_intrinsics: Mutex<BTreeSet<Intrinsic>>,
+}
+
+impl RenderIntrinsicsArgs<'_> {
+    fn external_runtime_enabled(&self) -> bool {
+        #[cfg(feature = "external-runtime")]
+        {
+            self.external_runtime
+        }
+        #[cfg(not(feature = "external-runtime"))]
+        {
+            false
+        }
+    }
+
+    /// The runtime generating intrinsics for these arguments.
+    pub(crate) fn runtime(&self) -> &'static dyn IntrinsicRuntime {
+        runtime::select(self.external_runtime_enabled())
+    }
+
+    pub(crate) fn intrinsic_call_prefix(&self, intrinsic: impl Into<Intrinsic>) -> String {
+        let intrinsic = intrinsic.into();
+        self.require_intrinsic(intrinsic);
+        self.runtime().call_prefix(intrinsic, true)
+    }
+
+    pub(crate) fn intrinsic_call(&self, intrinsic: impl Into<Intrinsic>, operands: &str) -> String {
+        let intrinsic = intrinsic.into();
+        self.require_intrinsic(intrinsic);
+        self.runtime().call(intrinsic, operands)
+    }
+
+    /// Retrieve an intrinsic's name and register it as a dependency of the
+    /// intrinsic currently being rendered.
+    pub fn require_intrinsic(&self, intrinsic: impl Into<Intrinsic>) -> &'static str {
+        let intrinsic = intrinsic.into();
+        self.discovered_intrinsics
+            .lock()
+            .expect("intrinsic dependency collector lock should not be poisoned")
+            .insert(intrinsic);
+        self.runtime().reference(intrinsic)
+    }
+
+    fn take_discovered_intrinsics(&self) -> BTreeSet<Intrinsic> {
+        std::mem::take(
+            &mut *self
+                .discovered_intrinsics
+                .lock()
+                .expect("intrinsic dependency collector lock should not be poisoned"),
+        )
+    }
+}
+
+/// Emits the intrinsic `i` to this file and then returns the name of the
+/// intrinsic.
+pub fn render_intrinsics(mut args: RenderIntrinsicsArgs) -> Source {
+    render_intrinsics_discovered(&mut args)
+}
+
+fn render_intrinsics_discovered(args: &mut RenderIntrinsicsArgs<'_>) -> Source {
+    let runtime = args.runtime();
+    let mut pending = args.intrinsics.clone();
+    let mut rendered = BTreeMap::new();
+    let mut dependencies = BTreeMap::new();
+
+    while let Some(intrinsic) = pending.pop_first() {
+        if rendered.contains_key(&intrinsic) {
+            continue;
+        }
+
+        debug_assert!(args.take_discovered_intrinsics().is_empty());
+        let mut source = Source::default();
+        runtime::render(runtime, intrinsic, &mut source, args);
+        let discovered = args.take_discovered_intrinsics();
+        for dependency in &discovered {
+            if !rendered.contains_key(dependency) {
+                pending.insert(*dependency);
+            }
+            args.intrinsics.insert(*dependency);
+        }
+        dependencies.insert(intrinsic, discovered);
+        rendered.insert(intrinsic, source);
+    }
+
+    let mut output = Source::default();
+    runtime.render_prelude(args, &mut output);
+    let inline_conversion = |intrinsic| {
+        let intrinsic = Intrinsic::Conversion(intrinsic);
+        args.intrinsics.contains(&intrinsic)
+            && matches!(
+                runtime::binding(runtime, intrinsic),
+                runtime::IntrinsicBinding::Inline { .. }
+            )
+    };
+    if inline_conversion(ConversionIntrinsic::F32ToI32)
+        || inline_conversion(ConversionIntrinsic::I32ToF32)
+    {
+        output.push_str(
+            "
+            const i32ToF32I = new Int32Array(1);
+            const i32ToF32F = new Float32Array(i32ToF32I.buffer);
+        ",
+        );
+    }
+
+    if inline_conversion(ConversionIntrinsic::F64ToI64)
+        || inline_conversion(ConversionIntrinsic::I64ToF64)
+    {
+        output.push_str(
+            "
+            const i64ToF64I = new BigInt64Array(1);
+            const i64ToF64F = new Float64Array(i64ToF64I.buffer);
+        ",
+        );
+    }
+
+    let mut visiting = BTreeSet::new();
+    let mut emitted = BTreeSet::new();
+    for intrinsic in args.intrinsics.iter().copied() {
+        emit_intrinsic(
+            intrinsic,
+            &dependencies,
+            &rendered,
+            &mut visiting,
+            &mut emitted,
+            &mut output,
+        );
+    }
+    output
+}
+
+fn emit_intrinsic(
+    intrinsic: Intrinsic,
+    dependencies: &BTreeMap<Intrinsic, BTreeSet<Intrinsic>>,
+    rendered: &BTreeMap<Intrinsic, Source>,
+    visiting: &mut BTreeSet<Intrinsic>,
+    emitted: &mut BTreeSet<Intrinsic>,
+    output: &mut Source,
+) {
+    if emitted.contains(&intrinsic) || !visiting.insert(intrinsic) {
+        return;
+    }
+
+    if let Some(intrinsic_dependencies) = dependencies.get(&intrinsic) {
+        for dependency in intrinsic_dependencies {
+            emit_intrinsic(
+                *dependency,
+                dependencies,
+                rendered,
+                visiting,
+                emitted,
+                output,
+            );
+        }
+    }
+
+    visiting.remove(&intrinsic);
+    if emitted.insert(intrinsic) {
+        output.push_str(
+            rendered
+                .get(&intrinsic)
+                .expect("intrinsic should have been rendered"),
+        );
+    }
+}
+
+const CONDITIONAL_SUSPENDING_1_I32_TO_I32: &[u8] = &[
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x06, 0x01, 0x60, 0x01, 0x7f, 0x01, 0x7f,
+    0x02, 0x11, 0x02, 0x00, 0x04, 0x66, 0x61, 0x73, 0x74, 0x00, 0x00, 0x00, 0x04, 0x73, 0x6c, 0x6f,
+    0x77, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0x07, 0x07, 0x01, 0x03, 0x72, 0x75, 0x6e, 0x00, 0x02,
+    0x0a, 0x19, 0x01, 0x17, 0x01, 0x01, 0x7f, 0x20, 0x00, 0x10, 0x00, 0x22, 0x01, 0x41, 0x7e, 0x47,
+    0x04, 0x7f, 0x20, 0x01, 0x05, 0x20, 0x00, 0x10, 0x01, 0x0b, 0x0b,
+];
+
+const CONDITIONAL_SUSPENDING_2_I32_TO_I32: &[u8] = &[
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x07, 0x01, 0x60, 0x02, 0x7f, 0x7f, 0x01,
+    0x7f, 0x02, 0x11, 0x02, 0x00, 0x04, 0x66, 0x61, 0x73, 0x74, 0x00, 0x00, 0x00, 0x04, 0x73, 0x6c,
+    0x6f, 0x77, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0x07, 0x07, 0x01, 0x03, 0x72, 0x75, 0x6e, 0x00,
+    0x02, 0x0a, 0x1d, 0x01, 0x1b, 0x01, 0x01, 0x7f, 0x20, 0x00, 0x20, 0x01, 0x10, 0x00, 0x22, 0x02,
+    0x41, 0x7f, 0x47, 0x04, 0x7f, 0x20, 0x02, 0x05, 0x20, 0x00, 0x20, 0x01, 0x10, 0x01, 0x0b, 0x0b,
+];
+
+const CONDITIONAL_SUSPENDING_3_I32_TO_I32: &[u8] = &[
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x01, 0x60, 0x03, 0x7f, 0x7f, 0x7f,
+    0x01, 0x7f, 0x02, 0x11, 0x02, 0x00, 0x04, 0x66, 0x61, 0x73, 0x74, 0x00, 0x00, 0x00, 0x04, 0x73,
+    0x6c, 0x6f, 0x77, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0x07, 0x07, 0x01, 0x03, 0x72, 0x75, 0x6e,
+    0x00, 0x02, 0x0a, 0x21, 0x01, 0x1f, 0x01, 0x01, 0x7f, 0x20, 0x00, 0x20, 0x01, 0x20, 0x02, 0x10,
+    0x00, 0x22, 0x03, 0x41, 0x7e, 0x47, 0x04, 0x7f, 0x20, 0x03, 0x05, 0x20, 0x00, 0x20, 0x01, 0x20,
+    0x02, 0x10, 0x01, 0x0b, 0x0b,
+];
+
+const CONDITIONAL_SUSPENDING_3_I32_TO_VOID: &[u8] = &[
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x0e, 0x02, 0x60, 0x03, 0x7f, 0x7f, 0x7f,
+    0x01, 0x7f, 0x60, 0x03, 0x7f, 0x7f, 0x7f, 0x00, 0x02, 0x11, 0x02, 0x00, 0x04, 0x66, 0x61, 0x73,
+    0x74, 0x00, 0x00, 0x00, 0x04, 0x73, 0x6c, 0x6f, 0x77, 0x00, 0x00, 0x03, 0x02, 0x01, 0x01, 0x07,
+    0x07, 0x01, 0x03, 0x72, 0x75, 0x6e, 0x00, 0x02, 0x0a, 0x19, 0x01, 0x17, 0x00, 0x20, 0x00, 0x20,
+    0x01, 0x20, 0x02, 0x10, 0x00, 0x45, 0x04, 0x40, 0x20, 0x00, 0x20, 0x01, 0x20, 0x02, 0x10, 0x01,
+    0x1a, 0x0b, 0x0b,
+];
+
+/// Globals of the JavaScript platform that generated bindings, their intrinsics
+/// or the Component Model runtime refer to by name.
+///
+/// Bindings declare local names for a component's imports and exports in the same
+/// scopes, where a local name equal to one of these would be used in place of the
+/// global: a resource named `map` must not become a local `Map` that the bindings
+/// construct for their own tables.
+pub(crate) const PLATFORM_GLOBALS: &[&str] = &[
+    "AggregateError",
+    "Array",
+    "ArrayBuffer",
+    "atob",
+    "BigInt",
+    "BigInt64Array",
+    "BigUint64Array",
+    "Boolean",
+    "Buffer",
+    "clearImmediate",
+    "clearInterval",
+    "clearTimeout",
+    "console",
+    "DataView",
+    "Error",
+    "fetch",
+    "FinalizationRegistry",
+    "Float32Array",
+    "Float64Array",
+    "globalThis",
+    "Int16Array",
+    "Int32Array",
+    "Int8Array",
+    "JSON",
+    "Map",
+    "Math",
+    "MessageChannel",
+    "Number",
+    "Object",
+    "performance",
+    "process",
+    "Promise",
+    "Proxy",
+    "queueMicrotask",
+    "RangeError",
+    "ReadableStream",
+    "Reflect",
+    "Set",
+    "setImmediate",
+    "setInterval",
+    "setTimeout",
+    "String",
+    "Symbol",
+    "TextDecoder",
+    "TextEncoder",
+    "TypeError",
+    "Uint16Array",
+    "Uint32Array",
+    "Uint8Array",
+    "URL",
+    "WeakMap",
+    "WeakSet",
+    "WebAssembly",
+];
+
+impl Intrinsic {
+    pub fn get_global_names() -> impl IntoIterator<Item = &'static str> {
+        // Every intrinsic is bound in the generated module's scope, so each
+        // name is reserved against the local names of exports and imports (an
+        // export named `stream-read` must not become a local `streamRead` that
+        // shadows the intrinsic the trampolines call).
+        JsHelperIntrinsic::get_global_names()
+            .into_iter()
+            .chain(ConversionIntrinsic::get_global_names())
+            .chain(RuntimeContextIntrinsic::get_global_names())
+            .chain(WebIdlIntrinsic::get_global_names())
+            .chain(StringIntrinsic::get_global_names())
+            .chain(ResourceIntrinsic::get_global_names())
+            .chain(LiftIntrinsic::get_global_names())
+            .chain(LowerIntrinsic::get_global_names())
+            .chain(ComponentIntrinsic::get_global_names())
+            .chain(AsyncFutureIntrinsic::get_global_names())
+            .chain(AsyncStreamIntrinsic::get_global_names())
+            .chain(AsyncTaskIntrinsic::get_global_names())
+            .chain(ErrCtxIntrinsic::get_global_names())
+            .chain(p3::host::HostIntrinsic::get_global_names())
+            .chain(p3::waitable::WaitableIntrinsic::get_global_names())
+            .chain(vec![
+                // Intrinsic list exactly as below
+                "base64Compile",
+                "clampGuest",
+                "ComponentError",
+                "CONDITIONAL_SUSPENDING_WASM",
+                "WebAssemblyRuntimeError",
+                "FACT_TRAP_MESSAGES",
+                "fetchCompile",
+                "finalizationRegistryCreate",
+                "getErrorPayload",
+                Intrinsic::GetErrorPayloadString.name(),
+                "HANDLE_TABLES",
+                "hasOwnProperty",
+                "imports",
+                "instantiateCore",
+                "isLE",
+                Intrinsic::LookupMemoriesForComponent.name(),
+                Intrinsic::PromiseWithResolversPonyfill.name(),
+                Intrinsic::RegisterGlobalMemoryForComponent.name(),
+                VERSION_LOCAL,
+                "scopeId",
+                "symbolCabiDispose",
+                "symbolCabiLower",
+                "symbolDispose",
+                "symbolAsyncIterator",
+                "symbolIterator",
+                "symbolRscHandle",
+                "symbolRscRep",
+                "T_FLAG",
+                "T_OWN",
+                "throwInvalidBool",
+                "throwUninitialized",
+                // Other names of generated bindings
+                "dv",
+                "emptyFunc",
+                "GlobalComponentMemories",
+            ])
+            .chain(PLATFORM_GLOBALS.iter().copied())
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Intrinsic::JsHelper(i) => i.name(),
+            Intrinsic::Conversion(i) => i.name(),
+            Intrinsic::WebIdl(i) => i.name(),
+            Intrinsic::String(i) => i.name(),
+            Intrinsic::ErrCtx(i) => i.name(),
+            Intrinsic::AsyncTask(i) => i.name(),
+            Intrinsic::Waitable(i) => i.name(),
+            Intrinsic::Resource(i) => i.name(),
+            Intrinsic::Lift(i) => i.name(),
+            Intrinsic::Lower(i) => i.name(),
+            Intrinsic::AsyncStream(i) => i.name(),
+            Intrinsic::AsyncFuture(i) => i.name(),
+            Intrinsic::Component(i) => i.name(),
+            Intrinsic::Host(i) => i.name(),
+
+            Intrinsic::Base64Compile => "base64Compile",
+            Intrinsic::ClampGuest => "clampGuest",
+            Intrinsic::ComponentError => "ComponentError",
+            Intrinsic::WebAssemblyRuntimeError => "WebAssemblyRuntimeError",
+            Intrinsic::FactTrapMessages => "FACT_TRAP_MESSAGES",
+            Intrinsic::FetchCompile => "fetchCompile",
+            Intrinsic::FinalizationRegistryCreate => "finalizationRegistryCreate",
+            Intrinsic::GetErrorPayload => "getErrorPayload",
+            Intrinsic::GetErrorPayloadString => "getErrorPayloadString",
+            Intrinsic::HandleTables => "HANDLE_TABLES",
+            Intrinsic::HasOwnProperty => "hasOwnProperty",
+            Intrinsic::InstantiateCore => "instantiateCore",
+            Intrinsic::IsLE => "isLE",
+            Intrinsic::ScopeId => "SCOPE_ID",
+
+            Intrinsic::SymbolCabiDispose => "symbolCabiDispose",
+            Intrinsic::SymbolCabiLower => "symbolCabiLower",
+            Intrinsic::SymbolDispose => "symbolDispose",
+            Intrinsic::SymbolAsyncIterator => "symbolAsyncIterator",
+            Intrinsic::SymbolIterator => "symbolIterator",
+            Intrinsic::DisposeHostValue => "_disposeHostValue",
+            Intrinsic::SymbolResourceHandle => "symbolRscHandle",
+            Intrinsic::SymbolResourceRep => "symbolRscRep",
+
+            Intrinsic::ThrowInvalidBool => "throwInvalidBool",
+            Intrinsic::ThrowUninitialized => "throwUninitialized",
+
+            // Debugging
+            Intrinsic::DebugLog => "_debugLog",
+            Intrinsic::PromiseWithResolversPonyfill => "promiseWithResolvers",
+
+            // Types
+            Intrinsic::ConstantI32Min => "I32_MIN",
+            Intrinsic::ConstantI32Max => "I32_MAX",
+            Intrinsic::TypeCheckValidI32 => "_typeCheckValidI32",
+            Intrinsic::TypeCheckAsyncFn => "_typeCheckAsyncFn",
+            Intrinsic::AsyncFunctionCtor => "ASYNC_FN_CTOR",
+
+            // Streams
+            Intrinsic::PlatformReadableStreamClass => "_PlatformReadableStream",
+
+            // Async
+            Intrinsic::GlobalAsyncDeterminism => "ASYNC_DETERMINISM",
+            Intrinsic::CoinFlip => "_coinFlip",
+
+            // Global current task tracking machinery
+            Self::GlobalCurrentTaskMeta => "CURRENT_TASK_META",
+            Self::GetGlobalCurrentTaskMetaFn => "_getGlobalCurrentThreadMeta",
+            Self::SetGlobalCurrentTaskMetaFn => "_setGlobalCurrentThreadMeta",
+            Self::WithGlobalCurrentTaskMetaFn => "_withGlobalCurrentThreadMeta",
+            Self::WithGlobalCurrentTaskMetaFnAsync => "_withGlobalCurrentThreadMetaAsync",
+            Self::ClearGlobalCurrentTaskMetaFn => "_clearCurrentTask",
+            Self::SuspendingImportWrapperFn => "_suspendingImport",
+            Self::ConditionalSuspending1I32ToI32Fn => "_conditionalSuspending1I32ToI32",
+            Self::ConditionalSuspending2I32ToI32Fn => "_conditionalSuspending2I32ToI32",
+            Self::ConditionalSuspending3I32ToI32Fn => "_conditionalSuspending3I32ToI32",
+            Self::ConditionalSuspending3I32ToVoidFn => "_conditionalSuspending3I32ToVoid",
+            Self::ConditionalSuspendingWasm => "CONDITIONAL_SUSPENDING_WASM",
+
+            // Iteratively saved metadata
+            Intrinsic::GlobalComponentMemoryMap => "GLOBAL_COMPONENT_MEMORY_MAP",
+            Intrinsic::RegisterGlobalMemoryForComponent => "registerGlobalMemoryForComponent",
+            Intrinsic::LookupMemoriesForComponent => "lookupMemoriesForComponent",
+
+            // Data structures
+            Intrinsic::RepTableClass => "RepTable",
+
+            // Buffers for managed/synchronized writing to/from component memory
+            Intrinsic::ManagedBufferClass => "ManagedBuffer",
+            Intrinsic::BufferManagerClass => "BufferManager",
+            Intrinsic::GlobalBufferManager => "BUFFER_MGR",
+
+            // Helpers for working with async state
+            Intrinsic::AsyncEventCodeEnum => "ASYNC_EVENT_CODE",
+        }
+    }
+
+    /// File name suffix and Wasm of a conditional-suspending trampoline
+    pub(crate) fn conditional_suspending_wasm(&self) -> Option<(&'static str, &'static [u8])> {
+        match self {
+            Self::ConditionalSuspending1I32ToI32Fn => Some((
+                "conditional-suspending-1-i32-to-i32",
+                CONDITIONAL_SUSPENDING_1_I32_TO_I32,
+            )),
+            Self::ConditionalSuspending2I32ToI32Fn => Some((
+                "conditional-suspending-2-i32-to-i32",
+                CONDITIONAL_SUSPENDING_2_I32_TO_I32,
+            )),
+            Self::ConditionalSuspending3I32ToI32Fn => Some((
+                "conditional-suspending-3-i32-to-i32",
+                CONDITIONAL_SUSPENDING_3_I32_TO_I32,
+            )),
+            Self::ConditionalSuspending3I32ToVoidFn => Some((
+                "conditional-suspending-3-i32-to-void",
+                CONDITIONAL_SUSPENDING_3_I32_TO_VOID,
+            )),
+            _ => None,
+        }
+    }
+
+    /// JS expression compiling the trampoline Wasm at runtime
+    pub(crate) fn compile_conditional_suspending_js(&self) -> String {
+        let (_, wasm) = self
+            .conditional_suspending_wasm()
+            .expect("only conditional-suspending intrinsics have Wasm");
+        let bytes = wasm
+            .iter()
+            .map(|b| format!("0x{b:02x}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("new WebAssembly.Module(new Uint8Array([{bytes}]))")
+    }
+
+    /// JS registering the trampoline Wasm, unless it is emitted as a file
+    fn register_conditional_suspending_js(&self, args: &RenderIntrinsicsArgs) -> String {
+        if args.transpile_opts.loads_conditional_suspending_wasm() {
+            return String::new();
+        }
+        format!(
+            "{}.{} = {};",
+            Self::ConditionalSuspendingWasm.name(),
+            self.name(),
+            self.compile_conditional_suspending_js()
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3291,530 +3816,5 @@ mod tests {
         assert!(bigint_source.contains("val = BigInt.asUintN(names.length, BigInt(bits >>> 0));"));
         assert!(bigint_source.contains("typeof bigintFlags !== 'bigint'"));
         assert!(!bigint_source.contains("const flagObj = ctx.vals[0];"));
-    }
-}
-
-/// Profile for determinism to be used by async implementation
-#[derive(Debug, Default, PartialEq, Eq)]
-pub enum AsyncDeterminismProfile {
-    /// Allow random ordering non-determinism
-    #[default]
-    Random,
-
-    /// Require determinism
-    #[allow(unused)]
-    Deterministic,
-}
-
-impl std::fmt::Display for AsyncDeterminismProfile {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{}",
-            match self {
-                Self::Deterministic => "deterministic",
-                Self::Random => "random",
-            }
-        )
-    }
-}
-
-/// Arguments to `render_intrinsics`
-#[derive(bon::Builder)]
-#[non_exhaustive]
-pub struct RenderIntrinsicsArgs<'a> {
-    /// List of intrinsics being built for use
-    pub(crate) intrinsics: &'a mut BTreeSet<Intrinsic>,
-    /// Whether instantiation has occurred
-    #[builder(default)]
-    pub(crate) instantiation_occurred: bool,
-    /// Emit invocation tracking in host binding glue.
-    #[builder(default)]
-    pub(crate) call_tracking: bool,
-    /// The bundled runtime can omit capabilities for unreachable subtask operations.
-    #[builder(default)]
-    pub(crate) sync_import_leaf: bool,
-    /// The kind of determinism to use
-    #[builder(default)]
-    pub(crate) determinism_profile: AsyncDeterminismProfile,
-    /// Options provided when performing transpilation
-    pub(crate) transpile_opts: &'a TranspileOpts,
-    /// Whether runtime-provided intrinsics are enabled.
-    #[cfg(feature = "external-runtime")]
-    #[builder(default)]
-    pub(crate) external_runtime: bool,
-    /// The standard provider's own task bookkeeping can be specialized. Custom
-    /// providers may observe their tasks even when they opt into sync imports.
-    #[builder(default)]
-    pub(crate) standard_runtime: bool,
-    /// Intrinsic dependencies discovered while rendering one intrinsic
-    #[builder(default)]
-    discovered_intrinsics: Mutex<BTreeSet<Intrinsic>>,
-}
-
-impl RenderIntrinsicsArgs<'_> {
-    fn external_runtime_enabled(&self) -> bool {
-        #[cfg(feature = "external-runtime")]
-        {
-            self.external_runtime
-        }
-        #[cfg(not(feature = "external-runtime"))]
-        {
-            false
-        }
-    }
-
-    /// The runtime generating intrinsics for these arguments.
-    pub(crate) fn runtime(&self) -> &'static dyn IntrinsicRuntime {
-        runtime::select(self.external_runtime_enabled())
-    }
-
-    pub(crate) fn intrinsic_call_prefix(&self, intrinsic: impl Into<Intrinsic>) -> String {
-        let intrinsic = intrinsic.into();
-        self.require_intrinsic(intrinsic);
-        self.runtime().call_prefix(intrinsic, true)
-    }
-
-    pub(crate) fn intrinsic_call(&self, intrinsic: impl Into<Intrinsic>, operands: &str) -> String {
-        let intrinsic = intrinsic.into();
-        self.require_intrinsic(intrinsic);
-        self.runtime().call(intrinsic, operands)
-    }
-
-    /// Retrieve an intrinsic's name and register it as a dependency of the
-    /// intrinsic currently being rendered.
-    pub fn require_intrinsic(&self, intrinsic: impl Into<Intrinsic>) -> &'static str {
-        let intrinsic = intrinsic.into();
-        self.discovered_intrinsics
-            .lock()
-            .expect("intrinsic dependency collector lock should not be poisoned")
-            .insert(intrinsic);
-        self.runtime().reference(intrinsic)
-    }
-
-    fn take_discovered_intrinsics(&self) -> BTreeSet<Intrinsic> {
-        std::mem::take(
-            &mut *self
-                .discovered_intrinsics
-                .lock()
-                .expect("intrinsic dependency collector lock should not be poisoned"),
-        )
-    }
-}
-
-/// Emits the intrinsic `i` to this file and then returns the name of the
-/// intrinsic.
-pub fn render_intrinsics(mut args: RenderIntrinsicsArgs) -> Source {
-    render_intrinsics_discovered(&mut args)
-}
-
-fn render_intrinsics_discovered(args: &mut RenderIntrinsicsArgs<'_>) -> Source {
-    let runtime = args.runtime();
-    let mut pending = args.intrinsics.clone();
-    let mut rendered = BTreeMap::new();
-    let mut dependencies = BTreeMap::new();
-
-    while let Some(intrinsic) = pending.pop_first() {
-        if rendered.contains_key(&intrinsic) {
-            continue;
-        }
-
-        debug_assert!(args.take_discovered_intrinsics().is_empty());
-        let mut source = Source::default();
-        runtime::render(runtime, intrinsic, &mut source, args);
-        let discovered = args.take_discovered_intrinsics();
-        for dependency in &discovered {
-            if !rendered.contains_key(dependency) {
-                pending.insert(*dependency);
-            }
-            args.intrinsics.insert(*dependency);
-        }
-        dependencies.insert(intrinsic, discovered);
-        rendered.insert(intrinsic, source);
-    }
-
-    let mut output = Source::default();
-    runtime.render_prelude(args, &mut output);
-    let inline_conversion = |intrinsic| {
-        let intrinsic = Intrinsic::Conversion(intrinsic);
-        args.intrinsics.contains(&intrinsic)
-            && matches!(
-                runtime::binding(runtime, intrinsic),
-                runtime::IntrinsicBinding::Inline { .. }
-            )
-    };
-    if inline_conversion(ConversionIntrinsic::F32ToI32)
-        || inline_conversion(ConversionIntrinsic::I32ToF32)
-    {
-        output.push_str(
-            "
-            const i32ToF32I = new Int32Array(1);
-            const i32ToF32F = new Float32Array(i32ToF32I.buffer);
-        ",
-        );
-    }
-
-    if inline_conversion(ConversionIntrinsic::F64ToI64)
-        || inline_conversion(ConversionIntrinsic::I64ToF64)
-    {
-        output.push_str(
-            "
-            const i64ToF64I = new BigInt64Array(1);
-            const i64ToF64F = new Float64Array(i64ToF64I.buffer);
-        ",
-        );
-    }
-
-    let mut visiting = BTreeSet::new();
-    let mut emitted = BTreeSet::new();
-    for intrinsic in args.intrinsics.iter().copied() {
-        emit_intrinsic(
-            intrinsic,
-            &dependencies,
-            &rendered,
-            &mut visiting,
-            &mut emitted,
-            &mut output,
-        );
-    }
-    output
-}
-
-fn emit_intrinsic(
-    intrinsic: Intrinsic,
-    dependencies: &BTreeMap<Intrinsic, BTreeSet<Intrinsic>>,
-    rendered: &BTreeMap<Intrinsic, Source>,
-    visiting: &mut BTreeSet<Intrinsic>,
-    emitted: &mut BTreeSet<Intrinsic>,
-    output: &mut Source,
-) {
-    if emitted.contains(&intrinsic) || !visiting.insert(intrinsic) {
-        return;
-    }
-
-    if let Some(intrinsic_dependencies) = dependencies.get(&intrinsic) {
-        for dependency in intrinsic_dependencies {
-            emit_intrinsic(
-                *dependency,
-                dependencies,
-                rendered,
-                visiting,
-                emitted,
-                output,
-            );
-        }
-    }
-
-    visiting.remove(&intrinsic);
-    if emitted.insert(intrinsic) {
-        output.push_str(
-            rendered
-                .get(&intrinsic)
-                .expect("intrinsic should have been rendered"),
-        );
-    }
-}
-
-const CONDITIONAL_SUSPENDING_1_I32_TO_I32: &[u8] = &[
-    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x06, 0x01, 0x60, 0x01, 0x7f, 0x01, 0x7f,
-    0x02, 0x11, 0x02, 0x00, 0x04, 0x66, 0x61, 0x73, 0x74, 0x00, 0x00, 0x00, 0x04, 0x73, 0x6c, 0x6f,
-    0x77, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0x07, 0x07, 0x01, 0x03, 0x72, 0x75, 0x6e, 0x00, 0x02,
-    0x0a, 0x19, 0x01, 0x17, 0x01, 0x01, 0x7f, 0x20, 0x00, 0x10, 0x00, 0x22, 0x01, 0x41, 0x7e, 0x47,
-    0x04, 0x7f, 0x20, 0x01, 0x05, 0x20, 0x00, 0x10, 0x01, 0x0b, 0x0b,
-];
-
-const CONDITIONAL_SUSPENDING_2_I32_TO_I32: &[u8] = &[
-    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x07, 0x01, 0x60, 0x02, 0x7f, 0x7f, 0x01,
-    0x7f, 0x02, 0x11, 0x02, 0x00, 0x04, 0x66, 0x61, 0x73, 0x74, 0x00, 0x00, 0x00, 0x04, 0x73, 0x6c,
-    0x6f, 0x77, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0x07, 0x07, 0x01, 0x03, 0x72, 0x75, 0x6e, 0x00,
-    0x02, 0x0a, 0x1d, 0x01, 0x1b, 0x01, 0x01, 0x7f, 0x20, 0x00, 0x20, 0x01, 0x10, 0x00, 0x22, 0x02,
-    0x41, 0x7f, 0x47, 0x04, 0x7f, 0x20, 0x02, 0x05, 0x20, 0x00, 0x20, 0x01, 0x10, 0x01, 0x0b, 0x0b,
-];
-
-const CONDITIONAL_SUSPENDING_3_I32_TO_I32: &[u8] = &[
-    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x01, 0x60, 0x03, 0x7f, 0x7f, 0x7f,
-    0x01, 0x7f, 0x02, 0x11, 0x02, 0x00, 0x04, 0x66, 0x61, 0x73, 0x74, 0x00, 0x00, 0x00, 0x04, 0x73,
-    0x6c, 0x6f, 0x77, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0x07, 0x07, 0x01, 0x03, 0x72, 0x75, 0x6e,
-    0x00, 0x02, 0x0a, 0x21, 0x01, 0x1f, 0x01, 0x01, 0x7f, 0x20, 0x00, 0x20, 0x01, 0x20, 0x02, 0x10,
-    0x00, 0x22, 0x03, 0x41, 0x7e, 0x47, 0x04, 0x7f, 0x20, 0x03, 0x05, 0x20, 0x00, 0x20, 0x01, 0x20,
-    0x02, 0x10, 0x01, 0x0b, 0x0b,
-];
-
-const CONDITIONAL_SUSPENDING_3_I32_TO_VOID: &[u8] = &[
-    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x0e, 0x02, 0x60, 0x03, 0x7f, 0x7f, 0x7f,
-    0x01, 0x7f, 0x60, 0x03, 0x7f, 0x7f, 0x7f, 0x00, 0x02, 0x11, 0x02, 0x00, 0x04, 0x66, 0x61, 0x73,
-    0x74, 0x00, 0x00, 0x00, 0x04, 0x73, 0x6c, 0x6f, 0x77, 0x00, 0x00, 0x03, 0x02, 0x01, 0x01, 0x07,
-    0x07, 0x01, 0x03, 0x72, 0x75, 0x6e, 0x00, 0x02, 0x0a, 0x19, 0x01, 0x17, 0x00, 0x20, 0x00, 0x20,
-    0x01, 0x20, 0x02, 0x10, 0x00, 0x45, 0x04, 0x40, 0x20, 0x00, 0x20, 0x01, 0x20, 0x02, 0x10, 0x01,
-    0x1a, 0x0b, 0x0b,
-];
-
-/// Globals of the JavaScript platform that generated bindings, their intrinsics
-/// or the Component Model runtime refer to by name.
-///
-/// Bindings declare local names for a component's imports and exports in the same
-/// scopes, where a local name equal to one of these would be used in place of the
-/// global: a resource named `map` must not become a local `Map` that the bindings
-/// construct for their own tables.
-pub(crate) const PLATFORM_GLOBALS: &[&str] = &[
-    "AggregateError",
-    "Array",
-    "ArrayBuffer",
-    "atob",
-    "BigInt",
-    "BigInt64Array",
-    "BigUint64Array",
-    "Boolean",
-    "Buffer",
-    "clearImmediate",
-    "clearInterval",
-    "clearTimeout",
-    "console",
-    "DataView",
-    "Error",
-    "fetch",
-    "FinalizationRegistry",
-    "Float32Array",
-    "Float64Array",
-    "globalThis",
-    "Int16Array",
-    "Int32Array",
-    "Int8Array",
-    "JSON",
-    "Map",
-    "Math",
-    "MessageChannel",
-    "Number",
-    "Object",
-    "performance",
-    "process",
-    "Promise",
-    "Proxy",
-    "queueMicrotask",
-    "RangeError",
-    "ReadableStream",
-    "Reflect",
-    "Set",
-    "setImmediate",
-    "setInterval",
-    "setTimeout",
-    "String",
-    "Symbol",
-    "TextDecoder",
-    "TextEncoder",
-    "TypeError",
-    "Uint16Array",
-    "Uint32Array",
-    "Uint8Array",
-    "URL",
-    "WeakMap",
-    "WeakSet",
-    "WebAssembly",
-];
-
-impl Intrinsic {
-    pub fn get_global_names() -> impl IntoIterator<Item = &'static str> {
-        // Every intrinsic is bound in the generated module's scope, so each
-        // name is reserved against the local names of exports and imports (an
-        // export named `stream-read` must not become a local `streamRead` that
-        // shadows the intrinsic the trampolines call).
-        JsHelperIntrinsic::get_global_names()
-            .into_iter()
-            .chain(ConversionIntrinsic::get_global_names())
-            .chain(RuntimeContextIntrinsic::get_global_names())
-            .chain(WebIdlIntrinsic::get_global_names())
-            .chain(StringIntrinsic::get_global_names())
-            .chain(ResourceIntrinsic::get_global_names())
-            .chain(LiftIntrinsic::get_global_names())
-            .chain(LowerIntrinsic::get_global_names())
-            .chain(ComponentIntrinsic::get_global_names())
-            .chain(AsyncFutureIntrinsic::get_global_names())
-            .chain(AsyncStreamIntrinsic::get_global_names())
-            .chain(AsyncTaskIntrinsic::get_global_names())
-            .chain(ErrCtxIntrinsic::get_global_names())
-            .chain(p3::host::HostIntrinsic::get_global_names())
-            .chain(p3::waitable::WaitableIntrinsic::get_global_names())
-            .chain(vec![
-                // Intrinsic list exactly as below
-                "base64Compile",
-                "clampGuest",
-                "ComponentError",
-                "CONDITIONAL_SUSPENDING_WASM",
-                "WebAssemblyRuntimeError",
-                "FACT_TRAP_MESSAGES",
-                "fetchCompile",
-                "finalizationRegistryCreate",
-                "getErrorPayload",
-                Intrinsic::GetErrorPayloadString.name(),
-                "HANDLE_TABLES",
-                "hasOwnProperty",
-                "imports",
-                "instantiateCore",
-                "isLE",
-                Intrinsic::LookupMemoriesForComponent.name(),
-                Intrinsic::PromiseWithResolversPonyfill.name(),
-                Intrinsic::RegisterGlobalMemoryForComponent.name(),
-                VERSION_LOCAL,
-                "scopeId",
-                "symbolCabiDispose",
-                "symbolCabiLower",
-                "symbolDispose",
-                "symbolAsyncIterator",
-                "symbolIterator",
-                "symbolRscHandle",
-                "symbolRscRep",
-                "T_FLAG",
-                "T_OWN",
-                "throwInvalidBool",
-                "throwUninitialized",
-                // Other names of generated bindings
-                "dv",
-                "emptyFunc",
-                "GlobalComponentMemories",
-            ])
-            .chain(PLATFORM_GLOBALS.iter().copied())
-    }
-
-    pub fn name(&self) -> &'static str {
-        match self {
-            Intrinsic::JsHelper(i) => i.name(),
-            Intrinsic::Conversion(i) => i.name(),
-            Intrinsic::WebIdl(i) => i.name(),
-            Intrinsic::String(i) => i.name(),
-            Intrinsic::ErrCtx(i) => i.name(),
-            Intrinsic::AsyncTask(i) => i.name(),
-            Intrinsic::Waitable(i) => i.name(),
-            Intrinsic::Resource(i) => i.name(),
-            Intrinsic::Lift(i) => i.name(),
-            Intrinsic::Lower(i) => i.name(),
-            Intrinsic::AsyncStream(i) => i.name(),
-            Intrinsic::AsyncFuture(i) => i.name(),
-            Intrinsic::Component(i) => i.name(),
-            Intrinsic::Host(i) => i.name(),
-
-            Intrinsic::Base64Compile => "base64Compile",
-            Intrinsic::ClampGuest => "clampGuest",
-            Intrinsic::ComponentError => "ComponentError",
-            Intrinsic::WebAssemblyRuntimeError => "WebAssemblyRuntimeError",
-            Intrinsic::FactTrapMessages => "FACT_TRAP_MESSAGES",
-            Intrinsic::FetchCompile => "fetchCompile",
-            Intrinsic::FinalizationRegistryCreate => "finalizationRegistryCreate",
-            Intrinsic::GetErrorPayload => "getErrorPayload",
-            Intrinsic::GetErrorPayloadString => "getErrorPayloadString",
-            Intrinsic::HandleTables => "HANDLE_TABLES",
-            Intrinsic::HasOwnProperty => "hasOwnProperty",
-            Intrinsic::InstantiateCore => "instantiateCore",
-            Intrinsic::IsLE => "isLE",
-            Intrinsic::ScopeId => "SCOPE_ID",
-
-            Intrinsic::SymbolCabiDispose => "symbolCabiDispose",
-            Intrinsic::SymbolCabiLower => "symbolCabiLower",
-            Intrinsic::SymbolDispose => "symbolDispose",
-            Intrinsic::SymbolAsyncIterator => "symbolAsyncIterator",
-            Intrinsic::SymbolIterator => "symbolIterator",
-            Intrinsic::DisposeHostValue => "_disposeHostValue",
-            Intrinsic::SymbolResourceHandle => "symbolRscHandle",
-            Intrinsic::SymbolResourceRep => "symbolRscRep",
-
-            Intrinsic::ThrowInvalidBool => "throwInvalidBool",
-            Intrinsic::ThrowUninitialized => "throwUninitialized",
-
-            // Debugging
-            Intrinsic::DebugLog => "_debugLog",
-            Intrinsic::PromiseWithResolversPonyfill => "promiseWithResolvers",
-
-            // Types
-            Intrinsic::ConstantI32Min => "I32_MIN",
-            Intrinsic::ConstantI32Max => "I32_MAX",
-            Intrinsic::TypeCheckValidI32 => "_typeCheckValidI32",
-            Intrinsic::TypeCheckAsyncFn => "_typeCheckAsyncFn",
-            Intrinsic::AsyncFunctionCtor => "ASYNC_FN_CTOR",
-
-            // Streams
-            Intrinsic::PlatformReadableStreamClass => "_PlatformReadableStream",
-
-            // Async
-            Intrinsic::GlobalAsyncDeterminism => "ASYNC_DETERMINISM",
-            Intrinsic::CoinFlip => "_coinFlip",
-
-            // Global current task tracking machinery
-            Self::GlobalCurrentTaskMeta => "CURRENT_TASK_META",
-            Self::GetGlobalCurrentTaskMetaFn => "_getGlobalCurrentThreadMeta",
-            Self::SetGlobalCurrentTaskMetaFn => "_setGlobalCurrentThreadMeta",
-            Self::WithGlobalCurrentTaskMetaFn => "_withGlobalCurrentThreadMeta",
-            Self::WithGlobalCurrentTaskMetaFnAsync => "_withGlobalCurrentThreadMetaAsync",
-            Self::ClearGlobalCurrentTaskMetaFn => "_clearCurrentTask",
-            Self::SuspendingImportWrapperFn => "_suspendingImport",
-            Self::ConditionalSuspending1I32ToI32Fn => "_conditionalSuspending1I32ToI32",
-            Self::ConditionalSuspending2I32ToI32Fn => "_conditionalSuspending2I32ToI32",
-            Self::ConditionalSuspending3I32ToI32Fn => "_conditionalSuspending3I32ToI32",
-            Self::ConditionalSuspending3I32ToVoidFn => "_conditionalSuspending3I32ToVoid",
-            Self::ConditionalSuspendingWasm => "CONDITIONAL_SUSPENDING_WASM",
-
-            // Iteratively saved metadata
-            Intrinsic::GlobalComponentMemoryMap => "GLOBAL_COMPONENT_MEMORY_MAP",
-            Intrinsic::RegisterGlobalMemoryForComponent => "registerGlobalMemoryForComponent",
-            Intrinsic::LookupMemoriesForComponent => "lookupMemoriesForComponent",
-
-            // Data structures
-            Intrinsic::RepTableClass => "RepTable",
-
-            // Buffers for managed/synchronized writing to/from component memory
-            Intrinsic::ManagedBufferClass => "ManagedBuffer",
-            Intrinsic::BufferManagerClass => "BufferManager",
-            Intrinsic::GlobalBufferManager => "BUFFER_MGR",
-
-            // Helpers for working with async state
-            Intrinsic::AsyncEventCodeEnum => "ASYNC_EVENT_CODE",
-        }
-    }
-
-    /// File name suffix and Wasm of a conditional-suspending trampoline
-    pub(crate) fn conditional_suspending_wasm(&self) -> Option<(&'static str, &'static [u8])> {
-        match self {
-            Self::ConditionalSuspending1I32ToI32Fn => Some((
-                "conditional-suspending-1-i32-to-i32",
-                CONDITIONAL_SUSPENDING_1_I32_TO_I32,
-            )),
-            Self::ConditionalSuspending2I32ToI32Fn => Some((
-                "conditional-suspending-2-i32-to-i32",
-                CONDITIONAL_SUSPENDING_2_I32_TO_I32,
-            )),
-            Self::ConditionalSuspending3I32ToI32Fn => Some((
-                "conditional-suspending-3-i32-to-i32",
-                CONDITIONAL_SUSPENDING_3_I32_TO_I32,
-            )),
-            Self::ConditionalSuspending3I32ToVoidFn => Some((
-                "conditional-suspending-3-i32-to-void",
-                CONDITIONAL_SUSPENDING_3_I32_TO_VOID,
-            )),
-            _ => None,
-        }
-    }
-
-    /// JS expression compiling the trampoline Wasm at runtime
-    pub(crate) fn compile_conditional_suspending_js(&self) -> String {
-        let (_, wasm) = self
-            .conditional_suspending_wasm()
-            .expect("only conditional-suspending intrinsics have Wasm");
-        let bytes = wasm
-            .iter()
-            .map(|b| format!("0x{b:02x}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!("new WebAssembly.Module(new Uint8Array([{bytes}]))")
-    }
-
-    /// JS registering the trampoline Wasm, unless it is emitted as a file
-    fn register_conditional_suspending_js(&self, args: &RenderIntrinsicsArgs) -> String {
-        if args.transpile_opts.loads_conditional_suspending_wasm() {
-            return String::new();
-        }
-        format!(
-            "{}.{} = {};",
-            Self::ConditionalSuspendingWasm.name(),
-            self.name(),
-            self.compile_conditional_suspending_js()
-        )
     }
 }
