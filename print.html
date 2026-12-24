@@ -41,7 +41,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "searchindex-6b870f11.js";
+            window.path_to_searchindex_js = "searchindex-2c91b5cd.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-ac470f22.js"></script>
@@ -1976,10 +1976,12 @@ export function decode(bytes: Uint8Array): string {
 </code></pre>
 <p>Declare a world that has the WASI interfaces and the <code>jco:wintertc</code> interfaces your code uses (the
 <a href="#whats-available">table below</a> lists them). The <code>jco:wintertc</code> WIT ships with the package, in
-<code>node_modules/@bytecodealliance/jco-std/wit/wintertc-0.1.0/</code>; copy it into your <code>wit/deps/</code>:</p>
+<code>node_modules/@bytecodealliance/jco-std/wit/wintertc-0.1.0/</code>; copy it into your <code>wit/deps/</code>, next to
+the WASI 0.3 packages:</p>
 <pre><code class="language-wit">package example:app;
 
 world app {
+  include wasi:cli/imports@0.3.0;
   import jco:wintertc/encoding@0.1.0;
   export decode: func(bytes: list&lt;u8&gt;) -&gt; string;
 }
@@ -1991,15 +1993,18 @@ wac plug app.wasm --plug $WASM/wintertc-encoding.wasm -o app.composed.wasm
 wasmtime run -S p3=y -W component-model-async=y --invoke 'decode([128, 65])' app.composed.wasm
 </code></pre>
 <p><code>jco componentize</code> keeps every import of the modules it loads, and the package’s index loads all of
-them. So if your world doesn’t import <code>jco:wintertc/encoding</code>, either pass <code>--bundle</code>, which drops
-the modules you don’t use, or import from the module you need, such as
-<code>@bytecodealliance/jco-std/wintertc/base64</code>. The other modules are <code>dom-exception</code>, <code>encoding</code> and
-<code>navigator</code>.
+them. So if your world doesn’t have both imports above, either pass <code>--bundle</code>, which drops the
+modules you don’t use, or import from the module you need, such as
+<code>@bytecodealliance/jco-std/wintertc/base64</code>. The other modules are <code>abort</code>, <code>console</code>,
+<code>dom-exception</code>, <code>encoding</code>, <code>events</code>, <code>messaging</code>, <code>microtask</code>, <code>navigator</code>, <code>performance</code>,
+<code>report-error</code> and <code>timers</code>.
 <code>TextDecoder</code> always needs the import, even if you only decode UTF-8.</p>
 <blockquote class="blockquote-tag blockquote-tag-note">
 <p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
 <p>Module top-level code runs while the component is built, when imports can’t be called. You can
-create a <code>TextDecoder</code> for any encoding there, but only decode UTF-8 with it.</p>
+create a <code>TextDecoder</code> for any encoding there, but only decode UTF-8 with it. Likewise, create
+events, event targets and abort controllers there if you like, but don’t start timers or read
+<code>performance</code>: a clock read during the build isn’t valid when the component runs.</p>
 </blockquote>
 <p>Most APIs are compiled into your component. A few (so far, non-UTF-8 text decoding) call a
 separate component through a <code>jco:wintertc</code> interface, which you compose with yours. The components are in the package’s <code>wasm/</code> directory. They import only
@@ -2020,9 +2025,17 @@ random, stdout and stderr), the notes say what to import and compose.</p>
 <tr><th>Interface or member</th><th>Available</th><th>Notes</th></tr>
 </thead>
 <tbody>
+<tr><td><code>AbortController</code>, <code>AbortSignal</code></td><td>Yes</td><td></td></tr>
+<tr><td><code>Event</code>, <code>EventTarget</code>, <code>CustomEvent</code>, <code>ErrorEvent</code></td><td>Yes</td><td></td></tr>
+<tr><td><code>PromiseRejectionEvent</code></td><td>Yes</td><td>Never fired: detecting unhandled rejections needs the engine</td></tr>
 <tr><td><code>DOMException</code></td><td>Yes</td><td></td></tr>
+<tr><td><code>MessageChannel</code>, <code>MessagePort</code>, <code>MessageEvent</code></td><td>Yes</td><td><code>postMessage()</code> throws on componentize-qjs, which has no <code>structuredClone</code>; see <a href="#differences-from-the-standards">below</a></td></tr>
 <tr><td><code>structuredClone()</code></td><td>No</td><td>A faithful polyfill needs engine internals: copying every built-in type’s internal state, and detecting values that can’t be cloned. It has to come from the engine</td></tr>
 <tr><td><code>TextEncoder</code>, <code>TextDecoder</code></td><td>Yes</td><td>Compose with <code>wintertc-encoding.wasm</code> (only non-UTF-8 decoding calls it)</td></tr>
+<tr><td><code>performance</code>, <code>Performance</code></td><td>Yes</td><td></td></tr>
+<tr><td><code>console</code></td><td>Yes</td><td>Commands await <code>flushOutput()</code> before returning; see <a href="#differences-from-the-standards">below</a></td></tr>
+<tr><td><code>setTimeout()</code>, <code>setInterval()</code>, <code>clearTimeout()</code>, <code>clearInterval()</code></td><td>Yes</td><td>String handlers aren’t supported</td></tr>
+<tr><td><code>queueMicrotask()</code>, <code>reportError()</code></td><td>Yes</td><td>Errors are reported to <code>errorTarget()</code> and stderr, as there is no global object</td></tr>
 <tr><td><code>atob()</code>, <code>btoa()</code></td><td>Yes</td><td></td></tr>
 <tr><td><code>navigator.userAgent</code></td><td>Yes</td><td></td></tr>
 <tr><td><code>globalThis</code></td><td>No</td><td>Part of ECMAScript, so the engine’s job</td></tr>
@@ -2033,6 +2046,24 @@ random, stdout and stderr), the notes say what to import and compose.</p>
 </div>
 <h2 id="differences-from-the-standards"><a class="header" href="#differences-from-the-standards">Differences from the standards</a></h2>
 <ul>
+<li><strong><code>flushOutput()</code> (non-standard):</strong> exported next to <code>console</code>, it resolves once all <code>console</code>
+output written so far has reached the host. It exists because WASI 0.3 stdout and stderr are
+asynchronous streams, so the synchronous <code>console</code> methods can only queue output, and a host may
+stop a command as soon as its <code>wasi:cli/run</code> export returns (<code>wasmtime run</code> does), dropping
+output it hasn’t read yet. Await it before <code>run</code> returns. HTTP handlers under <code>wasmtime serve</code>
+don’t need it: the host keeps running pending work after the handler returns.</li>
+<li><strong><code>errorTarget()</code> (non-standard):</strong> HTML fires an <code>error</code> event at the global object for each
+reported exception, and the polyfills install nothing there. <code>errorTarget()</code> returns the
+<code>EventTarget</code> that receives those events instead (from <code>reportError()</code>, event listeners,
+microtasks, timers and message handlers); <code>preventDefault()</code> suppresses the console output.</li>
+<li><strong><code>postMessage()</code> needs <code>structuredClone()</code>:</strong> a <code>MessagePort</code> copies each message with the
+engine’s global <code>structuredClone()</code>, which can’t be polyfilled faithfully. componentize-qjs (as of
+0.6) doesn’t have it, so there <code>postMessage()</code> always throws a <code>DataCloneError</code> <code>DOMException</code> and
+no message is ever delivered. The classes can still be constructed, and <code>MessageEvent</code> works. On
+engines that have <code>structuredClone()</code>, messages are delivered and <code>ArrayBuffer</code>s can be
+transferred; transferring a <code>MessagePort</code> isn’t supported.</li>
+<li><strong><code>Event.timeStamp</code></strong> is the time of the event’s first dispatch (or of the first read, if earlier),
+not of its creation, so that events can be created at module scope.</li>
 <li><strong>State held by composed components:</strong> a <code>TextDecoder</code> in the middle of a <code>{ stream: true }</code>
 sequence keeps state in the encoding component until the sequence ends. If the decoder is dropped
 first, its state is freed when it is garbage collected, on engines that have
