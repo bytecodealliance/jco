@@ -75,6 +75,7 @@ import hrTime from "./expectations/hr-time.js";
 import htmlAtob from "./expectations/html-atob.js";
 import htmlMicrotaskQueuing from "./expectations/html-microtask-queuing.js";
 import htmlTimers from "./expectations/html-timers.js";
+import webcrypto from "./expectations/webcrypto.js";
 import webmessaging from "./expectations/webmessaging.js";
 
 /** All areas, in run order. */
@@ -122,5 +123,13 @@ export const AREAS: WptArea[] = [
     expectations: webmessaging,
   },
   { name: "hr-time", root: "hr-time", requires: ["performance"], expectations: hrTime },
+  {
+    name: "webcrypto",
+    root: "WebCryptoAPI",
+    // A separate draft, which WinterTC doesn't include.
+    exclude: ["modern-algos"],
+    requires: ["crypto", "Crypto", "SubtleCrypto", "CryptoKey"],
+    expectations: webcrypto,
+  },
   { name: "console", root: "console", requires: ["console"], expectations: consoleExpectations },
 ];
