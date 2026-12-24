@@ -40,7 +40,6 @@ class Timer {
   readonly timeout: number;
   deadline: number = 0;
   nesting: number = 0;
-  sequence: number = 0;
 
   constructor(id: number, callback: () => void, repeat: boolean, timeout: number) {
     this.id = id;
@@ -54,7 +53,8 @@ class Timer {
 class Scheduler {
   readonly timers: Map<number, Timer> = new Map();
   nextId: number = 1;
-  nextSequence: number = 0;
+  /** The active timers by deadline, ties in the order they were scheduled. */
+  readonly queue: Timer[] = [];
   currentNesting: number = 0;
   /** The pending host wait, if any. */
   armed: PendingSleep | null = null;
@@ -85,7 +85,10 @@ class Scheduler {
    * @param id - The timer id.
    */
   remove(id: number): void {
-    if (this.timers.delete(id)) {
+    const timer = this.timers.get(id);
+    if (timer !== undefined) {
+      this.timers.delete(id);
+      this.unqueue(timer);
       this.arm();
     }
   }
@@ -103,27 +106,22 @@ class Scheduler {
     }
     timer.nesting = nesting;
     timer.deadline = monotonicNow() + timeout;
-    timer.sequence = this.nextSequence++;
+    // Search from the end: a new timer is usually among the last due.
+    const index = this.queue.findLastIndex((queued) => queued.deadline <= timer.deadline);
+    this.queue.splice(index + 1, 0, timer);
     this.arm();
   }
 
   /**
-   * The due-soonest timer: earliest deadline, then earliest scheduled.
+   * Take a timer out of the queue, unless it already is, as while its callback runs.
    *
-   * @returns The timer, or `null` if none is active.
+   * @param timer - The timer.
    */
-  private earliest(): Timer | null {
-    let best: Timer | null = null;
-    this.timers.forEach((timer) => {
-      if (
-        best === null ||
-        timer.deadline < best.deadline ||
-        (timer.deadline === best.deadline && timer.sequence < best.sequence)
-      ) {
-        best = timer;
-      }
-    });
-    return best;
+  private unqueue(timer: Timer): void {
+    const index = this.queue.indexOf(timer);
+    if (index >= 0) {
+      this.queue.splice(index, 1);
+    }
   }
 
   /**
@@ -131,16 +129,16 @@ class Scheduler {
    * cancel it and, if a timer is still active, start one for that timer's deadline.
    */
   private arm(): void {
-    const next = this.earliest();
+    const next = this.queue[0];
     const current = this.armed;
     if (current !== null) {
-      if (next !== null && this.armedDeadline === next.deadline) {
+      if (next !== undefined && this.armedDeadline === next.deadline) {
         return;
       }
       this.armed = null;
       current.cancel();
     }
-    if (next === null) {
+    if (next === undefined) {
       return;
     }
 
@@ -163,8 +161,8 @@ class Scheduler {
     }
     this.armed = null;
 
-    const timer = this.earliest();
-    if (timer !== null && timer.deadline <= monotonicNow()) {
+    const timer = this.queue[0];
+    if (timer !== undefined && timer.deadline <= monotonicNow()) {
       this.run(timer);
     }
     this.arm();
@@ -176,6 +174,7 @@ class Scheduler {
    * @param timer - The due timer.
    */
   private run(timer: Timer): void {
+    this.unqueue(timer);
     if (!timer.repeat) {
       this.timers.delete(timer.id);
     }
@@ -215,13 +214,8 @@ function timers(): Scheduler {
  * @returns A non-negative integer number of milliseconds.
  */
 function normalizeTimeout(timeout: number | undefined): number {
-  const value = Number(timeout);
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  // WebIDL `long`: truncate, then wrap into the signed 32-bit range.
-  const wrapped = Math.trunc(value) | 0;
-  return wrapped < 0 ? 0 : wrapped;
+  // `| 0` truncates and wraps as WebIDL `long` does; NaN and infinities become 0.
+  return Math.max(0, Number(timeout) | 0);
 }
 
 /**
