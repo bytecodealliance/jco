@@ -84,6 +84,18 @@ describe("timers", () => {
     expect(seen).toEqual([undefined, null, marker, 1n]);
   });
 
+  test("an exception that can't be described doesn't stop later timers", async () => {
+    let ran = false;
+    setTimeout(() => {
+      throw Object.create(null);
+    }, 0);
+    setTimeout(() => {
+      ran = true;
+    }, 5);
+    await wait(40);
+    expect(ran).toBe(true);
+  });
+
   test("non-Error exceptions from callbacks are reported unchanged", async () => {
     const { errorTarget } = await import("../../../src/wintertc/report-error.js");
     const thrown = { reason: "not an Error" };

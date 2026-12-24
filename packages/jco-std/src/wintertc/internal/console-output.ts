@@ -53,6 +53,9 @@ export function writeLine(target: OutputTarget, text: string): void {
   writeOutput(target, utf8Encode(body + "\n"));
 }
 
+/** The most nested `cause`s `describeError` shows, which also ends a cycle of them. */
+const MAX_CAUSES = 8;
+
 /**
  * `name: message` for an error, without running code that might throw.
  *
@@ -68,29 +71,27 @@ function errorHead(error: Error): string {
 }
 
 /**
- * Describe an error the way engines print it: its stack when available, otherwise `name: message`.
+ * Describe an error the way engines print it: its stack when available, otherwise `name: message`,
+ * followed by its `cause`, if any.
  *
  * @param error - The error.
+ * @param causes - How many nested causes to show.
  * @returns The description.
+ * @throws Whatever a `stack` or `cause` accessor throws.
  */
-export function describeError(error: Error): string {
+export function describeError(error: Error, causes: number = MAX_CAUSES): string {
   const stack = error.stack;
-  const head = errorHead(error);
-  if (typeof stack !== "string" || stack === "") {
-    return head;
+  let text = errorHead(error);
+  if (typeof stack === "string" && stack !== "") {
+    // V8 stacks start with the `name: message` line; other engines list frames only.
+    text = stack.startsWith(text) ? stack : text + "\n" + stack.trimEnd();
   }
-  // V8 stacks start with the `name: message` line; other engines list frames only.
-  return stack.startsWith(head) ? stack : head + "\n" + stack;
-}
-
-/**
- * Write an uncaught exception to the error output. Errors print with their stack; other values
- * are formatted as `console.error` would.
- *
- * @param error - The exception, any value.
- */
-export function writeConsoleError(error: unknown): void {
-  writeLine("stderr", "Uncaught " + inspect(error, DEFAULT_INSPECT_DEPTH, true));
+  if (causes > 0 && Object.prototype.hasOwnProperty.call(error, "cause")) {
+    const cause = error.cause;
+    text +=
+      "\n[cause]: " + (cause instanceof Error ? describeError(cause, causes - 1) : String(cause));
+  }
+  return text;
 }
 
 /**
@@ -258,25 +259,25 @@ class Inspector {
     if (typeof value === "symbol") {
       return value.toString();
     }
-    if (typeof value === "function") {
-      return formatFunction(value);
-    }
-    if (typeof value !== "object" || value === null) {
+    if ((typeof value !== "object" && typeof value !== "function") || value === null) {
       return String(value);
     }
     if (this.seen.indexOf(value) >= 0) {
       return "[Circular]";
     }
-    if (value instanceof Error) {
-      return top ? describeError(value) : `[${errorHead(value)}]`;
-    }
 
     this.seen.push(value);
     try {
+      if (typeof value === "function") {
+        return formatFunction(value);
+      }
+      if (value instanceof Error) {
+        return top ? describeError(value) : `[${errorHead(value)}]`;
+      }
       return this.formatObject(value, level);
     } catch {
-      // A proxy or exotic object whose traps throw: fall back to its class string.
-      return Object.prototype.toString.call(value);
+      // An accessor or proxy trap threw.
+      return typeof value === "function" ? "[Function]" : "[Object]";
     } finally {
       this.seen.pop();
     }

@@ -18,7 +18,7 @@
  */
 import type { AbortSignal } from "./abort.js";
 import { DOMException } from "./dom-exception.js";
-import { writeConsoleError, writeLine } from "./internal/console-output.js";
+import { describeError, writeLine } from "./internal/console-output.js";
 import { relativeHighResNow } from "./internal/time-origin.js";
 
 /** A listener function (DOM `EventListener` callback interface, function form). */
@@ -947,33 +947,33 @@ export function getErrorTarget(): ErrorTarget {
 
 /**
  * The message of an `ErrorEvent` for an exception: an `Error`'s `message`, otherwise the value
- * converted to a string (or the empty string if that conversion throws).
+ * converted to a string (or the empty string if either throws).
  *
  * @param exception - The exception.
  * @returns The message.
  */
 function exceptionMessage(exception: unknown): string {
-  if (exception instanceof Error) {
-    return exception.message;
-  }
   try {
-    return String(exception);
+    return exception instanceof Error ? exception.message : String(exception);
   } catch {
     return "";
   }
 }
 
 /**
- * Write an uncaught exception to the console's error output.
+ * Write an uncaught exception to the console's error output. Never throws, whatever the exception:
+ * an error raised here would escape from the dispatch or the timer that reports it.
  *
  * @param exception - The exception: an `Error` or any other value.
  */
 function writeUncaught(exception: unknown): void {
-  if (exception instanceof Error) {
-    writeConsoleError(exception);
-  } else {
-    writeLine("stderr", "Uncaught " + exceptionMessage(exception));
+  let text: string;
+  try {
+    text = exception instanceof Error ? describeError(exception) : String(exception);
+  } catch {
+    text = "exception that can't be converted to a string";
   }
+  writeLine("stderr", "Uncaught " + text);
 }
 
 /**

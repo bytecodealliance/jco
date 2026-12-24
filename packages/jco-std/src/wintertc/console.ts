@@ -208,11 +208,8 @@ function display(value: unknown): string {
   if (typeof value === "number") {
     return Object.is(value, -0) ? "-0" : String(value);
   }
-  if (value instanceof Error) {
-    return describeError(value);
-  }
   try {
-    return String(value);
+    return value instanceof Error ? describeError(value) : String(value);
   } catch {
     return inspect(value, DEFAULT_INSPECT_DEPTH, true);
   }
