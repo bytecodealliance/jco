@@ -1,5 +1,5 @@
-//! The zlib family (deflate, gzip, raw, and unzip's sniffing) over `zlib-rs`, a zlib written in
-//! Rust, through its safe streaming API.
+//! The zlib family (deflate, gzip and raw) over `zlib-rs`, a zlib written in Rust, through its safe
+//! streaming API.
 
 use zlib_rs::{
     Deflate, DeflateConfig, DeflateFlush, Inflate, InflateError, InflateFlush, ReturnCode, Status, Strategy,
@@ -18,8 +18,8 @@ const Z_BLOCK: i32 = 5;
 
 pub(super) const FLUSH: FlushKinds = FlushKinds { max: Z_BLOCK, write: Z_NO_FLUSH, finish: Z_FINISH };
 
-/// The two bytes every gzip member starts with, which `unzip` tells gzip from zlib by.
-const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+/// The first byte of a gzip stream, which no zlib stream starts with.
+const GZIP_FIRST_BYTE: u8 = 0x1f;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Mode {
@@ -78,8 +78,8 @@ pub(super) struct ZlibCodec {
     /// the window and the gzip header.
     window_bits: u8,
     dictionary: Vec<u8>,
-    /// For `unzip`: how much of the gzip magic has been seen.
-    gzip_id_bytes_read: u8,
+    /// Whether the input is gzip, which may hold several members.
+    gzip: bool,
 }
 
 /// The code zlib's C API answers with, which is what Node's errors carry.
@@ -149,7 +149,7 @@ impl ZlibCodec {
             _ => Coder::Inflate(inflate(mode, window_bits)),
         };
         let dictionary = options.dictionary.clone().unwrap_or_default();
-        let mut codec = ZlibCodec { mode, coder, window_bits, dictionary, gzip_id_bytes_read: 0 };
+        let mut codec = ZlibCodec { mode, coder, window_bits, dictionary, gzip: mode == Mode::Gunzip };
         codec.set_dictionary().map_err(|_| initialization_failed())?;
         Ok(codec)
     }
@@ -171,31 +171,20 @@ impl ZlibCodec {
         code.map(drop).map_err(|code| self.error_for(code, "Failed to set dictionary"))
     }
 
-    /// Settle whether an `unzip` stream is gzip, which gets gunzip's member handling, or zlib.
-    fn sniff_gzip(&mut self, input: &[u8]) {
-        for &byte in input {
-            if byte != GZIP_MAGIC[usize::from(self.gzip_id_bytes_read)] {
-                self.mode = Mode::Inflate;
-                return;
-            }
-            self.gzip_id_bytes_read += 1;
-            if usize::from(self.gzip_id_bytes_read) == GZIP_MAGIC.len() {
-                self.mode = Mode::Gunzip;
-                return;
-            }
-        }
-    }
-
     fn error_for(&self, code: ReturnCode, message: &str) -> Error {
         compression_error(self.coder.error_message().unwrap_or(message), code_name(code), i64::from(code as i32))
     }
 }
 
 impl Stream for ZlibCodec {
-    /// `ZlibContext::DoThreadPoolWork` followed by `GetErrorInfo`.
     fn step(&mut self, input: &[u8], output: &mut [u8], flush: i32) -> Result<Step, Error> {
-        if self.mode == Mode::Unzip {
-            self.sniff_gzip(input);
+        // `zlib-rs` detects the format itself; this only settles whether members may follow.
+        if self.mode == Mode::Unzip
+            && let Coder::Inflate(inflate) = &self.coder
+            && inflate.total_in() == 0
+            && let Some(&first) = input.first()
+        {
+            self.gzip = first == GZIP_FIRST_BYTE;
         }
         let mut step = Step { consumed: 0, produced: 0 };
         let mut code = self.coder.advance(input, output, flush, &mut step);
@@ -211,10 +200,7 @@ impl Stream for ZlibCodec {
             };
         }
         // Another gzip member may follow; a zero byte after a member ends the input.
-        while self.mode == Mode::Gunzip
-            && code == ReturnCode::StreamEnd
-            && input.get(step.consumed).is_some_and(|&byte| byte != 0)
-        {
+        while self.gzip && code == ReturnCode::StreamEnd && input.get(step.consumed).is_some_and(|&byte| byte != 0) {
             self.coder = Coder::Inflate(inflate(self.mode, self.window_bits));
             code = self.coder.advance(input, output, flush, &mut step);
         }
@@ -230,7 +216,6 @@ impl Stream for ZlibCodec {
     }
 
     fn reset(&mut self) -> Result<(), Error> {
-        self.gzip_id_bytes_read = 0;
         match &mut self.coder {
             Coder::Deflate(deflate) => deflate.reset(),
             Coder::Inflate(decoder) => *decoder = inflate(self.mode, self.window_bits),
@@ -238,7 +223,7 @@ impl Stream for ZlibCodec {
         self.set_dictionary()
     }
 
-    /// `ZlibContext::SetParams`, which only deflate and raw deflate streams act on.
+    /// Only deflate and raw deflate streams act on this.
     ///
     /// `zlib-rs` changes the level of an open stream but not its strategy, which it puts back to
     /// the default. A strategy only tunes how well the data compresses, so one zlib has is

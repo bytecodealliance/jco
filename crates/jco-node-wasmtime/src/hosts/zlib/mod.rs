@@ -1,5 +1,5 @@
-//! `jco:node/zlib`: the interface of Node's zlib, Brotli and Zstandard bindings, behaving as
-//! `src/node_zlib.cc` and the synchronous half of `lib/zlib.js` do (v24).
+//! `jco:node/zlib`: zlib, Brotli and Zstandard for guests that use `node:zlib`, with the options
+//! and errors Node 24 documents.
 //!
 //! The guest validates option types; ranges, defaults, flush handling, multi-member gzip and
 //! error shapes are Node's and live here, over the `zlib-rs` and `brotli` crates and
@@ -76,7 +76,7 @@ fn js_number(value: f64) -> String {
     }
     let digits = format!("{}", value.abs() as u128);
     let digits = if value.abs() > 4_294_967_296.0 {
-        // `addNumericalSeparator` groups by threes from the right with underscores.
+        // Group by threes from the right with underscores.
         let mut grouped = String::new();
         for (index, digit) in digits.chars().enumerate() {
             if index > 0 && (digits.len() - index) % 3 == 0 {
@@ -99,7 +99,7 @@ fn out_of_range(name: &str, range: &str, received: f64) -> Error {
     )
 }
 
-/// `checkRangesOrGetDefault` from `lib/zlib.js`.
+/// An option within its range, or its default when unset or NaN.
 fn ranged(value: Option<f64>, name: &str, lower: f64, upper: f64, default: f64) -> Result<f64, Error> {
     let Some(value) = value else { return Ok(default) };
     if value.is_nan() {
@@ -130,7 +130,7 @@ struct Step {
     produced: usize,
 }
 
-/// One native compression or decompression stream, whatever library is behind it.
+/// One compression or decompression stream, whatever library is behind it.
 trait Stream: Send {
     /// Take what fits of `input` and fill what there is to fill of `output`.
     fn step(&mut self, input: &[u8], output: &mut [u8], flush: i32) -> Result<Step, Error>;
@@ -145,7 +145,7 @@ trait Stream: Send {
     }
 }
 
-/// `+key`, as `lib/zlib.js` reads the name of a parameter.
+/// The number JavaScript reads the name of a parameter as.
 fn key_number(key: &str) -> Option<f64> {
     let text = key.trim();
     if text.is_empty() {
@@ -158,14 +158,13 @@ fn key_number(key: &str) -> Option<f64> {
     text.parse().ok()
 }
 
-/// Numeric parameter keys, rejected the way `lib/zlib.js` rejects them: it looks each up in an
-/// array of `max + 1` unset slots, which only a whole number in range, seen once, finds unset.
+/// The parameters by number. A key must be a whole number from 0 to `max`, given once.
 fn parameters(options: &Options, max: f64, code: &str, family: &str) -> Result<Vec<(u32, u32)>, Error> {
     let mut seen: Vec<(u32, u32)> = Vec::new();
     for (key, value) in options.params.iter().flatten() {
         let number = key_number(key).filter(|number| number.fract() == 0.0 && (0.0..=max).contains(number));
         match number.map(|number| number as u32) {
-            // The native side stores each value in a `uint32_t`.
+            // The codecs take each value as 32 bits.
             Some(number) if seen.iter().all(|(seen, _)| *seen != number) => seen.push((number, *value as i64 as u32)),
             _ => return Err(error("RangeError", code, format!("{key} is not a valid {family} parameter"))),
         }
