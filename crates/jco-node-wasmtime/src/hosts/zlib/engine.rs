@@ -45,7 +45,7 @@ fn family(algorithm: Algorithm) -> Family {
     }
 }
 
-/// What `ZlibBase` keeps from the options, the same for every family.
+/// The options every family shares, validated and held to the host's limits.
 #[derive(Clone, Copy)]
 pub(super) struct Settings {
     chunk: usize,
@@ -82,11 +82,11 @@ fn settings(options: &Options, kinds: FlushKinds, limits: &ZlibLimits) -> Result
     })
 }
 
-/// One native stream, Node's settings for it, and what the guest has written.
+/// One codec stream, the settings for it, and what the guest has written.
 pub(super) struct Engine {
     pub(super) stream: Box<dyn Stream>,
     pub(super) settings: Settings,
-    /// `_outBuffer`: where the stream writes, one chunk at a time.
+    /// Where the stream writes, one chunk at a time.
     pub(super) chunk: Vec<u8>,
     bytes_written: f64,
     /// Held by an engine the guest keeps open; a one-shot call's engine has none.
@@ -168,7 +168,7 @@ impl Engine {
         self
     }
 
-    /// `processChunkSync`: call the stream until it leaves output space unused.
+    /// Call the stream until it leaves output space unused.
     fn run(&mut self, input: &[u8], flush: i32) -> Result<Output, Error> {
         let Settings { max_output, reject_garbage, .. } = self.settings;
         let mut offset = 0;
