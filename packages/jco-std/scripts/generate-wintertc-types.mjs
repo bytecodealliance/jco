@@ -5,7 +5,7 @@
  * `check:wintertc`:
  *
  * - `src/wintertc/generated/types/`: the WASI 0.3 imports and exports, from
- *   `wit/wintertc-v0m3p0/` (ambient `declare module 'wasi:…'` files, mapped by the tsconfig
+ *   `wit/wintertc-v0m3p0/` and jco's WASI packages (ambient `declare module 'wasi:…'` files, mapped by the tsconfig
  *   `paths`).
  * - `src/wintertc/imports/`: the `jco:wintertc/*` imports of the Rust components, from
  *   `wit/wintertc-0.1.0/`, one plain module per interface.
@@ -17,8 +17,9 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
@@ -31,8 +32,11 @@ const { generateGuestTypes } = await import(
     : "@bytecodealliance/jco-transpile"
 );
 
-/** WIT of the WASI interfaces the WinterTC modules use. */
-const WASI_WIT_DIR = join(PACKAGE_DIR, "wit", "wintertc-v0m3p0");
+/** The world of the WASI interfaces the WinterTC modules use. */
+const WASI_WORLD_DIR = join(PACKAGE_DIR, "wit", "wintertc-v0m3p0");
+
+/** The WASI 0.3 packages, shared with jco. */
+const WASI_WIT_DIR = join(PACKAGE_DIR, "..", "jco", "lib", "wit", "builtin", "0.3.0");
 
 /** Where the WASI declarations go. */
 const WASI_TYPES_DIR = join(PACKAGE_DIR, "src", "wintertc", "generated", "types");
@@ -63,8 +67,17 @@ async function replaceDirectory(dir, files) {
 
 /** Generate the WASI 0.3 declarations. */
 async function generateWasiTypes() {
-  const files = await generateGuestTypes(WASI_WIT_DIR, { outDir: WASI_TYPES_DIR });
-  await replaceDirectory(WASI_TYPES_DIR, files);
+  const temporary = await mkdtemp(join(tmpdir(), "wintertc-wit-"));
+  try {
+    // The directory's name becomes the name of the generated entry file.
+    const witDir = join(temporary, basename(WASI_WORLD_DIR));
+    await cp(WASI_WORLD_DIR, witDir, { recursive: true });
+    await cp(WASI_WIT_DIR, join(witDir, "deps"), { recursive: true });
+    const files = await generateGuestTypes(witDir, { outDir: WASI_TYPES_DIR });
+    await replaceDirectory(WASI_TYPES_DIR, files);
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
   console.error(`types: ${relative(PACKAGE_DIR, WASI_TYPES_DIR)}/`);
 }
 
