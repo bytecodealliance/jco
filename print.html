@@ -41,7 +41,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "searchindex-2c91b5cd.js";
+            window.path_to_searchindex_js = "searchindex-7ad02887.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-ac470f22.js"></script>
@@ -3100,7 +3100,12 @@ Use <code>cp</code> and <code>rm</code> for recursive copy and removal, <code>gl
 and <code>mkdtemp</code> to create a temporary directory.
 The host sets permissions on newly created files and directories, including temporary directories.
 WASI 0.2.12 exposes no way to change file permissions or ownership or query filesystem-wide
-statistics, so <code>chmod</code>, <code>chown</code> and <code>statfs</code> are unavailable.</p>
+statistics, so <code>chown</code> and <code>statfs</code> are unavailable.</p>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p><code>chmod</code> checks that the file exists, then succeeds without changing its permissions.
+Do not rely on it to protect a file.</p>
+</blockquote>
 <p>The direct Node provider uses the following call path.</p>
 <ol>
 <li>guest <code>node:fs</code></li>
@@ -5000,10 +5005,13 @@ watchers throw <code>ERR_JCO_UNSUPPORTED_NODE_API</code>. <code>mounted</code> s
 provider primitives throw <code>ERR_METHOD_NOT_IMPLEMENTED</code>. The component does not
 emit Node’s process-wide experimental warning. Memory metadata uses UID/GID zero
 rather than consulting the host process.</p>
-<p>WASI 0.2.12 has no chmod/chown or access-permission test operation. Those calls
-fail explicitly; existence-only <code>access</code> works. WASI stat fields absent from the
-interface use zero for device, inode, ownership and birth time, and conventional
-file/directory mode bits. Actual size, link count and available timestamps come
+<p>WASI 0.2.12 has no chmod/chown or access-permission test operation. <code>chown</code> and
+permission-testing <code>access</code> calls fail explicitly; existence-only <code>access</code> works.
+<code>chmod</code> checks that the file exists, then succeeds without changing its permissions.
+The inode number comes from the host’s metadata hash, so symbolic links, hard links
+and overlapping preopens report the same inode as the file they reach. The device
+number is always one. Other WASI stat fields absent from the interface use zero for
+ownership and birth time, and conventional file/directory mode bits. Actual size, link count and available timestamps come
 from WASI. Directory listing order is host-dependent. Resource operations use
 WASI’s synchronous descriptor methods and preserve 64-bit offsets.</p>
 <h2 id="provenance"><a class="header" href="#provenance">Provenance</a></h2>
