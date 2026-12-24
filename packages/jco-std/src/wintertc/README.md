@@ -61,7 +61,7 @@ awaits its own timers and then `flushOutput()` (from `console.ts`) before return
 lists them under "Non-standard additions", with the reason in their JSDoc. `flushOutput()` exists
 because WASI 0.3 stdout and stderr are asynchronous streams, while `console` methods are
 synchronous and can only queue output, and a host may stop a command as soon as `run` returns
-(`wasmtime run` does). Its documentation in `console.ts` has the details.
+(`wasmtime run` does). Its documentation in `internal/output.ts` has the details.
 
 The package provides no export glue: components write their own `wasi:cli/run` or
 `wasi:http/handler` exports.

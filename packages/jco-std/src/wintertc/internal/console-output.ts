@@ -45,10 +45,7 @@ export function setGroupDepth(depth: number): void {
  * @param text - The text, possibly spanning several lines.
  */
 export function writeLine(target: OutputTarget, text: string): void {
-  let indent = "";
-  for (let i = 0; i < groupDepth; i++) {
-    indent += INDENT;
-  }
+  const indent = INDENT.repeat(groupDepth);
   const body = indent === "" ? text : indent + text.split("\n").join("\n" + indent);
   writeOutput(target, utf8Encode(body + "\n"));
 }
@@ -343,45 +340,35 @@ class Inspector {
     }
     if (ArrayBuffer.isView(object)) {
       // Every view but `DataView` is a typed array.
-      const array = object as ArrayBufferView & ArrayLike<number | bigint>;
+      const array = object as Uint8Array;
       const name = constructorName(array) ?? "TypedArray";
       if (!expand) {
         return `[${name}]`;
       }
-      return this.wrap(`${name}(${array.length}) `, "[", "]", this.typedItems(array, level), level);
+      const items = this.entries(array, array.length, (entry) =>
+        this.format(entry, level + 1, false),
+      );
+      return this.wrap(`${name}(${array.length}) `, "[", "]", items, level);
     }
     if (object instanceof Map) {
       if (!expand) {
         return "[Map]";
       }
-      const items: string[] = [];
-      for (const [key, entry] of object) {
-        if (items.length >= MAX_ITEMS) {
-          break;
-        }
-        items.push(
+      const items = this.entries(
+        object,
+        object.size,
+        ([key, entry]) =>
           this.format(key, level + 1, false) + " => " + this.format(entry, level + 1, false),
-        );
-      }
-      if (object.size > MAX_ITEMS) {
-        items.push(`... ${object.size - MAX_ITEMS} more items`);
-      }
+      );
       return this.wrap(`Map(${object.size}) `, "{", "}", items, level);
     }
     if (object instanceof Set) {
       if (!expand) {
         return "[Set]";
       }
-      const items: string[] = [];
-      for (const entry of object) {
-        if (items.length >= MAX_ITEMS) {
-          break;
-        }
-        items.push(this.format(entry, level + 1, false));
-      }
-      if (object.size > MAX_ITEMS) {
-        items.push(`... ${object.size - MAX_ITEMS} more items`);
-      }
+      const items = this.entries(object, object.size, (entry) =>
+        this.format(entry, level + 1, false),
+      );
       return this.wrap(`Set(${object.size}) `, "{", "}", items, level);
     }
 
@@ -424,22 +411,23 @@ class Inspector {
   }
 
   /**
-   * The elements of a typed array, at most `MAX_ITEMS`.
+   * Format at most `MAX_ITEMS` items of a collection, then say how many were left out.
    *
-   * @param array - The typed array.
-   * @param level - Its nesting level.
-   * @returns The formatted elements.
+   * @param items - The collection.
+   * @param size - How many items it has.
+   * @param format - Formats one item.
+   * @returns The formatted items.
    */
-  typedItems(array: ArrayLike<number | bigint>, level: number): string[] {
-    const items: string[] = [];
-    const shown = Math.min(array.length, MAX_ITEMS);
-    for (let i = 0; i < shown; i++) {
-      items.push(this.format(array[i], level + 1, false));
+  entries<T>(items: Iterable<T>, size: number, format: (item: T) => string): string[] {
+    const out: string[] = [];
+    for (const item of items) {
+      if (out.length >= MAX_ITEMS) {
+        out.push(`... ${size - MAX_ITEMS} more items`);
+        break;
+      }
+      out.push(format(item));
     }
-    if (array.length > MAX_ITEMS) {
-      items.push(`... ${array.length - MAX_ITEMS} more items`);
-    }
-    return items;
+    return out;
   }
 
   /**
@@ -506,10 +494,7 @@ class Inspector {
     if (fits) {
       return single;
     }
-    let indent = "";
-    for (let i = 0; i <= level; i++) {
-      indent += INDENT;
-    }
+    const indent = INDENT.repeat(level + 1);
     return (
       prefix +
       open +
