@@ -3015,9 +3015,14 @@ mod tests {
             AsyncStreamIntrinsic::StreamWritableEndClass,
         ] {
             let end = render_intrinsic_body(Intrinsic::AsyncStream(intrinsic));
-            assert!(end.contains("_trackHostOperation(() => new Promise((resolve) => {"));
+            assert!(
+                end.contains(
+                    "Promise.resolve(_trackHostOperation(() => new Promise((resolve) => {"
+                )
+            );
             assert!(end.contains("try { completeCancel(); } finally { resolve(); }"));
-            assert!(end.contains("}), this.getWaitable().componentIdx());"));
+            // Stopping the instance rejects the tracked promise, which nothing awaits.
+            assert!(end.contains("}), this.getWaitable().componentIdx())).catch(() => {});"));
             assert!(!end.contains("setTimeout(completeCancel, 0);"));
         }
     }
