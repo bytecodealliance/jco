@@ -24,7 +24,6 @@
  * - `flushOutput()`, exported next to `console`; see its documentation for why it exists.
  */
 import { monotonicNow } from "./internal/monotonic-clock.js";
-import { flushOutput as flushOutputStreams } from "./internal/output.js";
 import type { OutputTarget } from "./internal/output.js";
 import {
   DEFAULT_INSPECT_DEPTH,
@@ -34,6 +33,7 @@ import {
   setGroupDepth,
   writeLine,
 } from "./internal/console-output.js";
+import { toDOMString } from "./internal/webidl.js";
 
 /** The `console` namespace. */
 export interface Console {
@@ -199,14 +199,8 @@ function consoleState(): ConsoleState {
  * @returns Its text.
  */
 function display(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
-  if (typeof value === "bigint") {
-    return String(value) + "n";
-  }
-  if (typeof value === "number") {
-    return Object.is(value, -0) ? "-0" : String(value);
+  if (typeof value === "bigint" || typeof value === "number") {
+    return printed(value);
   }
   try {
     return value instanceof Error ? describeError(value) : String(value);
@@ -303,15 +297,7 @@ function format(data: unknown[]): string {
         i += 2;
         continue;
       }
-      const isSpecifier =
-        next === "s" ||
-        next === "d" ||
-        next === "i" ||
-        next === "f" ||
-        next === "o" ||
-        next === "O" ||
-        next === "c";
-      if (!isSpecifier || rest >= data.length) {
+      if (!"sdifoOc".includes(next) || rest >= data.length) {
         head += unit;
         i++;
         continue;
@@ -351,20 +337,6 @@ function logger(target: OutputTarget, data: unknown[]): void {
     return;
   }
   writeLine(target, format(data));
-}
-
-/**
- * Convert a label argument as WebIDL `DOMString` does for untyped callers.
- *
- * @param label - The label.
- * @returns The label text.
- * @throws `TypeError` for a symbol.
- */
-function labelOf(label: unknown): string {
-  if (typeof label === "symbol") {
-    throw new TypeError("Cannot convert a Symbol value to a string");
-  }
-  return String(label);
 }
 
 /**
@@ -438,19 +410,15 @@ function addRow(table: Table, index: string, row: unknown, properties: string[] 
   cells.set(INDEX_COLUMN, index);
   if (typeof row === "object" && row !== null) {
     const keys = properties ?? Object.keys(row);
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      if (key === undefined || !Object.prototype.hasOwnProperty.call(row, key)) {
+    for (const key of keys) {
+      const descriptor = Object.getOwnPropertyDescriptor(row, key);
+      if (descriptor === undefined) {
         continue;
       }
       table.column(key);
-      const descriptor = Object.getOwnPropertyDescriptor(row, key);
-      const value: unknown = descriptor === undefined ? undefined : descriptor.value;
       cells.set(
         key,
-        descriptor !== undefined && descriptor.get !== undefined
-          ? "[Getter]"
-          : inspect(value, 0, false),
+        descriptor.get === undefined ? inspect(descriptor.value, 0, false) : "[Getter]",
       );
     }
   } else {
@@ -458,21 +426,6 @@ function addRow(table: Table, index: string, row: unknown, properties: string[] 
     cells.set(VALUES_COLUMN, inspect(row, 0, false));
   }
   table.rows.push(cells);
-}
-
-/**
- * Pad `text` with spaces to `width`.
- *
- * @param text - The text.
- * @param width - The width.
- * @returns The padded text.
- */
-function pad(text: string, width: number): string {
-  let out = text;
-  while (out.length < width) {
-    out += " ";
-  }
-  return out;
 }
 
 /**
@@ -488,20 +441,19 @@ function render(table: Table): string {
   }
   const widths = columns.map((column) => {
     let width = column.length;
-    for (let i = 0; i < table.rows.length; i++) {
-      width = Math.max(width, (table.rows[i]?.get(column) ?? "").length);
+    for (const row of table.rows) {
+      width = Math.max(width, (row.get(column) ?? "").length);
     }
     return width + 2;
   });
   const rule = (left: string, middle: string, right: string): string =>
     left + widths.map((width) => "─".repeat(width)).join(middle) + right;
   const line = (cells: string[]): string =>
-    "│" + cells.map((cell, i) => " " + pad(cell, (widths[i] ?? 2) - 2) + " ").join("│") + "│";
+    "│" + cells.map((cell, i) => " " + cell.padEnd((widths[i] ?? 2) - 2) + " ").join("│") + "│";
 
   const lines = [rule("┌", "┬", "┐"), line(columns), rule("├", "┼", "┤")];
-  for (let i = 0; i < table.rows.length; i++) {
-    const row = table.rows[i];
-    lines.push(line(columns.map((column) => row?.get(column) ?? "")));
+  for (const row of table.rows) {
+    lines.push(line(columns.map((column) => row.get(column) ?? "")));
   }
   lines.push(rule("└", "┴", "┘"));
   return lines.join("\n");
@@ -525,7 +477,7 @@ function columnsOf(properties: Iterable<string> | undefined): string[] | null {
   ) {
     throw new TypeError("Failed to execute 'table': properties is not iterable");
   }
-  return Array.from(properties, (property) => labelOf(property));
+  return Array.from(properties, toDOMString);
 }
 
 /**
@@ -552,23 +504,13 @@ function table(tabularData: unknown, properties: Iterable<string> | undefined): 
       addRow(built, String(i++), row, columns);
     }
   } else {
-    const keys = Object.keys(tabularData);
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      if (key === undefined) {
-        continue;
-      }
+    for (const key of Object.keys(tabularData)) {
       const descriptor = Object.getOwnPropertyDescriptor(tabularData, key);
-      addRow(built, key, descriptor === undefined ? undefined : descriptor.value, columns);
+      addRow(built, key, descriptor?.value, columns);
     }
   }
-  if (columns !== null) {
-    for (let i = 0; i < columns.length; i++) {
-      const column = columns[i];
-      if (column !== undefined) {
-        built.column(column);
-      }
-    }
+  for (const column of columns ?? []) {
+    built.column(column);
   }
   writeLine("stdout", render(built));
 }
@@ -626,7 +568,7 @@ function createConsole(): Console {
     clear: (): void => setGroupDepth(0),
 
     count: (label: string = "default"): void => {
-      const name = labelOf(label);
+      const name = toDOMString(label);
       const counts = consoleState().counts;
       const count = (counts.get(name) ?? 0) + 1;
       counts.set(name, count);
@@ -634,7 +576,7 @@ function createConsole(): Console {
     },
 
     countReset: (label: string = "default"): void => {
-      const name = labelOf(label);
+      const name = toDOMString(label);
       const counts = consoleState().counts;
       if (counts.has(name)) {
         counts.set(name, 0);
@@ -656,7 +598,7 @@ function createConsole(): Console {
     groupEnd: (): void => setGroupDepth(getGroupDepth() - 1),
 
     time: (label: string = "default"): void => {
-      const name = labelOf(label);
+      const name = toDOMString(label);
       const timers = consoleState().timers;
       if (timers.has(name)) {
         logger("stderr", [`Timer '${name}' already exists`]);
@@ -666,7 +608,7 @@ function createConsole(): Console {
     },
 
     timeLog: (label: string = "default", ...data: unknown[]): void => {
-      const name = labelOf(label);
+      const name = toDOMString(label);
       const start = consoleState().timers.get(name);
       if (start === undefined) {
         logger("stderr", [`Timer '${name}' does not exist`]);
@@ -677,7 +619,7 @@ function createConsole(): Console {
     },
 
     timeEnd: (label: string = "default"): void => {
-      const name = labelOf(label);
+      const name = toDOMString(label);
       const timers = consoleState().timers;
       const start = timers.get(name);
       if (start === undefined) {
@@ -703,19 +645,4 @@ function createConsole(): Console {
 // Creating the namespace object only allocates it: no WASI function is called until a method runs.
 export const console: Console = /* @__PURE__ */ createConsole();
 
-/**
- * Wait until all `console` output written so far has reached the host.
- *
- * Non-standard: neither the Console standard nor WinterTC has it. It exists because WASI 0.3 has no
- * synchronous write: `wasi:cli/stdout` and `wasi:cli/stderr` only offer `write-via-stream`, which
- * the host reads from asynchronously. `console` methods are synchronous, so they can only queue
- * output. A host may stop running a component as soon as its `wasi:cli/run` export returns
- * (`wasmtime run` does), dropping output the host hasn't read yet. A command therefore awaits
- * `flushOutput()` before `run` returns. Hosts that keep running a component's pending work after an
- * export returns (such as `wasmtime serve` for `wasi:http/handler`) don't need it.
- *
- * @returns A promise that settles once stdout and stderr are flushed.
- */
-export function flushOutput(): Promise<void> {
-  return flushOutputStreams();
-}
+export { flushOutput } from "./internal/output.js";

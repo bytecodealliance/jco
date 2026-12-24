@@ -196,9 +196,17 @@ export function writeOutput(target: OutputTarget, bytes: Uint8Array): void {
 }
 
 /**
- * Resolve once all output written so far has been taken by the host.
+ * Wait until all `console` output written so far has reached the host.
  *
- * @returns A promise that settles when both targets are flushed.
+ * Non-standard: neither the Console standard nor WinterTC has it. It exists because WASI 0.3 has no
+ * synchronous write: `wasi:cli/stdout` and `wasi:cli/stderr` only offer `write-via-stream`, which
+ * the host reads from asynchronously. `console` methods are synchronous, so they can only queue
+ * output. A host may stop running a component as soon as its `wasi:cli/run` export returns
+ * (`wasmtime run` does), dropping output the host hasn't read yet. A command therefore awaits
+ * `flushOutput()` before `run` returns. Hosts that keep running a component's pending work after an
+ * export returns (such as `wasmtime serve` for `wasi:http/handler`) don't need it.
+ *
+ * @returns A promise that settles once stdout and stderr are flushed.
  */
 export async function flushOutput(): Promise<void> {
   await Promise.all([
