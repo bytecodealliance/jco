@@ -26,12 +26,14 @@ export function decode(bytes: Uint8Array): string {
 
 Declare a world that has the WASI interfaces and the `jco:wintertc` interfaces your code uses (the
 [table below](#whats-available) lists them). The `jco:wintertc` WIT ships with the package, in
-`node_modules/@bytecodealliance/jco-std/wit/wintertc-0.1.0/`; copy it into your `wit/deps/`:
+`node_modules/@bytecodealliance/jco-std/wit/wintertc-0.1.0/`; copy it into your `wit/deps/`, next to
+the WASI 0.3 packages:
 
 ```wit
 package example:app;
 
 world app {
+  include wasi:cli/imports@0.3.0;
   import jco:wintertc/encoding@0.1.0;
   export decode: func(bytes: list<u8>) -> string;
 }
@@ -47,15 +49,18 @@ wasmtime run -S p3=y -W component-model-async=y --invoke 'decode([128, 65])' app
 ```
 
 `jco componentize` keeps every import of the modules it loads, and the package's index loads all of
-them. So if your world doesn't import `jco:wintertc/encoding`, either pass `--bundle`, which drops
-the modules you don't use, or import from the module you need, such as
-`@bytecodealliance/jco-std/wintertc/base64`. The other modules are `dom-exception`, `encoding` and
-`navigator`.
+them. So if your world doesn't have both imports above, either pass `--bundle`, which drops the
+modules you don't use, or import from the module you need, such as
+`@bytecodealliance/jco-std/wintertc/base64`. The other modules are `abort`, `console`,
+`dom-exception`, `encoding`, `events`, `messaging`, `microtask`, `navigator`, `performance`,
+`report-error` and `timers`.
 `TextDecoder` always needs the import, even if you only decode UTF-8.
 
 > [!NOTE]
 > Module top-level code runs while the component is built, when imports can't be called. You can
-> create a `TextDecoder` for any encoding there, but only decode UTF-8 with it.
+> create a `TextDecoder` for any encoding there, but only decode UTF-8 with it. Likewise, create
+> events, event targets and abort controllers there if you like, but don't start timers or read
+> `performance`: a clock read during the build isn't valid when the component runs.
 
 Most APIs are compiled into your component. A few (so far, non-UTF-8 text decoding) call a
 separate component through a `jco:wintertc` interface, which you compose with yours. The components are in the package's `wasm/` directory. They import only
@@ -82,7 +87,7 @@ random, stdout and stderr), the notes say what to import and compose.
 | `Event`, `EventTarget`, `CustomEvent`, `ErrorEvent`                                                                                                                                                           | Yes       |                                                                                                                                                                                    |
 | `PromiseRejectionEvent`                                                                                                                                                                                       | Yes       | Never fired: detecting unhandled rejections needs the engine                                                                                                                       |
 | `DOMException`                                                                                                                                                                                                | Yes       |                                                                                                                                                                                    |
-| `MessageChannel`, `MessagePort`, `MessageEvent`                                                                                                                                                               | Yes       | `postMessage()` needs the engine's `structuredClone`; without it, it throws `DataCloneError`                                                                                       |
+| `MessageChannel`, `MessagePort`, `MessageEvent`                                                                                                                                                               | Yes       | `postMessage()` throws on componentize-qjs, which has no `structuredClone`; see [below](#differences-from-the-standards)                                                           |
 | `structuredClone()`                                                                                                                                                                                           | No        | A faithful polyfill needs engine internals: copying every built-in type's internal state, and detecting values that can't be cloned. It has to come from the engine                |
 | `TextEncoder`, `TextDecoder`                                                                                                                                                                                  | Yes       | Compose with `wintertc-encoding.wasm` (only non-UTF-8 decoding calls it)                                                                                                           |
 | `performance`, `Performance`                                                                                                                                                                                  | Yes       |                                                                                                                                                                                    |
@@ -107,6 +112,14 @@ random, stdout and stderr), the notes say what to import and compose.
   reported exception, and the polyfills install nothing there. `errorTarget()` returns the
   `EventTarget` that receives those events instead (from `reportError()`, event listeners,
   microtasks, timers and message handlers); `preventDefault()` suppresses the console output.
+- **`postMessage()` needs `structuredClone()`:** a `MessagePort` copies each message with the
+  engine's global `structuredClone()`, which can't be polyfilled faithfully. componentize-qjs (as of
+  0.6) doesn't have it, so there `postMessage()` always throws a `DataCloneError` `DOMException` and
+  no message is ever delivered. The classes can still be constructed, and `MessageEvent` works. On
+  engines that have `structuredClone()`, messages are delivered and `ArrayBuffer`s can be
+  transferred; transferring a `MessagePort` isn't supported.
+- **`Event.timeStamp`** is the time of the event's first dispatch (or of the first read, if earlier),
+  not of its creation, so that events can be created at module scope.
 - **State held by composed components:** a `TextDecoder` in the middle of a `{ stream: true }`
   sequence keeps state in the encoding component until the sequence ends. If the decoder is dropped
   first, its state is freed when it is garbage collected, on engines that have
