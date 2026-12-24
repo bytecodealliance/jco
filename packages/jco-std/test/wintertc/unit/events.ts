@@ -295,6 +295,29 @@ describe("EventTarget", () => {
     expect(errors[0]?.isTrusted).toBe(true);
   });
 
+  test("an exception that can't be described doesn't break dispatch", () => {
+    const hostile = new Error("hostile");
+    Object.defineProperty(hostile, "stack", {
+      get(): string {
+        throw new Error("stack");
+      },
+    });
+    const revoked = Proxy.revocable({}, {});
+    revoked.revoke();
+    for (const exception of [hostile, revoked.proxy, Object.create(null)]) {
+      const target = new EventTarget();
+      const event = new Event("x");
+      let after = 0;
+      target.addEventListener("x", () => {
+        throw exception;
+      });
+      target.addEventListener("x", () => after++);
+      target.dispatchEvent(event);
+      target.dispatchEvent(event);
+      expect(after).toBe(2);
+    }
+  });
+
   test("reportError fires a cancelable error event for any value", () => {
     const error = new Error("reported");
     const seen: unknown[] = [];
