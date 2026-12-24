@@ -1643,11 +1643,12 @@ impl AsyncStreamIntrinsic {
                                 // Count it like a host operation so a deadlock check scheduled
                                 // before this timer does not report the wait as a deadlock. It
                                 // counts for the cancelling instance, whose thread it makes ready.
-                                {track_host_operation}() => new Promise((resolve) => {{
+                                // Nothing awaits this promise. Catch its rejection when the instance stops.
+                                Promise.resolve({track_host_operation}() => new Promise((resolve) => {{
                                     setTimeout(() => {{
                                         try {{ completeCancel(); }} finally {{ resolve(); }}
                                     }}, 0);
-                                }}), this.getWaitable().componentIdx());
+                                }}), this.getWaitable().componentIdx())).catch(() => {{}});
                             }} else {{
                                 completeCancel();
                             }}
