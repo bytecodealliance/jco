@@ -258,6 +258,40 @@ test.concurrent('host injection delivers a promise once and balances host operat
     pair.readEnd.drop();
 });
 
+test.concurrent('a rejected host injection completes a blocked future read as dropped', async () => {
+    const s = create(),
+        state = s.addTable(0, 2),
+        pair = future.createFuture(s.creation, state, { tableIdx: 2, elemMeta: scalar });
+    pair.readEnd.setHostInjectFn(async () => {
+        throw new Error('host write failed');
+    });
+    const context = {
+        RuntimeError: s.core.RuntimeError,
+        taskLookup: taskLookup(),
+        lookup: s.lookup,
+        ends: s.ends,
+        events: s.core.asyncEventCode,
+        Base: s.FutureEnd,
+        FutureEnd: s.FutureReadableEnd,
+    };
+    const memory = { buffer: new ArrayBuffer(4) };
+    const options = { componentIdx: 0, futureTableIdx: 2, isAsync: true, elemMeta: scalar, getMemoryFn: () => memory };
+    expect(future.futureRead(context, options, pair.readEndWaitableIdx!, 0)).toBe(0xffffffff);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // The read stays in progress until the guest observes its event.
+    expect(pair.readEnd.isCopying()).toBe(true);
+    expect(pair.readEnd.getPendingEvent()).toEqual({
+        code: s.core.asyncEventCode.FUTURE_READ,
+        payload0: pair.readEndWaitableIdx,
+        payload1: s.FutureEnd.CopyResult.DROPPED,
+    });
+    expect(pair.readEnd.isDoneState()).toBe(true);
+    // The failed read no longer holds the end, so the guest can drop it.
+    pair.readEnd.drop();
+    expect(pair.readEnd.isDropped()).toBe(true);
+});
+
 // A guest copy on a host-held future counts as a host operation, until the
 // host lowers its end back into the guest: then nothing but the guest can
 // complete the copy, and the deadlock check must see that.

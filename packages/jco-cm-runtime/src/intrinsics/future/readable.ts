@@ -233,10 +233,12 @@ export function initializeFutureReadableEndClass(_context: FutureReadableClassCo
             if (injectedWritePromise) {
                 injectedWritePromise.then(
                     (cleanupFn) => cleanupFn(),
-                    (err) =>
-                        this.setPendingEvent(() => {
-                            throw err;
-                        }),
+                    // Report the failed copy like a dropped peer: an event function that throws
+                    // would escape getPendingEvent() as an uncaught exception.
+                    () => {
+                        this.resetPendingBufferMeta();
+                        this.notifyDropped();
+                    },
                 );
             }
 
