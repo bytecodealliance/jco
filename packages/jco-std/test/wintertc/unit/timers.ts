@@ -2,7 +2,12 @@ import { describe, expect, test } from "vitest";
 
 import { monotonicNow, startSleep } from "../../../src/wintertc/internal/monotonic-clock.js";
 import { queueMicrotask } from "../../../src/wintertc/microtask.js";
-import { clearInterval, clearTimeout, setInterval, setTimeout } from "../../../src/wintertc/timers.js";
+import {
+  clearInterval,
+  clearTimeout,
+  setInterval,
+  setTimeout,
+} from "../../../src/wintertc/timers.js";
 import { sleep } from "../component/harness/host.js";
 
 /**
