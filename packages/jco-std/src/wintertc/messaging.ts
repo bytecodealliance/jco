@@ -22,7 +22,7 @@
 import { sleep } from "./internal/monotonic-clock.js";
 import { engineStructuredClone } from "./internal/structured-clone.js";
 import { DOMException } from "./dom-exception.js";
-import { Event, EventTarget, checkArgumentCount } from "./events.js";
+import { Event, EventTarget } from "./events.js";
 import type {
   AddEventListenerOptions,
   EventHandler,
@@ -30,6 +30,7 @@ import type {
   EventListenerOptions,
   EventListenerOrEventListenerObject,
 } from "./events.js";
+import { checkArgumentCount, toDOMString } from "./internal/webidl.js";
 
 /** `MessageEventInit` dictionary. */
 export interface MessageEventInit<T = unknown> extends EventInit {
@@ -84,10 +85,10 @@ export class MessageEvent<T = unknown> extends Event {
         this._data = eventInitDict.data;
       }
       if (eventInitDict.origin !== undefined) {
-        this.#originValue = String(eventInitDict.origin);
+        this.#originValue = toDOMString(eventInitDict.origin);
       }
       if (eventInitDict.lastEventId !== undefined) {
-        this.#lastEventIdValue = String(eventInitDict.lastEventId);
+        this.#lastEventIdValue = toDOMString(eventInitDict.lastEventId);
       }
       if (eventInitDict.source !== undefined && eventInitDict.source !== null) {
         if (!(eventInitDict.source instanceof MessagePort)) {
@@ -162,8 +163,8 @@ export class MessageEvent<T = unknown> extends Event {
     const portList = frozenPorts(ports, "Failed to execute 'initMessageEvent' on 'MessageEvent'");
     this.initEvent(type, bubbles, cancelable);
     this._data = data;
-    this.#originValue = String(origin);
-    this.#lastEventIdValue = String(lastEventId);
+    this.#originValue = toDOMString(origin);
+    this.#lastEventIdValue = toDOMString(lastEventId);
     this.#sourceValue = source;
     this.#portsValue = portList;
   }
