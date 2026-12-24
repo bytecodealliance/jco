@@ -19,8 +19,7 @@
  * - There is no global object, so exceptions thrown by callbacks fire their `error` event at the
  *   error target from `report-error.ts`.
  */
-import { monotonicNow, startSleep } from "./internal/monotonic-clock.js";
-import type { PendingSleep } from "./internal/monotonic-clock.js";
+import { monotonicNow, PendingSleep } from "./internal/monotonic-clock.js";
 import { reportException } from "./events.js";
 
 /** A value that can be passed through to a timer callback: any value. */
@@ -143,8 +142,8 @@ class Scheduler {
     }
 
     const deadline = next.deadline;
-    // `startSleep` waits at least 1 ms, so the callback runs after promise jobs already queued.
-    const sleep = startSleep(deadline - monotonicNow());
+    // `PendingSleep` waits at least 1 ms, so the callback runs after promise jobs already queued.
+    const sleep = new PendingSleep(deadline - monotonicNow());
     this.armed = sleep;
     this.armedDeadline = deadline;
     sleep.done.then(() => this.wake(sleep));

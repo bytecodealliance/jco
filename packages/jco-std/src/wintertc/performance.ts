@@ -1,7 +1,7 @@
 /**
  * `Performance` and `performance` (HR-Time § 5), with `now()`, `timeOrigin` and `toJSON()`.
  *
- * The time origin is captured the first time `performance` (or `Event.timeStamp`) reads a clock, as
+ * The time origin is captured the first time anything reads the monotonic clock, as
  * these modules have no initialisation step.
  *
  * Spec deviations:
@@ -10,7 +10,7 @@
  * - Times are not coarsened beyond what the host clock reports.
  */
 import { EventTarget } from "./events.js";
-import { relativeHighResNow } from "./internal/time-origin.js";
+import { monotonicNow } from "./internal/monotonic-clock.js";
 import { wallClockNow } from "./internal/wall-clock.js";
 
 /** The result of `Performance.toJSON()`. */
@@ -32,7 +32,7 @@ let wallOrigin: number | null = null;
  */
 function timeOriginWall(): number {
   if (wallOrigin === null) {
-    const elapsed = relativeHighResNow();
+    const elapsed = monotonicNow();
     wallOrigin = wallClockNow() - elapsed;
   }
   return wallOrigin;
@@ -59,7 +59,7 @@ export class Performance extends EventTarget {
    * @returns The current high resolution time.
    */
   now(): number {
-    return relativeHighResNow();
+    return monotonicNow();
   }
 
   /** The time origin, in milliseconds since the Unix epoch, from `wasi:clocks/system-clock`. */

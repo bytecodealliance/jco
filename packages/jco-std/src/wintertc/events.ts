@@ -12,7 +12,7 @@
  *
  * Spec deviations:
  * - There is no global object. Exceptions thrown by listeners, and values passed to `reportError`,
- *   fire their `error` `ErrorEvent` at the target returned by `getErrorTarget()`.
+ *   fire their `error` `ErrorEvent` at the target returned by `errorTarget()`.
  * - `PromiseRejectionEvent` is never fired: detecting unhandled rejections needs an engine hook.
  * - `Event.timeStamp` is the time of the first dispatch (or of the first read, if earlier) rather than
  *   of creation: an event may be created at module scope, where the clock must not be read.
@@ -21,7 +21,7 @@
 import type { AbortSignal } from "./abort.js";
 import { DOMException } from "./dom-exception.js";
 import { describeError, writeLine } from "./internal/console-output.js";
-import { relativeHighResNow } from "./internal/time-origin.js";
+import { monotonicNow } from "./internal/monotonic-clock.js";
 import { checkArgumentCount, toDictionary, toDOMString } from "./internal/webidl.js";
 
 /** A listener function (DOM `EventListener` callback interface, function form). */
@@ -260,7 +260,7 @@ export class Event {
    * time origin.
    */
   get timeStamp(): number {
-    this.#timeStamp ??= relativeHighResNow();
+    this.#timeStamp ??= monotonicNow();
     return this.#timeStamp;
   }
 
@@ -864,6 +864,23 @@ export class PromiseRejectionEvent extends Event {
   }
 }
 
+/**
+ * The type of `addEventListener` and `removeEventListener` on a target that fires the events of
+ * `EventMap`, overloaded as in `lib.dom.d.ts`.
+ */
+export interface ListenerMethod<Target, EventMap, Options> {
+  <K extends keyof EventMap>(
+    type: K,
+    listener: (this: Target, event: EventMap[K]) => unknown,
+    options?: boolean | Options,
+  ): void;
+  (
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | Options,
+  ): void;
+}
+
 /** The events the error target fires, keyed by type. */
 export interface ErrorTargetEventMap {
   error: ErrorEvent;
@@ -871,38 +888,25 @@ export interface ErrorTargetEventMap {
 
 /** The error target: an `EventTarget` whose `error` listeners receive an `ErrorEvent`. */
 export interface ErrorTarget extends EventTarget {
-  addEventListener<K extends keyof ErrorTargetEventMap>(
-    type: K,
-    listener: (this: ErrorTarget, event: ErrorTargetEventMap[K]) => unknown,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  addEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  removeEventListener<K extends keyof ErrorTargetEventMap>(
-    type: K,
-    listener: (this: ErrorTarget, event: ErrorTargetEventMap[K]) => unknown,
-    options?: boolean | EventListenerOptions,
-  ): void;
-  removeEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | EventListenerOptions,
-  ): void;
+  addEventListener: ListenerMethod<ErrorTarget, ErrorTargetEventMap, AddEventListenerOptions>;
+  removeEventListener: ListenerMethod<ErrorTarget, ErrorTargetEventMap, EventListenerOptions>;
 }
 
 let errorTargetInstance: ErrorTarget | null = null;
 let reporting = false;
 
 /**
- * The target that receives an `error` `ErrorEvent` for every reported exception, standing in for
- * the global object's `error` event. Created on first use.
+ * The target that receives an `error` `ErrorEvent` for each reported exception: those passed to
+ * `reportError`, and those thrown by event listeners, microtasks, timer callbacks and message
+ * handlers.
  *
- * @returns The error target.
+ * Non-standard: HTML fires these events at the global object, which the polyfills don't install
+ * anything on. Listening here (and calling `preventDefault()` to suppress the console output) is
+ * the equivalent of `addEventListener("error", …)` on the global.
+ *
+ * @returns The error target, created on first use.
  */
-export function getErrorTarget(): ErrorTarget {
+export function errorTarget(): ErrorTarget {
   if (errorTargetInstance === null) {
     errorTargetInstance = new EventTarget();
   }
@@ -961,7 +965,7 @@ export function reportException(exception: unknown): void {
   reporting = true;
   let notCanceled = true;
   try {
-    notCanceled = getErrorTarget()._dispatch(event);
+    notCanceled = errorTarget()._dispatch(event);
   } finally {
     reporting = false;
   }

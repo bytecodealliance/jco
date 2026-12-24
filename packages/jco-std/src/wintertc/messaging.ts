@@ -28,7 +28,7 @@ import type {
   EventHandler,
   EventInit,
   EventListenerOptions,
-  EventListenerOrEventListenerObject,
+  ListenerMethod,
 } from "./events.js";
 import { checkArgumentCount, toDOMString } from "./internal/webidl.js";
 
@@ -207,26 +207,8 @@ function isIterable(value: unknown): value is Iterable<unknown> {
 // Only method signatures are merged, and `EventTarget` implements them, as in lib.dom.d.ts.
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export interface MessagePort {
-  addEventListener<K extends keyof MessagePortEventMap>(
-    type: K,
-    listener: (this: MessagePort, event: MessagePortEventMap[K]) => unknown,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  addEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  removeEventListener<K extends keyof MessagePortEventMap>(
-    type: K,
-    listener: (this: MessagePort, event: MessagePortEventMap[K]) => unknown,
-    options?: boolean | EventListenerOptions,
-  ): void;
-  removeEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | EventListenerOptions,
-  ): void;
+  addEventListener: ListenerMethod<MessagePort, MessagePortEventMap, AddEventListenerOptions>;
+  removeEventListener: ListenerMethod<MessagePort, MessagePortEventMap, EventListenerOptions>;
 }
 
 /** One end of a `MessageChannel`. */

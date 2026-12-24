@@ -13,9 +13,10 @@
  * Non-standard additions:
  * - `errorTarget()`; see its documentation for why it exists.
  */
-import { getErrorTarget, reportException } from "./events.js";
-import type { ErrorTarget } from "./events.js";
+import { reportException } from "./events.js";
 import { checkArgumentCount } from "./internal/webidl.js";
+
+export { errorTarget } from "./events.js";
 
 /**
  * Report an exception as if it were uncaught: fire an `error` event at `errorTarget()`, then write
@@ -27,19 +28,4 @@ import { checkArgumentCount } from "./internal/webidl.js";
 export function reportError(e: unknown): void {
   checkArgumentCount(arguments.length, 1, "Failed to execute 'reportError'");
   reportException(e);
-}
-
-/**
- * The target that receives an `error` `ErrorEvent` for each reported exception: those passed to
- * `reportError`, and those thrown by event listeners, microtasks, timer callbacks and message
- * handlers.
- *
- * Non-standard: HTML fires these events at the global object, which the polyfills don't install
- * anything on. Listening here (and calling `preventDefault()` to suppress the console output) is
- * the equivalent of `addEventListener("error", …)` on the global.
- *
- * @returns The error target, created on first use.
- */
-export function errorTarget(): ErrorTarget {
-  return getErrorTarget();
 }
