@@ -536,10 +536,12 @@ export function initializeStreamEndClass(_context: StreamEndClassContext): Strea
                         // guest work running, so the canonical read must return BLOCKED.
                         injectedWritePromise.then(
                             (cleanupFn) => cleanupFn(),
-                            (err) =>
-                                this.setPendingEvent(() => {
-                                    throw err;
-                                }),
+                            // Report the failed copy like a dropped peer: an event function that throws
+                            // would escape getPendingEvent() as an uncaught exception.
+                            () => {
+                                this.resetPendingBufferMeta();
+                                this.notifyDropped();
+                            },
                         );
                     }
                     return asyncBlockedCode;
@@ -583,10 +585,10 @@ export function initializeStreamEndClass(_context: StreamEndClassContext): Strea
             if (isAsync) {
                 injectedWritePromise.then(
                     (cleanupFn) => cleanupFn(),
-                    (err) =>
-                        this.setPendingEvent(() => {
-                            throw err;
-                        }),
+                    () => {
+                        this.resetPendingBufferMeta();
+                        this.notifyDropped();
+                    },
                 );
                 return finishCopy();
             }

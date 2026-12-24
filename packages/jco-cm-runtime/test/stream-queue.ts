@@ -214,6 +214,40 @@ test.concurrent('a synchronous stream read keeps its values when the host inject
     dropPair(s.pair);
 });
 
+test.concurrent('a rejected host injection completes a blocked stream read as dropped', async () => {
+    const { createPair, dropPair } = await import('./stream-helpers.js');
+    const s = createPair();
+    s.read.setHostInjectFn(async () => {
+        throw new Error('host write failed');
+    });
+    const memory = { buffer: new ArrayBuffer(4) };
+    const { readable } = s.operations();
+    expect(stream.streamRead(readable, guestOptions(memory), s.readIdx, 0, 1)).toBe(0xffffffff);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(s.read.hasPendingEvent()).toBe(true);
+    // The guest has not observed the event yet, so it can still cancel the read.
+    expect(stream.streamCancelRead(readable, guestOptions(memory), s.readIdx)).toBe(s.StreamEnd.CopyResult.DROPPED);
+    expect(s.read.isDoneState()).toBe(true);
+    expect(s.read.hasPendingBuffer()).toBe(false);
+    dropPair(s.pair);
+});
+
+test.concurrent('a host injection rejected after its read completed keeps the completion', async () => {
+    const { createPair, dropPair } = await import('./stream-helpers.js');
+    const s = createPair();
+    s.read.setHostInjectFn(async () => {
+        await Promise.resolve();
+        void s.write.writeMany([7]).catch(() => {});
+        throw new Error('host write failed');
+    });
+    try {
+        expect(await guestRead(s, 1)).toEqual([7]);
+    } finally {
+        dropPair(s.pair);
+    }
+});
+
 test.concurrent('prepending snapshots an already partially consumed input chunk', () => {
     const s = create();
     const queue = new s.PendingValueQueue(() => ({ done: true, value: undefined }), { align32: 1 });
