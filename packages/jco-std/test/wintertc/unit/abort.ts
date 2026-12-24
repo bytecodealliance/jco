@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { AbortController, AbortSignal } from "../../../src/wintertc/abort.js";
 import { DOMException } from "../../../src/wintertc/dom-exception.js";
-import { Event } from "../../../src/wintertc/events.js";
+import { Event, EventTarget } from "../../../src/wintertc/events.js";
 import { setTimeout } from "../../../src/wintertc/timers.js";
 
 describe("AbortController", () => {
@@ -178,6 +178,23 @@ describe("AbortSignal.any() and garbage collection", () => {
     })();
     await collect();
     expect(ref.deref()).toBe(undefined);
+  });
+
+  test("a signal doesn't keep listeners that were removed", async () => {
+    const source = new AbortController();
+    const refs = (() => {
+      const target = new EventTarget();
+      const removed = (): void => {};
+      const once = (): void => {};
+      target.addEventListener("x", removed, { signal: source.signal });
+      target.removeEventListener("x", removed);
+      target.addEventListener("x", once, { signal: source.signal, once: true });
+      target.dispatchEvent(new Event("x"));
+      return [new WeakRef(removed), new WeakRef(once), new WeakRef(target)];
+    })();
+    await collect();
+    expect(refs.map((ref) => ref.deref())).toEqual([undefined, undefined, undefined]);
+    source.abort();
   });
 
   test("a dependent does not keep its sources alive", async () => {

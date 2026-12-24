@@ -309,6 +309,8 @@ class Listener {
   readonly once: boolean;
   readonly passive: boolean;
   removed: boolean = false;
+  /** Removes the abort algorithm that the `signal` option added, if any. */
+  detach: (() => void) | null = null;
 
   constructor(
     type: string,
@@ -392,7 +394,9 @@ export class EventTarget {
     );
     this.#listeners.push(listener);
     if (signal !== undefined) {
-      signal._addAlgorithm(() => this.#removeListener(listener));
+      const algorithm = (): void => this.#removeListener(listener);
+      listener.detach = (): void => signal._removeAlgorithm(algorithm);
+      signal._addAlgorithm(algorithm);
     }
     this._listenersChanged(eventType);
   }
@@ -661,6 +665,7 @@ export class EventTarget {
       return;
     }
     listener.removed = true;
+    listener.detach?.();
     const index = this.#listeners.indexOf(listener);
     if (index >= 0) {
       this.#listeners.splice(index, 1);
