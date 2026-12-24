@@ -63,10 +63,10 @@ function frozenPorts(ports: Iterable<MessagePort>, context: string): readonly Me
 export class MessageEvent<T = unknown> extends Event {
   /** @internal The message. Set directly for delivered messages, where `undefined` stays `undefined`. */
   _data: unknown = null;
-  private originValue: string = "";
-  private lastEventIdValue: string = "";
-  private sourceValue: MessagePort | null = null;
-  private portsValue: readonly MessagePort[] = Object.freeze([]);
+  #originValue: string = "";
+  #lastEventIdValue: string = "";
+  #sourceValue: MessagePort | null = null;
+  #portsValue: readonly MessagePort[] = Object.freeze([]);
 
   /**
    * Create a message event.
@@ -84,10 +84,10 @@ export class MessageEvent<T = unknown> extends Event {
         this._data = eventInitDict.data;
       }
       if (eventInitDict.origin !== undefined) {
-        this.originValue = String(eventInitDict.origin);
+        this.#originValue = String(eventInitDict.origin);
       }
       if (eventInitDict.lastEventId !== undefined) {
-        this.lastEventIdValue = String(eventInitDict.lastEventId);
+        this.#lastEventIdValue = String(eventInitDict.lastEventId);
       }
       if (eventInitDict.source !== undefined && eventInitDict.source !== null) {
         if (!(eventInitDict.source instanceof MessagePort)) {
@@ -95,10 +95,10 @@ export class MessageEvent<T = unknown> extends Event {
             "Failed to construct 'MessageEvent': The provided value is not of type 'MessagePort'",
           );
         }
-        this.sourceValue = eventInitDict.source;
+        this.#sourceValue = eventInitDict.source;
       }
       if (eventInitDict.ports !== undefined) {
-        this.portsValue = frozenPorts(eventInitDict.ports, "Failed to construct 'MessageEvent'");
+        this.#portsValue = frozenPorts(eventInitDict.ports, "Failed to construct 'MessageEvent'");
       }
     }
   }
@@ -110,22 +110,22 @@ export class MessageEvent<T = unknown> extends Event {
 
   /** The origin of the message; the empty string within a component. */
   get origin(): string {
-    return this.originValue;
+    return this.#originValue;
   }
 
   /** The last event ID (server-sent events); the empty string here. */
   get lastEventId(): string {
-    return this.lastEventIdValue;
+    return this.#lastEventIdValue;
   }
 
   /** The source port given at construction, or `null`. */
   get source(): MessagePort | null {
-    return this.sourceValue;
+    return this.#sourceValue;
   }
 
   /** The ports given at construction, as the same frozen array on every read; empty for delivered messages. */
   get ports(): readonly MessagePort[] {
-    return this.portsValue;
+    return this.#portsValue;
   }
 
   /**
@@ -162,10 +162,10 @@ export class MessageEvent<T = unknown> extends Event {
     const portList = frozenPorts(ports, "Failed to execute 'initMessageEvent' on 'MessageEvent'");
     this.initEvent(type, bubbles, cancelable);
     this._data = data;
-    this.originValue = String(origin);
-    this.lastEventIdValue = String(lastEventId);
-    this.sourceValue = source;
-    this.portsValue = portList;
+    this.#originValue = String(origin);
+    this.#lastEventIdValue = String(lastEventId);
+    this.#sourceValue = source;
+    this.#portsValue = portList;
   }
 
   /** `"MessageEvent"`. */
@@ -230,11 +230,11 @@ export interface MessagePort {
 
 /** One end of a `MessageChannel`. */
 export class MessagePort extends EventTarget {
-  private entangled: MessagePort | null = null;
-  private readonly queue: unknown[] = [];
-  private enabled: boolean = false;
-  private closed: boolean = false;
-  private taskScheduled: boolean = false;
+  #entangled: MessagePort | null = null;
+  readonly #queue: unknown[] = [];
+  #enabled: boolean = false;
+  #closed: boolean = false;
+  #taskScheduled: boolean = false;
 
   /**
    * Ports are created by `MessageChannel`.
@@ -269,7 +269,7 @@ export class MessagePort extends EventTarget {
       transferList.push(item);
     }
 
-    const target = this.entangled;
+    const target = this.#entangled;
     const clone = engineStructuredClone();
     if (clone === null) {
       throw new DOMException(
@@ -296,27 +296,27 @@ export class MessagePort extends EventTarget {
     if (target === null) {
       return;
     }
-    target.enqueue(copy);
+    target.#enqueue(copy);
   }
 
   /** Start delivering queued messages. */
   start(): void {
-    if (this.enabled) {
+    if (this.#enabled) {
       return;
     }
-    this.enabled = true;
-    this.scheduleDelivery();
+    this.#enabled = true;
+    this.#scheduleDelivery();
   }
 
   /** Disentangle this port; no further messages are sent or delivered. */
   close(): void {
-    this.closed = true;
-    const other = this.entangled;
+    this.#closed = true;
+    const other = this.#entangled;
     if (other === null) {
       return;
     }
-    this.entangled = null;
-    other.entangled = null;
+    this.#entangled = null;
+    other.#entangled = null;
   }
 
   /** Handler for `message` events. Setting it also calls `start()`. */
@@ -358,8 +358,8 @@ export class MessagePort extends EventTarget {
     } finally {
       constructing = false;
     }
-    first.entangled = second;
-    second.entangled = first;
+    first.#entangled = second;
+    second.#entangled = first;
     return [first, second];
   }
 
@@ -368,35 +368,35 @@ export class MessagePort extends EventTarget {
    *
    * @param message - The copy to deliver.
    */
-  private enqueue(message: unknown): void {
-    if (this.closed) {
+  #enqueue(message: unknown): void {
+    if (this.#closed) {
       return;
     }
-    this.queue.push(message);
-    this.scheduleDelivery();
+    this.#queue.push(message);
+    this.#scheduleDelivery();
   }
 
   /** Queue a task to deliver the next message, if the queue is enabled and not empty. */
-  private scheduleDelivery(): void {
-    if (this.taskScheduled || !this.enabled || this.closed || this.queue.length === 0) {
+  #scheduleDelivery(): void {
+    if (this.#taskScheduled || !this.#enabled || this.#closed || this.#queue.length === 0) {
       return;
     }
-    this.taskScheduled = true;
-    sleep(0).then(() => this.deliverOne());
+    this.#taskScheduled = true;
+    sleep(0).then(() => this.#deliverOne());
   }
 
   /** The task: dispatch one `message` event, then schedule the next. */
-  private deliverOne(): void {
-    this.taskScheduled = false;
-    if (!this.enabled || this.closed || this.queue.length === 0) {
+  #deliverOne(): void {
+    this.#taskScheduled = false;
+    if (!this.#enabled || this.#closed || this.#queue.length === 0) {
       return;
     }
-    const data = this.queue.shift();
+    const data = this.#queue.shift();
     const event = new MessageEvent("message");
     event._data = data;
     event._isTrusted = true;
     this._dispatch(event);
-    this.scheduleDelivery();
+    this.#scheduleDelivery();
   }
 }
 
@@ -436,24 +436,24 @@ function transferListOf(
 
 /** A pair of entangled ports. */
 export class MessageChannel {
-  private readonly first: MessagePort;
-  private readonly second: MessagePort;
+  readonly #first: MessagePort;
+  readonly #second: MessagePort;
 
   /** Create a channel with two entangled ports. */
   constructor() {
     const ports = MessagePort._createEntangledPair();
-    this.first = ports[0];
-    this.second = ports[1];
+    this.#first = ports[0];
+    this.#second = ports[1];
   }
 
   /** The first port. */
   get port1(): MessagePort {
-    return this.first;
+    return this.#first;
   }
 
   /** The second port. */
   get port2(): MessagePort {
-    return this.second;
+    return this.#second;
   }
 
   /** `"MessageChannel"`. */

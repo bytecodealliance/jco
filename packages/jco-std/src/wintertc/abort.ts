@@ -91,15 +91,15 @@ export interface AbortSignal {
 
 /** A signal that reports whether, and why, an operation was aborted. */
 export class AbortSignal extends EventTarget {
-  private reasonValue: unknown = undefined;
-  private isAborted: boolean = false;
-  private algorithms: AbortAlgorithm[] = [];
-  private dependent: boolean = false;
+  #reasonValue: unknown = undefined;
+  #isAborted: boolean = false;
+  #algorithms: AbortAlgorithm[] = [];
+  #dependent: boolean = false;
   /** Links to this signal's sources, when it is dependent. */
-  private sourceLinks: DependentLink[] = [];
+  #sourceLinks: DependentLink[] = [];
   /** Links to the dependents of this signal, in the order they were created. */
-  private dependentLinks: DependentLink[] = [];
-  private pruneThreshold: number = MIN_PRUNE_THRESHOLD;
+  #dependentLinks: DependentLink[] = [];
+  #pruneThreshold: number = MIN_PRUNE_THRESHOLD;
 
   /**
    * Signals are created by `AbortController` and the static factories.
@@ -121,8 +121,8 @@ export class AbortSignal extends EventTarget {
    */
   static abort(reason?: unknown): AbortSignal {
     const signal = createSignal();
-    signal.reasonValue = reason === undefined ? defaultReason() : reason;
-    signal.isAborted = true;
+    signal.#reasonValue = reason === undefined ? defaultReason() : reason;
+    signal.#isAborted = true;
     return signal;
   }
 
@@ -170,27 +170,27 @@ export class AbortSignal extends EventTarget {
 
     const result = createSignal();
     for (const signal of list) {
-      if (signal.isAborted) {
-        result.reasonValue = signal.reasonValue;
-        result.isAborted = true;
+      if (signal.#isAborted) {
+        result.#reasonValue = signal.#reasonValue;
+        result.#isAborted = true;
         return result;
       }
     }
 
-    result.dependent = true;
+    result.#dependent = true;
     const linked: AbortSignal[] = [];
     for (const signal of list) {
       // A dependent signal's sources are never themselves dependent, so `any()` of `any()` links
       // straight to the original sources.
-      const sources = signal.dependent ? signal.liveSources() : [signal];
+      const sources = signal.#dependent ? signal.#liveSources() : [signal];
       for (const source of sources) {
         if (linked.indexOf(source) >= 0) {
           continue;
         }
         linked.push(source);
         const link = new DependentLink(source, result);
-        result.sourceLinks.push(link);
-        source.addDependentLink(link);
+        result.#sourceLinks.push(link);
+        source.#addDependentLink(link);
       }
     }
     return result;
@@ -198,12 +198,12 @@ export class AbortSignal extends EventTarget {
 
   /** Whether the signal has aborted. */
   get aborted(): boolean {
-    return this.isAborted;
+    return this.#isAborted;
   }
 
   /** The abort reason, or `undefined` while not aborted. Any value, not necessarily an `Error`. */
   get reason(): unknown {
-    return this.reasonValue;
+    return this.#reasonValue;
   }
 
   /**
@@ -212,8 +212,8 @@ export class AbortSignal extends EventTarget {
    * @throws The abort reason.
    */
   throwIfAborted(): void {
-    if (this.isAborted) {
-      throw this.reasonValue;
+    if (this.#isAborted) {
+      throw this.#reasonValue;
     }
   }
 
@@ -238,11 +238,11 @@ export class AbortSignal extends EventTarget {
    * @param algorithm - The steps to run.
    */
   _addAlgorithm(algorithm: AbortAlgorithm): void {
-    if (this.isAborted) {
+    if (this.#isAborted) {
       return;
     }
-    this.algorithms.push(algorithm);
-    this.updateRetention();
+    this.#algorithms.push(algorithm);
+    this.#updateRetention();
   }
 
   /**
@@ -251,12 +251,12 @@ export class AbortSignal extends EventTarget {
    * @param algorithm - Steps previously added.
    */
   _removeAlgorithm(algorithm: AbortAlgorithm): void {
-    const index = this.algorithms.indexOf(algorithm);
+    const index = this.#algorithms.indexOf(algorithm);
     if (index < 0) {
       return;
     }
-    this.algorithms.splice(index, 1);
-    this.updateRetention();
+    this.#algorithms.splice(index, 1);
+    this.#updateRetention();
   }
 
   /**
@@ -265,51 +265,51 @@ export class AbortSignal extends EventTarget {
    * @param reason - The abort reason, any value; `undefined` means an `AbortError` `DOMException`.
    */
   _signalAbort(reason: unknown): void {
-    if (this.isAborted) {
+    if (this.#isAborted) {
       return;
     }
-    this.reasonValue = reason === undefined ? defaultReason() : reason;
-    this.isAborted = true;
+    this.#reasonValue = reason === undefined ? defaultReason() : reason;
+    this.#isAborted = true;
 
     // Mark every dependent aborted first, so their state is consistent while any listener runs.
     const toAbort: AbortSignal[] = [];
-    for (const link of this.dependentLinks) {
+    for (const link of this.#dependentLinks) {
       const dependent = link.dependent.deref();
-      if (dependent === undefined || dependent.isAborted) {
+      if (dependent === undefined || dependent.#isAborted) {
         continue;
       }
-      dependent.reasonValue = this.reasonValue;
-      dependent.isAborted = true;
+      dependent.#reasonValue = this.#reasonValue;
+      dependent.#isAborted = true;
       toAbort.push(dependent);
     }
 
-    this.runAbortSteps();
+    this.#runAbortSteps();
     for (const dependent of toAbort) {
-      dependent.runAbortSteps();
+      dependent.#runAbortSteps();
     }
   }
 
   /**
-   * Track `abort` listeners, which decide whether this signal's sources keep it alive.
+   * @internal Track `abort` listeners, which decide whether this signal's sources keep it alive.
    *
    * @param type - The event type whose listeners changed.
    */
-  protected override listenersChanged(type: string): void {
+  override _listenersChanged(type: string): void {
     if (type === "abort") {
-      this.updateRetention();
+      this.#updateRetention();
     }
   }
 
   /** The DOM "run the abort steps": algorithms, then the trusted `abort` event. */
-  private runAbortSteps(): void {
-    const algorithms = this.algorithms;
-    this.algorithms = [];
+  #runAbortSteps(): void {
+    const algorithms = this.#algorithms;
+    this.#algorithms = [];
     for (const algorithm of algorithms) {
       algorithm();
     }
 
-    this.detachFromSources();
-    this.dependentLinks = [];
+    this.#detachFromSources();
+    this.#dependentLinks = [];
 
     const event = new Event("abort");
     event._isTrusted = true;
@@ -321,9 +321,9 @@ export class AbortSignal extends EventTarget {
    *
    * @returns The live source signals.
    */
-  private liveSources(): AbortSignal[] {
+  #liveSources(): AbortSignal[] {
     const sources: AbortSignal[] = [];
-    for (const link of this.sourceLinks) {
+    for (const link of this.#sourceLinks) {
       const source = link.source.deref();
       if (source !== undefined) {
         sources.push(source);
@@ -338,59 +338,60 @@ export class AbortSignal extends EventTarget {
    *
    * @param link - The link.
    */
-  private addDependentLink(link: DependentLink): void {
-    if (this.dependentLinks.length >= this.pruneThreshold) {
-      this.dependentLinks = this.dependentLinks.filter(
+  #addDependentLink(link: DependentLink): void {
+    if (this.#dependentLinks.length >= this.#pruneThreshold) {
+      this.#dependentLinks = this.#dependentLinks.filter(
         (existing) => existing.dependent.deref() !== undefined,
       );
-      this.pruneThreshold = Math.max(MIN_PRUNE_THRESHOLD, this.dependentLinks.length * 2);
+      this.#pruneThreshold = Math.max(MIN_PRUNE_THRESHOLD, this.#dependentLinks.length * 2);
     }
-    this.dependentLinks.push(link);
+    this.#dependentLinks.push(link);
   }
 
   /**
    * Have this dependent's sources hold it strongly while it is not aborted and observed, and only
    * weakly otherwise (the DOM rule for when an `AbortSignal` may be garbage collected).
    */
-  private updateRetention(): void {
-    if (this.sourceLinks.length === 0) {
+  #updateRetention(): void {
+    if (this.#sourceLinks.length === 0) {
       return;
     }
-    const observed = !this.isAborted && (this.algorithms.length > 0 || this.hasListeners("abort"));
-    for (const link of this.sourceLinks) {
+    const observed =
+      !this.#isAborted && (this.#algorithms.length > 0 || this._hasListeners("abort"));
+    for (const link of this.#sourceLinks) {
       link.retained = observed ? this : null;
     }
   }
 
   /** Remove this signal from its sources' dependent lists. */
-  private detachFromSources(): void {
-    for (const link of this.sourceLinks) {
+  #detachFromSources(): void {
+    for (const link of this.#sourceLinks) {
       link.retained = null;
       const source = link.source.deref();
       if (source === undefined) {
         continue;
       }
-      const index = source.dependentLinks.indexOf(link);
+      const index = source.#dependentLinks.indexOf(link);
       if (index >= 0) {
-        source.dependentLinks.splice(index, 1);
+        source.#dependentLinks.splice(index, 1);
       }
     }
-    this.sourceLinks = [];
+    this.#sourceLinks = [];
   }
 }
 
 /** Controls an `AbortSignal`. */
 export class AbortController {
-  private readonly signalValue: AbortSignal;
+  readonly #signalValue: AbortSignal;
 
   /** Create a controller with a fresh signal. */
   constructor() {
-    this.signalValue = createSignal();
+    this.#signalValue = createSignal();
   }
 
   /** The controlled signal. */
   get signal(): AbortSignal {
-    return this.signalValue;
+    return this.#signalValue;
   }
 
   /**
@@ -399,7 +400,7 @@ export class AbortController {
    * @param reason - The abort reason, any value; defaults to an `AbortError` `DOMException`.
    */
   abort(reason?: unknown): void {
-    this.signalValue._signalAbort(reason);
+    this.#signalValue._signalAbort(reason);
   }
 
   /** `"AbortController"`. */

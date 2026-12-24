@@ -165,6 +165,26 @@ describe("EventTarget", () => {
     expect(event.eventPhase).toBe(Event.NONE);
   });
 
+  test("subclasses can use any member name", () => {
+    /** Members named like `EventTarget`'s own state. */
+    class Store extends EventTarget {
+      listeners = new Set<string>();
+      handlers = 1;
+      find(): string {
+        return "row";
+      }
+      invoke(): string {
+        return "invoked";
+      }
+    }
+    const store = new Store();
+    let count = 0;
+    store.addEventListener("x", () => count++);
+    store.dispatchEvent(new Event("x"));
+    expect(count).toBe(1);
+    expect(Object.keys(new EventTarget())).toEqual([]);
+  });
+
   test("ignores duplicates and removes by type, callback and capture", () => {
     const target = new EventTarget();
     let count = 0;
