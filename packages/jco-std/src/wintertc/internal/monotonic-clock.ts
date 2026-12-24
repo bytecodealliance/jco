@@ -42,11 +42,9 @@ let origin: bigint | null = null;
  * @returns The current monotonic time.
  */
 export function monotonicNow(): number {
-  const current = now();
-  if (origin === null) {
-    origin = current;
-  }
-  return Number(current - origin) / NS_PER_MS;
+  // Read again after setting the origin, so that even the first result is positive.
+  origin ??= now();
+  return Number(now() - origin) / NS_PER_MS;
 }
 
 /**
