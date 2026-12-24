@@ -132,7 +132,7 @@ export class Event {
   _dispatching: boolean = false;
   /** @internal Set by the implementation for events it dispatches itself. */
   _isTrusted: boolean = false;
-  private readonly createdAt: number;
+  readonly #createdAt: number;
 
   /**
    * Create an event.
@@ -154,7 +154,7 @@ export class Event {
       this._cancelable = Boolean(eventInitDict.cancelable);
       this._composed = Boolean(eventInitDict.composed);
     }
-    this.createdAt = relativeHighResNow();
+    this.#createdAt = relativeHighResNow();
   }
 
   /** The event type. */
@@ -251,13 +251,13 @@ export class Event {
 
   set returnValue(value: boolean) {
     if (!value) {
-      this.setCanceled();
+      this.#setCanceled();
     }
   }
 
   /** Cancel the event, if it is cancelable and not inside a passive listener. */
   preventDefault(): void {
-    this.setCanceled();
+    this.#setCanceled();
   }
 
   /** Whether the event was canceled. */
@@ -272,7 +272,7 @@ export class Event {
 
   /** Creation time, in milliseconds relative to the time origin (0 without a monotonic clock). */
   get timeStamp(): number {
-    return this.createdAt;
+    return this.#createdAt;
   }
 
   /**
@@ -305,7 +305,7 @@ export class Event {
   }
 
   /** The "set the canceled flag" algorithm. */
-  private setCanceled(): void {
+  #setCanceled(): void {
     if (this._cancelable && !this._inPassiveListener) {
       this._canceled = true;
     }
@@ -347,8 +347,8 @@ class HandlerSlot {
 
 /** An object that receives events. */
 export class EventTarget {
-  private listeners: Listener[] = [];
-  private handlers: Map<string, HandlerSlot> = new Map();
+  #listeners: Listener[] = [];
+  #handlers: Map<string, HandlerSlot> = new Map();
 
   /** Create an event target. */
   constructor() {}
@@ -401,16 +401,16 @@ export class EventTarget {
       return;
     }
     const eventType = String(type);
-    if (this.find(eventType, callback, capture) !== null) {
+    if (this.#find(eventType, callback, capture) !== null) {
       return;
     }
 
     const listener = new Listener(eventType, callback, capture, once, passive);
-    this.listeners.push(listener);
+    this.#listeners.push(listener);
     if (signal !== null) {
-      signal._addAlgorithm(() => this.removeListener(listener));
+      signal._addAlgorithm(() => this.#removeListener(listener));
     }
-    this.listenersChanged(eventType);
+    this._listenersChanged(eventType);
   }
 
   /**
@@ -441,9 +441,9 @@ export class EventTarget {
     if (callback === null || callback === undefined) {
       return;
     }
-    const listener = this.find(String(type), callback, capture);
+    const listener = this.#find(String(type), callback, capture);
     if (listener !== null) {
-      this.removeListener(listener);
+      this.#removeListener(listener);
     }
   }
 
@@ -487,7 +487,7 @@ export class EventTarget {
     event._eventPhase = Event.AT_TARGET;
 
     if (!event._stopPropagation) {
-      this.invoke(event);
+      this.#invoke(event);
     }
 
     event._eventPhase = Event.NONE;
@@ -507,7 +507,7 @@ export class EventTarget {
   protected getEventHandler<E extends Event, T extends EventTarget>(
     type: string,
   ): EventHandler<E, T> {
-    const slot = this.handlers.get(type);
+    const slot = this.#handlers.get(type);
     return (slot === undefined ? null : slot.value) as EventHandler<E, T>;
   }
 
@@ -523,10 +523,10 @@ export class EventTarget {
     type: string,
     handler: EventHandler<E, T>,
   ): void {
-    let slot = this.handlers.get(type);
+    let slot = this.#handlers.get(type);
     if (slot === undefined) {
       slot = new HandlerSlot();
-      this.handlers.set(type, slot);
+      this.#handlers.set(type, slot);
     }
     const value: unknown =
       typeof handler === "function" || (typeof handler === "object" && handler !== null)
@@ -538,9 +538,9 @@ export class EventTarget {
       const listener = slot.listener;
       if (listener !== null) {
         slot.listener = null;
-        const registered = this.find(type, listener, false);
+        const registered = this.#find(type, listener, false);
         if (registered !== null) {
-          this.removeListener(registered);
+          this.#removeListener(registered);
         }
       }
       return;
@@ -560,19 +560,19 @@ export class EventTarget {
         }
       };
       slot.listener = listener;
-      this.listeners.push(new Listener(type, listener, false, false, false));
-      this.listenersChanged(type);
+      this.#listeners.push(new Listener(type, listener, false, false, false));
+      this._listenersChanged(type);
     }
   }
 
   /**
-   * Whether a listener (including an event handler) is registered for `type`.
+   * @internal Whether a listener (including an event handler) is registered for `type`.
    *
    * @param type - The event type.
    * @returns `true` if at least one listener is registered.
    */
-  protected hasListeners(type: string): boolean {
-    for (const listener of this.listeners) {
+  _hasListeners(type: string): boolean {
+    for (const listener of this.#listeners) {
       if (listener.type === type) {
         return true;
       }
@@ -581,12 +581,12 @@ export class EventTarget {
   }
 
   /**
-   * Called after a listener for `type` is added or removed. Does nothing here; subclasses override
+   * @internal Called after a listener for `type` is added or removed. Does nothing here; subclasses override
    * it to track whether anything observes an event type.
    *
    * @param type - The event type.
    */
-  protected listenersChanged(type: string): void {
+  _listenersChanged(type: string): void {
     void type;
   }
 
@@ -596,20 +596,20 @@ export class EventTarget {
    *
    * @param event - The event being dispatched.
    */
-  private invoke(event: Event): void {
-    const snapshot = this.listeners.slice();
+  #invoke(event: Event): void {
+    const snapshot = this.#listeners.slice();
     for (const listener of snapshot) {
       if (listener.removed || listener.type !== event._type) {
         continue;
       }
       if (listener.once) {
-        this.removeListener(listener);
+        this.#removeListener(listener);
       }
       if (listener.passive) {
         event._inPassiveListener = true;
       }
       try {
-        this.callListener(listener.callback, event);
+        this.#callListener(listener.callback, event);
       } catch (e) {
         reportException(e);
       }
@@ -630,7 +630,7 @@ export class EventTarget {
    * @throws `TypeError` if `callback` is an object without a callable `handleEvent`, or whatever the
    *   listener throws.
    */
-  private callListener(callback: EventListenerOrEventListenerObject, event: Event): void {
+  #callListener(callback: EventListenerOrEventListenerObject, event: Event): void {
     if (typeof callback === "function") {
       callback.call(this, event);
       return;
@@ -650,12 +650,12 @@ export class EventTarget {
    * @param capture - The capture flag.
    * @returns The listener, or `null`.
    */
-  private find(
+  #find(
     type: string,
     callback: EventListenerOrEventListenerObject,
     capture: boolean,
   ): Listener | null {
-    for (const listener of this.listeners) {
+    for (const listener of this.#listeners) {
       if (
         listener.type === type &&
         listener.callback === callback &&
@@ -672,16 +672,16 @@ export class EventTarget {
    *
    * @param listener - The listener.
    */
-  private removeListener(listener: Listener): void {
+  #removeListener(listener: Listener): void {
     if (listener.removed) {
       return;
     }
     listener.removed = true;
-    const index = this.listeners.indexOf(listener);
+    const index = this.#listeners.indexOf(listener);
     if (index >= 0) {
-      this.listeners.splice(index, 1);
+      this.#listeners.splice(index, 1);
     }
-    this.listenersChanged(listener.type);
+    this._listenersChanged(listener.type);
   }
 }
 
@@ -711,7 +711,7 @@ export interface CustomEventInit<T = unknown> extends EventInit {
 
 /** An event carrying application data in `detail`. */
 export class CustomEvent<T = unknown> extends Event {
-  private detailValue: unknown;
+  #detailValue: unknown;
 
   /**
    * Create a custom event.
@@ -723,19 +723,19 @@ export class CustomEvent<T = unknown> extends Event {
   constructor(type: string, eventInitDict?: CustomEventInit<T>) {
     checkArgumentCount(arguments.length, 1, "Failed to construct 'CustomEvent'");
     super(type, eventInitDict);
-    this.detailValue = null;
+    this.#detailValue = null;
     if (
       eventInitDict !== undefined &&
       eventInitDict !== null &&
       eventInitDict.detail !== undefined
     ) {
-      this.detailValue = eventInitDict.detail;
+      this.#detailValue = eventInitDict.detail;
     }
   }
 
   /** The data given at construction, or `null`. */
   get detail(): T {
-    return this.detailValue as T;
+    return this.#detailValue as T;
   }
 
   /**
@@ -758,7 +758,7 @@ export class CustomEvent<T = unknown> extends Event {
       return;
     }
     this.initEvent(type, bubbles, cancelable);
-    this.detailValue = detail;
+    this.#detailValue = detail;
   }
 
   /** `"CustomEvent"`. */
@@ -778,11 +778,11 @@ export interface ErrorEventInit extends EventInit {
 
 /** An event describing an error, as fired by `reportError()`. */
 export class ErrorEvent extends Event {
-  private readonly messageValue: string;
-  private readonly filenameValue: string;
-  private readonly linenoValue: number;
-  private readonly colnoValue: number;
-  private readonly errorValue: unknown;
+  readonly #messageValue: string;
+  readonly #filenameValue: string;
+  readonly #linenoValue: number;
+  readonly #colnoValue: number;
+  readonly #errorValue: unknown;
 
   /**
    * Create an error event.
@@ -814,36 +814,36 @@ export class ErrorEvent extends Event {
       }
       error = eventInitDict.error;
     }
-    this.messageValue = message;
-    this.filenameValue = filename;
-    this.linenoValue = lineno;
-    this.colnoValue = colno;
-    this.errorValue = error;
+    this.#messageValue = message;
+    this.#filenameValue = filename;
+    this.#linenoValue = lineno;
+    this.#colnoValue = colno;
+    this.#errorValue = error;
   }
 
   /** The error message. */
   get message(): string {
-    return this.messageValue;
+    return this.#messageValue;
   }
 
   /** The script URL the error came from, or the empty string. */
   get filename(): string {
-    return this.filenameValue;
+    return this.#filenameValue;
   }
 
   /** The line number, or 0. */
   get lineno(): number {
-    return this.linenoValue;
+    return this.#linenoValue;
   }
 
   /** The column number, or 0. */
   get colno(): number {
-    return this.colnoValue;
+    return this.#colnoValue;
   }
 
   /** The error value: any value, not necessarily an `Error`. */
   get error(): unknown {
-    return this.errorValue;
+    return this.#errorValue;
   }
 
   /** `"ErrorEvent"`. */
@@ -860,8 +860,8 @@ export interface PromiseRejectionEventInit extends EventInit {
 
 /** An event about a rejected promise. Defined for completeness; nothing here fires it. */
 export class PromiseRejectionEvent extends Event {
-  private readonly promiseValue: Promise<unknown>;
-  private readonly reasonValue: unknown;
+  readonly #promiseValue: Promise<unknown>;
+  readonly #reasonValue: unknown;
 
   /**
    * Create a promise rejection event.
@@ -880,18 +880,18 @@ export class PromiseRejectionEvent extends Event {
         "Failed to construct 'PromiseRejectionEvent': member promise is required and must be an object",
       );
     }
-    this.promiseValue = eventInitDict.promise;
-    this.reasonValue = eventInitDict.reason;
+    this.#promiseValue = eventInitDict.promise;
+    this.#reasonValue = eventInitDict.reason;
   }
 
   /** The promise that was rejected. */
   get promise(): Promise<unknown> {
-    return this.promiseValue;
+    return this.#promiseValue;
   }
 
   /** The rejection reason: any value. */
   get reason(): unknown {
-    return this.reasonValue;
+    return this.#reasonValue;
   }
 
   /** `"PromiseRejectionEvent"`. */
