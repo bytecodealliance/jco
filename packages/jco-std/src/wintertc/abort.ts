@@ -18,7 +18,7 @@ import type {
   AddEventListenerOptions,
   EventHandler,
   EventListenerOptions,
-  EventListenerOrEventListenerObject,
+  ListenerMethod,
 } from "./events.js";
 import { sleep } from "./internal/monotonic-clock.js";
 import { checkArgumentCount } from "./internal/webidl.js";
@@ -68,26 +68,8 @@ function createSignal(): AbortSignal {
 // Only method signatures are merged, and `EventTarget` implements them, as in lib.dom.d.ts.
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export interface AbortSignal {
-  addEventListener<K extends keyof AbortSignalEventMap>(
-    type: K,
-    listener: (this: AbortSignal, event: AbortSignalEventMap[K]) => unknown,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  addEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | AddEventListenerOptions,
-  ): void;
-  removeEventListener<K extends keyof AbortSignalEventMap>(
-    type: K,
-    listener: (this: AbortSignal, event: AbortSignalEventMap[K]) => unknown,
-    options?: boolean | EventListenerOptions,
-  ): void;
-  removeEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-    options?: boolean | EventListenerOptions,
-  ): void;
+  addEventListener: ListenerMethod<AbortSignal, AbortSignalEventMap, AddEventListenerOptions>;
+  removeEventListener: ListenerMethod<AbortSignal, AbortSignalEventMap, EventListenerOptions>;
 }
 
 /** A signal that reports whether, and why, an operation was aborted. */
@@ -408,16 +390,6 @@ export class AbortController {
   get [Symbol.toStringTag](): string {
     return "AbortController";
   }
-}
-
-/**
- * Abort `signal` (DOM "signal abort"), for other modules such as `fetch`.
- *
- * @param signal - The signal.
- * @param reason - The abort reason, any value; defaults to an `AbortError` `DOMException`.
- */
-export function signalAbort(signal: AbortSignal, reason?: unknown): void {
-  signal._signalAbort(reason);
 }
 
 /**

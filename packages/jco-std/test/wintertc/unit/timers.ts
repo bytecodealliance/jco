@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { monotonicNow, startSleep } from "../../../src/wintertc/internal/monotonic-clock.js";
+import { monotonicNow, PendingSleep } from "../../../src/wintertc/internal/monotonic-clock.js";
 import { queueMicrotask } from "../../../src/wintertc/microtask.js";
 import {
   clearInterval,
@@ -149,15 +149,15 @@ describe("timers share one host wait", () => {
   });
 });
 
-describe("startSleep (the wasi:clocks wait behind the timers)", () => {
+describe("PendingSleep (the wasi:clocks wait behind the timers)", () => {
   test("done resolves after the delay", async () => {
     const start = monotonicNow();
-    await startSleep(10).done;
+    await new PendingSleep(10).done;
     expect(monotonicNow() - start).toBeGreaterThanOrEqual(9);
   });
 
   test("a cancelled wait never resolves", async () => {
-    const pending = startSleep(5);
+    const pending = new PendingSleep(5);
     let resolved = false;
     void pending.done.then(() => {
       resolved = true;

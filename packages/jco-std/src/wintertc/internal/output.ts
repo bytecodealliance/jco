@@ -44,13 +44,13 @@ class OutputChannel implements AsyncIterator<Uint8Array, undefined>, AsyncIterab
   /**
    * Queue `bytes`, opening the stream on first use.
    *
-   * @param bytes - The bytes; copied, since the caller may reuse the buffer.
+   * @param bytes - The bytes, which the caller must not change afterwards.
    */
   push(bytes: Uint8Array): void {
     if (this.failed || bytes.length === 0) {
       return;
     }
-    this.queue.push(bytes.slice());
+    this.queue.push(bytes);
     if (!this.opened) {
       // Open from a microtask: calling `write-via-stream` while the component is being
       // initialized traps, but microtasks queued then run during the first export call.

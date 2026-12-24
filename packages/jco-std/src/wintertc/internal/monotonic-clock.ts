@@ -30,11 +30,14 @@ const MIN_WAIT_MS = 1;
  */
 const MAX_U64 = "0xffffffffffffffff";
 
-/** The first reading, in nanoseconds; readings are relative to it so they stay exact as numbers. */
+/**
+ * The first reading, in nanoseconds: the time origin of `performance` and `Event.timeStamp` (HR-Time
+ * § 4). Readings are relative to it, so they stay exact as numbers.
+ */
 let origin: bigint | null = null;
 
 /**
- * Milliseconds since this component first read the clock, with nanosecond precision.
+ * Milliseconds since the time origin, when this component first read the clock, with nanosecond precision.
  *
  * @returns The current monotonic time.
  */
@@ -91,16 +94,6 @@ export class PendingSleep {
     this.#cancelled = true;
     cancelCall(this.#call);
   }
-}
-
-/**
- * Start waiting for at least `ms` milliseconds.
- *
- * @param ms - The delay; non-finite values and values below 1 ms mean 1 ms.
- * @returns The pending wait.
- */
-export function startSleep(ms: number): PendingSleep {
-  return new PendingSleep(ms);
 }
 
 /**
