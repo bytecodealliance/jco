@@ -14,6 +14,8 @@
  * - There is no global object. Exceptions thrown by listeners, and values passed to `reportError`,
  *   fire their `error` `ErrorEvent` at the target returned by `getErrorTarget()`.
  * - `PromiseRejectionEvent` is never fired: detecting unhandled rejections needs an engine hook.
+ * - `Event.timeStamp` is the time of the first dispatch (or of the first read, if earlier) rather than
+ *   of creation: an event may be created at module scope, where the clock must not be read.
  * - `Symbol.toStringTag` is an accessor on each prototype rather than a data property.
  */
 import type { AbortSignal } from "./abort.js";
@@ -132,7 +134,8 @@ export class Event {
   _dispatching: boolean = false;
   /** @internal Set by the implementation for events it dispatches itself. */
   _isTrusted: boolean = false;
-  readonly #createdAt: number;
+  /** `timeStamp`, or `null` until it is first needed. */
+  #timeStamp: number | null = null;
 
   /**
    * Create an event.
@@ -154,7 +157,6 @@ export class Event {
       this._cancelable = Boolean(eventInitDict.cancelable);
       this._composed = Boolean(eventInitDict.composed);
     }
-    this.#createdAt = relativeHighResNow();
   }
 
   /** The event type. */
@@ -270,9 +272,13 @@ export class Event {
     return this._composed;
   }
 
-  /** Creation time, in milliseconds relative to the time origin (0 without a monotonic clock). */
+  /**
+   * When the event was first dispatched, or this was first read, in milliseconds relative to the
+   * time origin.
+   */
   get timeStamp(): number {
-    return this.#createdAt;
+    this.#timeStamp ??= relativeHighResNow();
+    return this.#timeStamp;
   }
 
   /**
@@ -481,6 +487,7 @@ export class EventTarget {
    * @returns `false` if the event was canceled.
    */
   _dispatch(event: Event): boolean {
+    void event.timeStamp;
     event._dispatching = true;
     event._target = this;
     event._currentTarget = this;

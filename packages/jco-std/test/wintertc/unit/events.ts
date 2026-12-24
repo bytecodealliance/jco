@@ -10,6 +10,7 @@ import {
   PromiseRejectionEvent,
 } from "../../../src/wintertc/events.js";
 import type { EventHandler, EventListenerObject } from "../../../src/wintertc/events.js";
+import { performance } from "../../../src/wintertc/performance.js";
 import { errorTarget, reportError } from "../../../src/wintertc/report-error.js";
 
 describe("DOMException", () => {
@@ -52,7 +53,27 @@ describe("DOMException", () => {
   });
 });
 
+/** Created while the component is built. */
+const moduleScopeEvent = new Event("module");
+
 describe("Event", () => {
+  test("an event created at module scope doesn't set the time origin", () => {
+    expect(performance.now()).toBeGreaterThanOrEqual(0);
+    expect(moduleScopeEvent.timeStamp).toBeGreaterThanOrEqual(0);
+  });
+
+  test("timeStamp is the time of the first dispatch and doesn't change", () => {
+    const event = new Event("x");
+    const before = performance.now();
+    new EventTarget().dispatchEvent(event);
+    const after = performance.now();
+    const stamp = event.timeStamp;
+    expect(stamp).toBeGreaterThanOrEqual(before);
+    expect(stamp).toBeLessThanOrEqual(after);
+    new EventTarget().dispatchEvent(event);
+    expect(event.timeStamp).toBe(stamp);
+  });
+
   test("constructor and init dictionary", () => {
     const event = new Event("foo", { bubbles: true, cancelable: true });
     expect(event.type).toBe("foo");
