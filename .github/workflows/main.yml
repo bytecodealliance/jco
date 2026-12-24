@@ -941,6 +941,10 @@ jobs:
       - name: Build the WinterTC components
         run: pnpm --filter '@bytecodealliance/jco-std' --fail-if-no-match run build:wintertc:components
 
+      # Unit tests of the components' Rust internals, run natively.
+      - name: Test the WinterTC component crates
+        run: cargo test --locked -p jco-wintertc-crypto
+
       - name: Fetch the pinned WPT subset
         run: pnpm --filter '@bytecodealliance/jco-std' --fail-if-no-match run fetch:wpt
 
