@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { matchingBrace, withoutComments, worldsIn } from "./node-wit.js";
+import { matchingBrace, withoutComments, worldsIn } from "../node-wit.js";
 
 /**
  * Copy a WIT package and its dependencies, leaving out some of the imports its worlds declare.
