@@ -256,6 +256,10 @@ describe("HMAC", () => {
     );
     expect((short.algorithm as HmacKeyAlgorithm).length).toBe(250);
     await rejectsWith(
+      subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256", length: 0 }, false, ["sign"]),
+      "DataError",
+    );
+    await rejectsWith(
       subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256", length: 248 }, false, ["sign"]),
       "DataError",
     );
@@ -263,6 +267,34 @@ describe("HMAC", () => {
       subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256", length: 264 }, false, ["sign"]),
       "DataError",
     );
+  });
+
+  test("a length inside the last byte drops the bits after it, as in Node", async () => {
+    const raw = new Uint8Array(32).map((_, i) => 255 - i);
+    // Node's last key byte and signature of "x", by length.
+    const vectors: Array<[number, number, string]> = [
+      [256, 0xe0, "6661bff54292d255bda6a8bcd25bbed68859ed62d92853db7f17f823f4f428a5"],
+      [250, 0xc0, "1ea433e2184f376e345e3195854d2023b12a16f9260933992cbf4bb8cfeb4a6b"],
+      [249, 0x80, "d5fd9acec301d0a04ad54b84554a4a9e4538265b608999acf3dc4850fd2492a7"],
+    ];
+    for (const [length, last, signature] of vectors) {
+      const alg = { name: "HMAC", hash: "SHA-256", length };
+      const fromRaw = await subtle.importKey("raw", raw, alg, true, ["sign"]);
+      const jwk: JsonWebKey = { kty: "oct", k: b64url(raw) };
+      const fromJwk = await subtle.importKey("jwk", jwk, alg, true, ["sign"]);
+      for (const key of [fromRaw, fromJwk]) {
+        expect(key.algorithm).toEqual({ name: "HMAC", hash: { name: "SHA-256" }, length });
+        expect(new Uint8Array(await subtle.exportKey("raw", key))[31]).toBe(last);
+        expect(toHex(await subtle.sign("HMAC", key, utf8("x")))).toBe(signature);
+      }
+    }
+
+    const alg = { name: "HMAC", hash: "SHA-256", length: 9 };
+    const generated = await subtle.generateKey(alg, true, ["sign"]);
+    expect((generated.algorithm as HmacKeyAlgorithm).length).toBe(9);
+    const bytes = new Uint8Array(await subtle.exportKey("raw", generated));
+    expect(bytes.length).toBe(2);
+    expect(bytes[1] & 0x7f).toBe(0);
   });
 
   test("jwk checks", async () => {
@@ -449,9 +481,9 @@ describe("AES-GCM", () => {
 
   // SHA-256 of the concatenated ciphertexts Node makes in the test below, by key length.
   const nodeCiphertextDigests: Record<number, string> = {
-    128: "6bfedec6720bf23a2d7a194fff0787fc5a40651cb9621afdea54231c8b9c2df1",
-    192: "cead4af6104146056a2b7d6786873a0b3bf191c2dd340c43a10caa972b6dcba4",
-    256: "714931e7b7eb338ca25e4ec29380b3a4abbd2f3c27d3bab1bf7fb8f58bd4d9de",
+    128: "90327b96f0f1d2b404ec08ec49223f9c3a087847f849e79255693af834a07c31",
+    192: "839cfb994bfc4b3a77f0d0f325929c855efd2f36f78159e63885ebbf3dbd3c50",
+    256: "e946a485838ed75521d3792128a29eb39840fee246eca18ac9382a847953f987",
   };
   for (const length of [128, 192, 256]) {
     test(`AES-${length} matches Node for IV lengths and tag lengths`, async () => {
@@ -463,7 +495,7 @@ describe("AES-GCM", () => {
       const key = await subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt", "decrypt"]);
       const plaintext = utf8("The quick brown fox jumps over the lazy dog".repeat(3));
       const ciphertexts: Uint8Array[] = [];
-      for (const ivLength of [12, 16, 60]) {
+      for (const ivLength of [12, 16, 32]) {
         for (const tagLength of [32, 64, 96, 104, 112, 120, 128]) {
           const params = {
             name: "AES-GCM",
@@ -488,22 +520,16 @@ describe("AES-GCM", () => {
     });
   }
 
-  test("short IVs round-trip (Node rejects IVs under 12 bytes)", async () => {
-    const key = await subtle.generateKey({ name: "AES-GCM", length: 128 }, false, [
-      "encrypt",
-      "decrypt",
-    ]);
-    for (const ivLength of [1, 8]) {
-      const params = { name: "AES-GCM", iv: new Uint8Array(ivLength).fill(3), tagLength: 96 };
-      const ct = await subtle.encrypt(params, key, utf8("short iv"));
-      expect(new TextDecoder().decode(await subtle.decrypt(params, key, new Uint8Array(ct)))).toBe(
-        "short iv",
-      );
+  test("other IV lengths are rejected", async () => {
+    const key = await subtle.generateKey({ name: "AES-GCM", length: 128 }, false, ["encrypt"]);
+    for (const [ivLength, error] of [
+      [0, "OperationError"],
+      [8, "NotSupportedError"],
+      [60, "NotSupportedError"],
+    ] as const) {
+      const params = { name: "AES-GCM", iv: new Uint8Array(ivLength) };
+      await rejectsWith(subtle.encrypt(params, key, utf8("x")), error);
     }
-    await rejectsWith(
-      subtle.encrypt({ name: "AES-GCM", iv: new Uint8Array(0) }, key, utf8("x")),
-      "OperationError",
-    );
   });
 
   test("failures", async () => {
@@ -665,6 +691,33 @@ describe("ECDSA", () => {
         ).toBe(true);
       });
     }
+
+    // The invalid signatures of WPT's sign_verify/ecdsa_vectors.js, which can't run here: it needs
+    // `structuredClone` and the `spki` and `pkcs8` formats.
+    test(`${namedCurve} rejects malformed signatures and other hashes`, async () => {
+      const alg = { name: "ECDSA", namedCurve };
+      const key = await subtle.importKey("jwk", nodePublicJwk, alg, true, ["verify"]);
+      const data = utf8("message");
+      const hashes = Object.keys(nodeKey.signatures);
+      for (const hash of hashes) {
+        const valid = hex(nodeKey.signatures[hash]);
+        const half = valid.length / 2;
+        const invalid = [
+          valid.slice(0, -1),
+          new Uint8Array([0, ...valid.slice(0, half), 0, ...valid.slice(half)]),
+          new Uint8Array(0),
+          new Uint8Array(valid.length),
+        ];
+        for (const signature of invalid) {
+          expect(await subtle.verify({ name: "ECDSA", hash }, key, signature, data)).toBe(false);
+        }
+        for (const other of hashes) {
+          expect(await subtle.verify({ name: "ECDSA", hash: other }, key, valid, data)).toBe(
+            other === hash,
+          );
+        }
+      }
+    });
 
     test(`${namedCurve} jwk export round-trips and matches Node's key`, async () => {
       const pair = await subtle.generateKey({ name: "ECDSA", namedCurve }, true, [
@@ -1019,6 +1072,15 @@ describe("CryptoKey and argument checks", () => {
     );
   });
 
+  test("getRandomValues rejects views of shared memory", () => {
+    if (typeof SharedArrayBuffer === "undefined") {
+      return;
+    }
+    const shared = new Uint8Array(new SharedArrayBuffer(8));
+    expect(() => crypto.getRandomValues(shared)).toThrow(TypeError);
+    expect(shared).toEqual(new Uint8Array(8));
+  });
+
   test("symbols and bigints are rejected where WebIDL rejects them", async () => {
     await rejectsWith(subtle.digest(Symbol() as never, utf8("x")), "TypeError");
     await rejectsWith(subtle.digest({ name: Symbol() } as never, utf8("x")), "TypeError");
@@ -1028,6 +1090,10 @@ describe("CryptoKey and argument checks", () => {
     );
     await rejectsWith(
       subtle.generateKey({ name: "HMAC", hash: "SHA-256", length: 256n as never }, false, ["sign"]),
+      "TypeError",
+    );
+    await rejectsWith(
+      subtle.generateKey({ name: "ECDSA", namedCurve: Symbol() as never }, false, ["sign"]),
       "TypeError",
     );
     const key = await subtle.importKey("raw", utf8("secret"), "HKDF", false, ["deriveBits"]);
