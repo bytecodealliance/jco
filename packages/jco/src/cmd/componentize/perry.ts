@@ -18,6 +18,7 @@ const exec = promisify(execFile);
 const UNSUPPORTED_OPTIONS: Array<keyof ComponentizeOptions> = [
     "bundle",
     "bundleConfig",
+    "map",
     "backendQjsDisableAsync",
     "backendQjsStubWasi",
     "wizerBin",

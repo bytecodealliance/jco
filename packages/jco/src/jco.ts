@@ -93,6 +93,10 @@ program
     )
     .option("--bundle", "bundle source and dependencies (automatic for TypeScript with StarlingMonkey/QuickJS)")
     .option("--bundle-config <path>", "merge a Rolldown configuration module into the component bundle")
+    .option(
+        "-M, --map <mappings...>",
+        "specifier=./module custom mappings that bundle a module in place of a component import",
+    )
     // Defaults live in the adapters so backend validation can distinguish explicit
     // Node compatibility flags from omitted options (Perry rejects these flags).
     .addOption(
