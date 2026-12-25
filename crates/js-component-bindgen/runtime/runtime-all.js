@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.5
-// generated from commit 829e8c077e00a6730fb17e1a44ff288e055e745c
+// generated from commit 8c469c5162c1cb148626909cc4921805ac76b52c
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -9850,9 +9850,10 @@ function initializeFutureReadableEndClass(_context) {
 				onCopyDoneFn,
 				componentIdx
 			});
-			if (injectedWritePromise) injectedWritePromise.then((cleanupFn) => cleanupFn(), (err) => this.setPendingEvent(() => {
-				throw err;
-			}));
+			if (injectedWritePromise) injectedWritePromise.then((cleanupFn) => cleanupFn(), () => {
+				this.resetPendingBufferMeta();
+				this.notifyDropped();
+			});
 			return { buffer };
 		}
 		async hostRead(args) {
@@ -10586,9 +10587,10 @@ function initializeStreamEndClass(_context) {
 						eventCode,
 						self: this
 					});
-					if (injectedWritePromise) injectedWritePromise.then((cleanupFn) => cleanupFn(), (err) => this.setPendingEvent(() => {
-						throw err;
-					}));
+					if (injectedWritePromise) injectedWritePromise.then((cleanupFn) => cleanupFn(), () => {
+						this.resetPendingBufferMeta();
+						this.notifyDropped();
+					});
 					return asyncBlockedCode;
 				} else {
 					this.setCopyState(_a.CopyState.SYNC_COPYING);
@@ -10609,9 +10611,10 @@ function initializeStreamEndClass(_context) {
 			}
 			if (!injectedWritePromise) return finishCopy();
 			if (isAsync) {
-				injectedWritePromise.then((cleanupFn) => cleanupFn(), (err) => this.setPendingEvent(() => {
-					throw err;
-				}));
+				injectedWritePromise.then((cleanupFn) => cleanupFn(), () => {
+					this.resetPendingBufferMeta();
+					this.notifyDropped();
+				});
 				return finishCopy();
 			}
 			return injectedWritePromise.then((cleanupFn) => {
