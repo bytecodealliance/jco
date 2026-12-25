@@ -13,9 +13,12 @@ import {
   closeTransport,
   dispose,
   listen,
+  MIN_POLL_DELAY_MS,
+  nextPollDelay,
   nodeAddress,
   schedule,
   socketError,
+  tryAccept,
   type BoundTcpSocket,
   type NodeTcpAddress,
   type WasiSocketsProvider,
@@ -112,6 +115,7 @@ export class ServerBase extends EventEmitter {
   #bound: BoundTcpSocket | undefined;
   #listening = false;
   #closing = false;
+  #pollDelay = MIN_POLL_DELAY_MS;
   #connections = new Set<SocketBase>();
   #address: NodeTcpAddress | undefined;
 
@@ -361,8 +365,16 @@ export class ServerBase extends EventEmitter {
     if (!listener || !this.#listening) {
       return;
     }
+    const wait = this.#provider.wait;
+    let idle = false;
     try {
-      const [socketHandle, input, output] = accept(listener);
+      const connection = wait ? tryAccept(listener) : accept(listener);
+      if (!connection) {
+        idle = true;
+        return;
+      }
+      this.#pollDelay = MIN_POLL_DELAY_MS;
+      const [socketHandle, input, output] = connection;
       const local = socketHandle.localAddress
         ? nodeAddress(socketHandle.localAddress())
         : this.#address;
@@ -408,7 +420,16 @@ export class ServerBase extends EventEmitter {
         this.emit("error", failure);
       }
     } finally {
-      if (this.#listening) {
+      if (idle) {
+        const delay = this.#pollDelay;
+        this.#pollDelay = nextPollDelay(delay);
+        void wait!(delay).then(() => {
+          // The server may have closed, and even listened again, during the wait.
+          if (this.#bound?.socket === listener) {
+            this.#acceptOne();
+          }
+        });
+      } else if (this.#listening) {
         this.#scheduleAccept();
       }
     }

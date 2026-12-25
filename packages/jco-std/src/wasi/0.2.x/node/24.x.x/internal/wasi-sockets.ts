@@ -86,8 +86,8 @@ export interface WasiSocketsProvider {
   u64?: (value: number) => bigint;
   schedule?: (task: () => void | Promise<void>) => void;
   /**
-   * Suspend for `milliseconds` while other work in the component runs. With it, sockets poll for
-   * data instead of calling `blockingRead`, which stops the whole component until data arrives.
+   * Suspend for `milliseconds` while other work in the component runs. With it, `node:net` polls
+   * for data and connections. Blocking for either would stop the whole component until it arrives.
    */
   wait?: (milliseconds: number) => Promise<void>;
 }
@@ -110,6 +110,14 @@ export interface TcpConnectOptions {
   onAttempt?: (address: string, port: number, family: 4 | 6) => void;
   socket?: WasiTcpSocket;
   network?: WasiNetwork;
+}
+
+/** Bounds for polling an idle resource: responsive at first, cheap once it stays idle. */
+export const MIN_POLL_DELAY_MS = 1;
+const MAX_POLL_DELAY_MS = 16;
+
+export function nextPollDelay(delay: number): number {
+  return Math.min(delay * 2, MAX_POLL_DELAY_MS);
 }
 
 export function wasiU64(provider: WasiSocketsProvider, value: number): bigint {
@@ -476,26 +484,37 @@ export function listen(socket: WasiTcpSocket): void {
   finishPending(() => socket.finishListen!(), socket);
 }
 
-export function accept(socket: WasiTcpSocket): [WasiTcpSocket, WasiInputStream, WasiOutputStream] {
+type AcceptedConnection = [WasiTcpSocket, WasiInputStream, WasiOutputStream];
+
+/** Accept a connection that is already waiting, or return undefined without blocking. */
+export function tryAccept(socket: WasiTcpSocket): AcceptedConnection | undefined {
   if (!socket.accept) {
     throw unsupportedNodeApi(
       "net.Server",
       "the supplied wasi:sockets provider does not expose TCP accept operations",
     );
   }
+  try {
+    return socket.accept();
+  } catch (error) {
+    if (errorCode(error) !== "would-block") {
+      throw error;
+    }
+    return undefined;
+  }
+}
+
+export function accept(socket: WasiTcpSocket): AcceptedConnection {
   for (;;) {
+    const connection = tryAccept(socket);
+    if (connection) {
+      return connection;
+    }
+    const pollable = socket.subscribe();
     try {
-      return socket.accept();
-    } catch (error) {
-      if (errorCode(error) !== "would-block") {
-        throw error;
-      }
-      const pollable = socket.subscribe();
-      try {
-        pollable.block();
-      } finally {
-        dispose(pollable);
-      }
+      pollable.block();
+    } finally {
+      dispose(pollable);
     }
   }
 }
