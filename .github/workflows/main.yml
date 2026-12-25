@@ -943,7 +943,7 @@ jobs:
 
       # Unit tests of the components' Rust internals, run natively.
       - name: Test the WinterTC component crates
-        run: cargo test --locked -p jco-wintertc-crypto
+        run: cargo test --locked -p jco-wintertc-crypto -p wintertc-handles
 
       - name: Fetch the pinned WPT subset
         run: pnpm --filter '@bytecodealliance/jco-std' --fail-if-no-match run fetch:wpt
