@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 import { createServer, type AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
+import terminate from 'terminate/promise';
+
 type ResultsResponse = {
     results: Record<string, boolean>;
     error?: string;
@@ -59,11 +61,9 @@ async function main(): Promise<void> {
         }
         console.log(`WinterTC-style Web APIs passed: ${Object.keys(body.results).join(', ')}`);
     } finally {
-        if (child.exitCode === null) {
-            await new Promise<void>((resolve) => {
-                child.once('exit', () => resolve());
-                child.kill('SIGTERM');
-            });
+        // `jco serve` runs the server in a child process, which holds our pipes open.
+        if (child.pid !== undefined && child.exitCode === null) {
+            await terminate(child.pid, 'SIGTERM');
         }
     }
 }

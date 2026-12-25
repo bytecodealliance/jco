@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+import terminate from 'terminate/promise';
+
 type ResultsResponse = {
     results: Record<string, boolean>;
     error?: string;
@@ -53,8 +55,8 @@ async function main(): Promise<void> {
         }
         console.log(`Deno-hosted Web APIs passed: ${Object.keys(body.results).join(', ')}`);
     } finally {
-        child.kill('SIGTERM');
-        await child.status;
+        // `jco serve` runs the server in a child process, which holds our pipes open.
+        await Promise.all([terminate(child.pid, 'SIGTERM'), child.status]);
     }
 }
 
