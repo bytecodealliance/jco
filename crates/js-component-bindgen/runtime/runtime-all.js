@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.5
-// generated from commit 8c469c5162c1cb148626909cc4921805ac76b52c
+// generated from commit 0283f6ece18468322f64ae472664aae0dbd7644e
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -7,6 +7,7 @@ const CM_RUNTIME_API_VERSION = 1;
 //#endregion
 //#region runtime/intrinsics/resource-entry.js
 const RESOURCE_TABLE_FLAG = 1 << 30;
+const RESOURCE_TABLE_OWN = 2 ** 32;
 /** Read a live entry from this table. A hole can belong to another handle kind. */
 function checkedEntryValue(context, table, handle, scope) {
 	const value = table[handle * 2 + 1];
@@ -1807,7 +1808,6 @@ function taskCancel(_context, componentIdx) {
 
 //#endregion
 //#region runtime/intrinsics/resource.js
-const RESOURCE_TABLE_OWN = 2 ** 32;
 const MAX_HANDLE_INDEX = 2 ** 28 - 1;
 const tableGet = (context, table, handle) => {
 	const scope = table[handle * 2];
@@ -6525,12 +6525,15 @@ function defineAsyncSubtask() {
 		isResolved() {
 			return this.#state >= RETURNED;
 		}
-		addLender(handle) {
+		addLender(table, handle) {
 			DEBUG: debugLog("[AsyncSubtask#addLender()] args", { handle });
-			if (!handle || typeof handle.lends !== "number") throw new Error("missing/invalid lender handle [" + handle + "]");
-			if (this.#lenders === null || this.isResolved()) throw new Error("subtask has no lendors or has already been resolved");
-			handle.lends++;
-			this.#lenders.push(handle);
+			if (this.#lenders === null || this.isResolved()) throw new Error("subtask has no lenders or has already been resolved");
+			if (table[handle * 2 + 1] < RESOURCE_TABLE_OWN) return;
+			table[handle * 2]++;
+			this.#lenders.push({
+				table,
+				handle
+			});
 		}
 		deliverResolve() {
 			DEBUG: debugLog("[AsyncSubtask#deliverResolve()] args", {
@@ -6542,7 +6545,7 @@ function defineAsyncSubtask() {
 				resolveDelivered: this.resolveDelivered()
 			});
 			if (this.resolveDelivered() || !this.isResolved()) throw new Error("subtask cannot deliver resolution twice, and the subtask must be resolved");
-			for (const lender of this.#lenders) lender.lends--;
+			for (const { table, handle } of this.#lenders) table[handle * 2]--;
 			this.#lenders = null;
 		}
 		resolveDelivered() {
