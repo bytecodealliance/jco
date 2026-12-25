@@ -476,6 +476,13 @@ impl FunctionBindgen<'_> {
         !self.skip_fn_call_task_management && !self.sync_fast_path && !self.direct_sync_import
     }
 
+    /// Whether an import records the own handles it borrows as lenders of its subtask.
+    ///
+    /// Only an import that can suspend lets the guest run, and drop a handle, during the call.
+    fn lends_to_subtask(&self) -> bool {
+        self.task_managed() && (self.is_async || self.requires_async_porcelain)
+    }
+
     fn validate_task_management(&self) {
         if self.sync_fast_path {
             assert!(
@@ -2806,6 +2813,15 @@ impl Bindgen for FunctionBindgen<'_> {
 
                 let is_async = self.requires_async_porcelain || *async_;
 
+                // The subtask releases its lenders when its resolution is delivered.
+                if self.lends_to_subtask() && self.clear_resource_borrows {
+                    uwriteln!(
+                        self.src,
+                        "var _jcoLenders;
+                        if (_jcoLenders) for (const {{ table, handle }} of _jcoLenders) subtask?.addLender(table, handle);"
+                    );
+                }
+
                 // If we're async then we *know* that there is a result, even if the functoin doesn't have one
                 // at the CM level -- async functions always return
                 let fn_wasm_result_count = if func.result.is_none() { 0 } else { 1 };
@@ -3585,6 +3601,15 @@ impl Bindgen for FunctionBindgen<'_> {
                                     {rsc_table_remove};"
                                 );
                             }
+                        }
+
+                        // Canonical ABI `lift_borrow`: the lent handle cannot be dropped
+                        // until the call resolves. CallInterface adds it to the subtask.
+                        if !is_own && self.lends_to_subtask() {
+                            uwriteln!(
+                                self.src,
+                                "var _jcoLenders; (_jcoLenders ??= []).push({{ table: handleTable{tid}, handle: {handle} }});"
+                            );
                         }
 
                         // Borrow handles are tracked to release after the call by CallInterface.
