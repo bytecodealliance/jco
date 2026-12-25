@@ -221,6 +221,40 @@ test.concurrent('owned transfer removes the old handle and creates missing targe
     expect(resource.state.callBorrows).toEqual([]);
 });
 
+// https://github.com/bytecodealliance/jco/issues/2691
+test.concurrent('removing owned handles stops tracking their reps', () => {
+    const resource = createResource();
+    const from = table(0);
+    const to = table(1);
+    resource.state.handleTables[0] = from;
+    resource.state.handleTables[1] = to;
+    for (let rep = 0; rep < 10; rep++) {
+        const transferred = resource.transferOwn(resource.tableCreateOwn(from, rep), 0, 1);
+        expect([...from._createdReps]).toEqual([]);
+        expect([...to._createdReps]).toEqual([rep]);
+        resource.tableRemove(to, transferred);
+        expect([...to._createdReps]).toEqual([]);
+    }
+
+    // Removing a borrow leaves the owned handle of the same rep tracked.
+    resource.tableCreateOwn(to, 42);
+    resource.tableRemove(to, resource.tableCreateBorrow(to, 42, 7));
+    expect([...to._createdReps]).toEqual([42]);
+});
+
+test.concurrent('a recycled rep is borrowed through a handle after its previous owner drops it', () => {
+    const resource = createResource();
+    const from = table(0);
+    const to = table(1);
+    resource.state.handleTables[0] = from;
+    resource.state.handleTables[1] = to;
+    resource.tableRemove(to, resource.transferOwn(resource.tableCreateOwn(from, 42), 0, 1));
+    const borrowed = resource.transferBorrow(resource.tableCreateOwn(from, 42), 0, 1);
+    expect(borrowed).not.toBe(42);
+    expect(resource.tableGet(to, borrowed)).toEqual({ rep: 42, own: false, scope: resource.state.scopeId });
+    expect(resource.state.callBorrows).toEqual([{ rid: 1, handle: borrowed }]);
+});
+
 test.concurrent('borrow transfer observes replaced call lists and the live synchronous scope', () => {
     const resource = createResource();
     const from = table();
