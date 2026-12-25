@@ -1,5 +1,5 @@
-// @bytecodealliance/jco-cm-runtime@0.0.3
-// generated from commit 6c27b3dbf303abdaa5126bd3e2124cf0066e1382
+// @bytecodealliance/jco-cm-runtime@0.0.5
+// generated from commit 829e8c077e00a6730fb17e1a44ff288e055e745c
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -10539,10 +10539,17 @@ function initializeStreamEndClass(_context) {
 				dropAfterCopy
 			});
 			let injectedWritePromise;
-			if (injectHostWrite) injectedWritePromise = this.#hostInjectFn({
-				count,
-				componentIdx
-			});
+			if (injectHostWrite) {
+				injectedWritePromise = this.#hostInjectFn({
+					count,
+					componentIdx
+				});
+				if (!isAsync) injectedWritePromise = injectedWritePromise.catch(() => {
+					this.resetPendingBufferMeta();
+					this.notifyDropped();
+					return () => {};
+				});
+			}
 			const finishCopy = () => {
 				const event = this.getPendingEvent();
 				if (!event) throw new Error("unexpectedly missing pending event");
