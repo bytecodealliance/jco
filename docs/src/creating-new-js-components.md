@@ -211,4 +211,43 @@ Rolldown uses the nearest `tsconfig.json` for TypeScript entries unless the supp
 an explicit `tsconfig` setting. TSX follows the JSX mode and runtime configured by that project. Any JSX runtime
 introduced by the transform must be resolvable and compatible with the component environment.
 
+### Supplying imports from bundled modules
+
+Use `--map <specifier>=<module>` to bundle a module in place of a component import. The import is left out of the
+built component, so the host does not have to provide it. For example, a component that uses `node:dns` normally
+imports `jco:node/dns`, which a host that only implements WASI does not supply:
+
+```console
+jco componentize app.js --bundle --wit wit -o component.wasm \
+    --map 'jco:node/dns@0.1.0=./providers/dns.js'
+```
+
+Any import can be mapped, not just those of Node builtins. Keys and targets have the same syntax as
+[`jco transpile --map`](./transpiling.md#map-configuration), including `*` wildcards and `#` members. Relative
+modules are resolved from the working directory, and package names from the entry module.
+
+- A module exports what the interface declares, with the names and values
+  [a guest sees for an import](./advanced/wit-type-representations.md). To return the error of a `result`, throw it.
+  Export every function that the bundled code refers to, even if it only throws.
+- A module can import other interfaces, such as `wasi:clocks/monotonic-clock`. Declare those in your WIT world.
+- A module can also import the interface it is mapped to, in order to wrap the host's implementation. The component
+  then keeps that import.
+- Your WIT files keep the mapped import. Only the world that the component is built against leaves it out.
+
+> [!NOTE]
+> `--map` requires bundling, and is not available with `--script-only` or the Perry backend.
+
+The hosts of some Node capabilities call back into the component through a `jco:node/<name>-callbacks` export. Mapping
+such a capability also removes that export. Its module makes the calls itself, through an object that Jco provides:
+
+| Capability | Callbacks |
+| --- | --- |
+| `jco:node/dgram` | `import { dgramCallbacks } from "jco:node-dgram-callbacks"` |
+| `jco:node/http` | `import { httpCallbacks } from "jco:node-http-callbacks"` |
+| `jco:node/http2` | `import { http2Callbacks } from "jco:node-http2-callbacks"` |
+| `jco:node/inspector` | `import { inspectorCallbacks } from "jco:node-inspector-callbacks"` |
+| `jco:node/timers` | `import { timersCallbacks } from "jco:node-timer-callbacks"` |
+| `jco:node/tls` | `import { tlsCallbacks } from "jco:node-tls-callbacks"` |
+| `jco:node/worker-threads` | `import { workerThreadsCallbacks } from "jco:node-worker-threads-callbacks"` |
+
 [rolldown-config-docs]: https://rolldown.rs/apis/cli#configuration-files
