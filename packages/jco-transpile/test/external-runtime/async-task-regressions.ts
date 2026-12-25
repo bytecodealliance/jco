@@ -27,7 +27,7 @@ const COMPONENT = `(component
 )`;
 
 interface Subtask {
-    readonly addLender: (handle: { lends: number }) => void;
+    readonly addLender: (table: number[], handle: number) => void;
     readonly onStart: () => void;
     readonly onResolve: (value: unknown) => void;
     readonly deliverResolve: () => void;
@@ -153,21 +153,22 @@ test.concurrent(`generated subtask lowers into registered memory`, async () => {
     });
 });
 
-test.concurrent(`generated subtask tracks its first lender`, async () => {
+test.concurrent(`generated subtask counts its lenders until resolution`, async () => {
     await withProbe((probe) => {
         const { task: parent } = probe.createTask({ componentIdx: 0 });
         const subtask = parent.createSubtask({ componentIdx: 0, isAsync: true });
-        const lender = { lends: 0 };
-        expect(() => subtask.addLender(null as never)).toThrow('missing/invalid lender handle');
-        expect(() => subtask.addLender({ lends: 'invalid' } as never)).toThrow('missing/invalid lender handle');
-        subtask.addLender(lender);
-        assert.strictEqual(lender.lends, 1);
+        // Handle 1 owns rep 7. Handle 2 borrows rep 7 in task scope 5, which is not a lend count.
+        const table = [0, 0, 0, 7 + 2 ** 32, 5, 7];
+        subtask.addLender(table, 1);
+        subtask.addLender(table, 1);
+        subtask.addLender(table, 2);
+        assert.deepEqual(table, [0, 0, 2, 7 + 2 ** 32, 5, 7]);
         subtask.onStart();
         subtask.onResolve(42);
-        expect(() => subtask.addLender(lender)).toThrow('already been resolved');
+        expect(() => subtask.addLender(table, 1)).toThrow('already been resolved');
         subtask.deliverResolve();
-        assert.strictEqual(lender.lends, 0);
-        expect(() => subtask.addLender(lender)).toThrow('already been resolved');
+        assert.deepEqual(table, [0, 0, 0, 7 + 2 ** 32, 5, 7]);
+        expect(() => subtask.addLender(table, 1)).toThrow('already been resolved');
         subtask.drop();
         parent.resolve([]);
         parent.exit({ skipExclusiveLockCheck: true });

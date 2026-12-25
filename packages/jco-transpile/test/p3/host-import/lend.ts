@@ -2,8 +2,8 @@ import { join } from 'node:path';
 
 import { assert, expect, suite, test } from 'vitest';
 
-import { P3_COMPONENT_FIXTURES_DIR } from '../common.js';
-import { setupAsyncTest } from '../helpers.js';
+import { P3_COMPONENT_FIXTURES_DIR } from '../../common.js';
+import { setupAsyncTest } from '../../helpers.js';
 
 // Canonical ABI `lift_borrow` lends the handle to the subtask, and `resource.drop`
 // traps on a lent handle until the resolution of the subtask is delivered.
@@ -21,7 +21,7 @@ suite('handles lent to async host imports', () => {
             const { instance, cleanup } = await setupAsyncTest({
                 component: {
                     name: 'host-import-lend',
-                    path: join(P3_COMPONENT_FIXTURES_DIR, 'host-import-lend.wat'),
+                    path: join(P3_COMPONENT_FIXTURES_DIR, 'host-import/lend.wat'),
                     imports: {
                         'test:lend/host': { Thing, make: () => new Thing(), useOne: use, useList: use },
                     },
