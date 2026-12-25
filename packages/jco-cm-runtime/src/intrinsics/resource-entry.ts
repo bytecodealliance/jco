@@ -1,6 +1,8 @@
 import type { ResourceTable, ResourceTableGetContext } from '../runtime.js';
 
 export const RESOURCE_TABLE_FLAG = 1 << 30;
+// An owned entry stores its u32 rep plus this offset.
+export const RESOURCE_TABLE_OWN = 2 ** 32;
 
 /** Read a live entry from this table. A hole can belong to another handle kind. */
 export function checkedEntryValue(

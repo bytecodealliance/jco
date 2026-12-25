@@ -1465,8 +1465,10 @@ export interface AsyncSubtaskOptions extends CreateSubtaskOptions {
     target?: unknown;
 }
 
+/** An own handle that is lent to a subtask until the subtask's resolution is delivered. */
 export interface SubtaskLender {
-    lends: number;
+    table: ResourceTable;
+    handle: number;
 }
 
 export interface AsyncThreadOptions {
@@ -1676,7 +1678,7 @@ export interface AsyncSubtask {
     readonly isReturned: () => boolean;
     readonly getCallMetadata: () => TaskCallMetadata;
     readonly isResolved: () => boolean;
-    readonly addLender: (lender: SubtaskLender) => void;
+    readonly addLender: (table: ResourceTable, handle: number) => void;
     readonly deliverResolve: () => void;
     readonly resolveDelivered: () => boolean;
     readonly drop: () => void;

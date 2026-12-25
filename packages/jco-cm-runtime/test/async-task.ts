@@ -615,15 +615,20 @@ test.concurrent('subtask resolution accounts for lenders exactly once and uses t
         const rep = sub.ensureHandle();
         expect(sub.ensureHandle()).toBe(rep);
         expect(s.component.getOrCreateAsyncState(0).handles.get(rep)).toBe(sub);
-        const lender = { lends: 0 };
-        sub.addLender(lender);
-        expect(lender.lends).toBe(1);
+        // Handle 1 owns rep 7. Handle 2 borrows rep 7 in task scope 5.
+        const table = Object.assign([0, 0, 0, 7 + 2 ** 32, 5, 7], { _createdReps: new Set<number>() });
+        sub.addLender(table, 1);
+        sub.addLender(table, 1);
+        sub.addLender(table, 2);
+        expect(table[2]).toBe(2);
+        expect(table[4]).toBe(5);
         sub.onStart();
         sub.onResolve(42);
         expect(sub.getResult()).toBe(42);
-        expect(() => sub.addLender(lender)).toThrow('already been resolved');
+        expect(() => sub.addLender(table, 1)).toThrow('already been resolved');
         sub.deliverResolve();
-        expect(lender.lends).toBe(0);
+        expect(table[2]).toBe(0);
+        expect(table[4]).toBe(5);
         expect(() => sub.deliverResolve()).toThrow('cannot deliver resolution twice');
         s.asyncTask.subtaskDrop(0, rep);
         expect(s.component.getOrCreateAsyncState(0).handles.get(rep)).toBeUndefined();
