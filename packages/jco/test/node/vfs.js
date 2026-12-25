@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, writeFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, test, vi } from "vitest";
+import { componentWit } from "@bytecodealliance/jco-transpile/wasm-tools";
 import { WASIShim } from "@bytecodealliance/preview2-shim/instantiation";
 import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import { VFS_WIT_REQUIREMENT, VFS_WASI_FILESYSTEM_WIT_REQUIREMENTS } from "../../src/node-wit.js";
@@ -124,6 +125,12 @@ describe.skipIf(!hasJspi)("node:vfs components", () => {
                     const world = await readFile(join(wit, "component.wit"), "utf8");
                     for (const requirement of requirements) {
                         expect(world).toContain(`import ${requirement.witImport};`);
+                    }
+                    if (backend === "quickjs" && via === "wasi-filesystem") {
+                        // A component that only uses files must run on a plain WASI host.
+                        const component = await componentWit(await readFile(componentPath));
+                        expect(component).toContain("import wasi:filesystem/preopens@0.2.12;");
+                        expect(component).not.toContain("jco:node/");
                     }
                 }, 600_000);
 

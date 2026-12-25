@@ -19,6 +19,24 @@ const ERROR_GLOBALS_SPECIFIER = "jco:node-error-globals";
 
 const ERROR_GLOBALS_MODULE = `${VIRTUAL_PREFIX}error-globals`;
 
+/**
+ * Packages behind Jco's own adapters.
+ *
+ * They mention `console`, timers, `process` and `AbortSignal` on paths a component may never
+ * reach, such as warnings, so a mention there does not show that the component needs the host.
+ */
+const RUNTIME_PACKAGES =
+    /[\\/](?:jco-std|unenv|abort-controller|event-target-shim|minimatch|readable-stream|web-streams-polyfill)[\\/]/;
+
+/** Runtime modules whose console output is only diagnostics or the portable `process` stdio. */
+const OPTIONAL_CONSOLE_IMPORTERS = /[\\/](?:unenv|event-target-shim)[\\/]/;
+
+/** Runtime modules that need timers only for `AbortSignal.timeout()` or unused fallbacks. */
+const OPTIONAL_TIMER_IMPORTERS = /[\\/]unenv[\\/]|[\\/]jco-std[\\/].*[\\/]abort-fallback\.[jt]s$/;
+
+/** The jco-std module whose `fetch` fallback imports `node:http` beside Web globals that do not. */
+const WEB_GLOBALS_MODULE = /[\\/]jco-std[\\/].*[\\/]web-globals\.[jt]s$/;
+
 const NODE_ERROR_GLOBAL_NAMES = [
     "AggregateError",
     "DOMException",
@@ -65,15 +83,23 @@ export function nodeGlobals(options: NodeGlobalsOptions = {}): Record<string, [m
                       "Headers",
                       "Response",
                       "Request",
-                      "fetch",
                   ].map((name) => [name, ["jco:web-globals", name] as [string, string]]),
               )
             : {}),
+        ...(options.webGlobals ? { fetch: ["jco:fetch-globals", "fetch"] as [string, string] } : {}),
         ...nodeErrorGlobals(options),
         AbortController: [options.abortGlobalsModule ?? ABORT_GLOBALS_SPECIFIER, "AbortController"],
-        AbortSignal: [options.abortGlobalsModule ?? ABORT_GLOBALS_SPECIFIER, "AbortSignal"],
+        AbortSignal: [
+            options.abortGlobalsModule ??
+                (options.webGlobals ? "jco:abort-signal-host-globals" : ABORT_GLOBALS_SPECIFIER),
+            "AbortSignal",
+        ],
         Buffer: [options.bufferModule ?? "node:buffer", "Buffer"],
-        process: [options.processModule ?? "jco:node-process-globals", "default"],
+        process: [
+            options.processModule ??
+                (options.webGlobals ? "jco:node-process-host-globals" : "jco:node-process-globals"),
+            "default",
+        ],
         setImmediate: [options.timersModule ?? "node:timers", "setImmediate"],
         clearImmediate: [options.timersModule ?? "node:timers", "clearImmediate"],
         TextEncoder: ["jco:text-encoding", "TextEncoder"],
@@ -88,20 +114,11 @@ export function nodeGlobals(options: NodeGlobalsOptions = {}): Record<string, [m
     };
 }
 
-export function createGlobalsBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
-    return composeBuiltins([
-        virtualBuiltin(
-            "jco:web-globals",
-            `${VIRTUAL_PREFIX}web-globals`,
-            () => `export * from ${JSON.stringify(stdModule(undefined, "web-globals"))};`,
-        ),
-        virtualBuiltin("jco:global-this", `${VIRTUAL_PREFIX}global-this`, () => "export default globalThis;"),
-        virtualBuiltin(
-            "jco:timer-globals",
-            `${VIRTUAL_PREFIX}timer-globals`,
-            () => `
-import timers from "node:timers";
-import { captureAll, withCaptured } from ${JSON.stringify(stdModule(undefined, "async-hooks/context"))};
+/** Source of the timer globals. They read the scheduler when called, so it may be linked later. */
+function timerGlobals(timersModule: string, contextModule: string): string {
+    return `
+import timers from ${JSON.stringify(timersModule)};
+import { captureAll, withCaptured } from ${JSON.stringify(contextModule)};
 const scoped = timer => function(callback, ...args) {
     const captured = captureAll();
     return timer(function(...values) { return withCaptured(captured, () => Reflect.apply(callback, this, values)); }, ...args);
@@ -110,7 +127,91 @@ export const setTimeout = scoped(globalThis.setTimeout?.bind(globalThis) ?? time
 export const clearTimeout = globalThis.clearTimeout?.bind(globalThis) ?? timers.clearTimeout;
 export const setInterval = scoped(globalThis.setInterval?.bind(globalThis) ?? timers.setInterval);
 export const clearInterval = globalThis.clearInterval?.bind(globalThis) ?? timers.clearInterval;
+`;
+}
+
+export function createGlobalsBuiltin({ options, stdModule }: BuiltinContext): BuiltinAdapter {
+    return composeBuiltins([
+        // References from Jco's own runtime use a host capability only if the component links it.
+        {
+            resolveId(id, importer = "") {
+                if (id === "jco:console-host-globals" && OPTIONAL_CONSOLE_IMPORTERS.test(importer)) {
+                    return `${VIRTUAL_PREFIX}console-optional-globals`;
+                }
+                if (id === "jco:timer-globals" && options.hostTaskTimers && OPTIONAL_TIMER_IMPORTERS.test(importer)) {
+                    return `${VIRTUAL_PREFIX}timer-optional-globals`;
+                }
+                if (id === "node:http" && WEB_GLOBALS_MODULE.test(importer)) {
+                    return `${VIRTUAL_PREFIX}http-optional`;
+                }
+                if (RUNTIME_PACKAGES.test(importer)) {
+                    if (id === "jco:abort-signal-host-globals") {
+                        return ABORT_GLOBALS_MODULE;
+                    }
+                    if (id === "jco:node-process-host-globals") {
+                        return `${VIRTUAL_PREFIX}process-globals`;
+                    }
+                }
+                return null;
+            },
+            load(id) {
+                if (id === `${VIRTUAL_PREFIX}console-optional-globals`) {
+                    return `
+import { linked } from "jco:host-registry";
+const forward = name => (...args) => (globalThis.console ?? linked.console)?.[name](...args);
+export default { error: forward("error"), log: forward("log"), warn: forward("warn") };
+`;
+                }
+                if (id === `${VIRTUAL_PREFIX}http-optional`) {
+                    return `
+import { linked } from "jco:host-registry";
+export default { request: (...args) => linked.http.request(...args) };
+`;
+                }
+                return id === `${VIRTUAL_PREFIX}timer-optional-globals`
+                    ? timerGlobals(
+                          stdModule(options.timersModule, "timers"),
+                          stdModule(undefined, "async-hooks/context"),
+                      )
+                    : null;
+            },
+        },
+        virtualBuiltin(
+            "jco:host-registry",
+            `${VIRTUAL_PREFIX}host-registry`,
+            () => "export const linked = { console: undefined, http: undefined };",
+        ),
+        // AbortSignal.timeout() needs a timer.
+        virtualBuiltin(
+            "jco:abort-signal-host-globals",
+            `${VIRTUAL_PREFIX}abort-signal-host-globals`,
+            () => `import "node:timers"; export { AbortSignal } from ${JSON.stringify(ABORT_GLOBALS_SPECIFIER)};`,
+        ),
+        // The portable process.stdout and process.stderr write to the console.
+        virtualBuiltin(
+            "jco:node-process-host-globals",
+            `${VIRTUAL_PREFIX}process-host-globals`,
+            () => `import "jco:console-host-globals"; export { default } from "jco:node-process-globals";`,
+        ),
+        virtualBuiltin(
+            "jco:web-globals",
+            `${VIRTUAL_PREFIX}web-globals`,
+            () => `export * from ${JSON.stringify(stdModule(undefined, "web-globals"))};`,
+        ),
+        // Only fetch needs node:http, so only a reference to fetch links it.
+        virtualBuiltin(
+            "jco:fetch-globals",
+            `${VIRTUAL_PREFIX}fetch-globals`,
+            () => `
+import http from "node:http";
+import { linked } from "jco:host-registry";
+linked.http = http;
+export { fetch } from ${JSON.stringify(stdModule(undefined, "web-globals"))};
 `,
+        ),
+        virtualBuiltin("jco:global-this", `${VIRTUAL_PREFIX}global-this`, () => "export default globalThis;"),
+        virtualBuiltin("jco:timer-globals", `${VIRTUAL_PREFIX}timer-globals`, () =>
+            timerGlobals("node:timers", stdModule(undefined, "async-hooks/context")),
         ),
         virtualBuiltin(
             "jco:console-globals",
@@ -127,7 +228,12 @@ export const clearInterval = globalThis.clearInterval?.bind(globalThis) ?? timer
             },
             load(id) {
                 return id === `${VIRTUAL_PREFIX}console-host-globals`
-                    ? `import fallback from ${JSON.stringify(stdModule(options.consoleModule, "console"))}; export default globalThis.console ?? fallback;`
+                    ? `
+import fallback from ${JSON.stringify(stdModule(options.consoleModule, "console"))};
+import { linked } from "jco:host-registry";
+linked.console = fallback;
+export default globalThis.console ?? fallback;
+`
                     : null;
             },
         },
