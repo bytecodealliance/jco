@@ -11,11 +11,13 @@ import type {
     TaskCallMetadata,
     AsyncSubtaskOptions,
     ComponentWaitableSet,
+    ResourceTable,
 } from '../../runtime.js';
 import { debugLog } from '../core/debug.js';
 import { isPromiseLike } from '../core/promises.js';
 import { disposeHostValue, lookupMemories } from '../core.js';
 import { getOrCreateAsyncState } from '../component.js';
+import { RESOURCE_TABLE_OWN } from '../resource-entry.js';
 
 // Canonical subtask state codes are fixed across stores and providers.
 const STARTING = 0;
@@ -414,16 +416,18 @@ function defineAsyncSubtask() {
             // Every terminal state follows STARTING and STARTED in the state enum.
             return this.#state >= RETURNED;
         }
-        addLender(handle: SubtaskLender) {
+        // Keep an own handle alive until the resolution of the subtask is delivered.
+        addLender(table: ResourceTable, handle: number) {
             DEBUG: debugLog('[AsyncSubtask#addLender()] args', { handle });
-            if (!handle || typeof handle.lends !== 'number') {
-                throw new Error('missing/invalid lender handle [' + handle + ']');
-            }
             if (this.#lenders === null || this.isResolved()) {
-                throw new Error('subtask has no lendors or has already been resolved');
+                throw new Error('subtask has no lenders or has already been resolved');
             }
-            handle.lends++;
-            this.#lenders!.push(handle);
+            // The scope slot of a borrow handle holds its task scope, not a lend count.
+            if (table[handle * 2 + 1] < RESOURCE_TABLE_OWN) {
+                return;
+            }
+            table[handle * 2]++;
+            this.#lenders!.push({ table, handle });
         }
         deliverResolve() {
             DEBUG: debugLog('[AsyncSubtask#deliverResolve()] args', {
@@ -438,8 +442,8 @@ function defineAsyncSubtask() {
             if (cannotDeliverResolve) {
                 throw new Error('subtask cannot deliver resolution twice, and the subtask must be resolved');
             }
-            for (const lender of this.#lenders!) {
-                lender.lends--;
+            for (const { table, handle } of this.#lenders!) {
+                table[handle * 2]--;
             }
             this.#lenders = null;
         }

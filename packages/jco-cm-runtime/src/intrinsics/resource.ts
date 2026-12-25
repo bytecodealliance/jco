@@ -1,11 +1,10 @@
-import { checkedEntryValue, RESOURCE_TABLE_FLAG } from './resource-entry.js';
+import { checkedEntryValue, RESOURCE_TABLE_FLAG, RESOURCE_TABLE_OWN } from './resource-entry.js';
 import { readTaskRegister, withCurrentTaskMeta } from './task-context.js';
 import { getCurrentTask, createNewCurrentImplicitThread } from './async-task/task-operations.js';
 import type { ResourceModule, ResourceHandleTables, ResourceTable } from '../runtime.js';
 
 // Bit 30 of a scope marks a freed entry. An owned entry stores its u32 rep plus 2 ** 32.
 // Handle `h` lives at `[h * 2, h * 2 + 1]`: `h << 1` would wrap at 2 ** 31 and alias a live entry.
-const RESOURCE_TABLE_OWN = 2 ** 32;
 // Canonical ABI `Table.MAX_LENGTH`: `Table.add` traps rather than use a higher index.
 const MAX_HANDLE_INDEX = 2 ** 28 - 1;
 
