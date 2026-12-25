@@ -11,7 +11,7 @@ const http2Host = createHttp2Host(() => component.http2Callbacks);
 component = await instantiate(undefined, {
     ...new WASIShim().getImportObject(),
     'jco:node/http2@0.1.0': http2Host,
-    'jco:node/tls@0.1.0': tlsHost,
+    'jco:node/tls': tlsHost,
     'wasi:tls/types': wasiTlsHost,
 });
 
