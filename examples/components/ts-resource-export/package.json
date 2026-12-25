@@ -22,7 +22,9 @@
     "@bytecodealliance/preview2-shim": "^0.32.0",
     "@rollup/plugin-node-resolve": "^16.0.1",
     "@rollup/plugin-typescript": "^12.1.4",
+    "@types/node": "^24.12.4",
     "rollup": "^4.61.1",
+    "tslib": "^2.8.1",
     "typescript": "^5.9.2"
   }
 }
