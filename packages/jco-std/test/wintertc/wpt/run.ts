@@ -201,11 +201,14 @@ export function discoverTests(area: WptArea): WptTest[] {
   const tests: WptTest[] = [];
   for (const file of roots.flatMap(listAnyJs)) {
     const path = relative(WPT_ROOT, file).split(sep).join("/");
+    const base = path.slice(area.root.length + 1);
+    if (area.exclude?.some((sub) => base.startsWith(`${sub}/`))) {
+      continue;
+    }
     const meta = parseMeta(readFileSync(file, "utf8"));
     if (!scopeApplies(meta.globals)) {
       continue;
     }
-    const base = path.slice(area.root.length + 1);
     const scripts = [...meta.scripts.map((script) => resolveInclude(script, path)), path];
     const timeoutMs = meta.long ? LONG_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
     for (const variant of meta.variants.length ? meta.variants : [""]) {
@@ -440,18 +443,48 @@ export interface Mismatch {
 }
 
 /**
+ * Whether an expected failure covers a failing name.
+ *
+ * @param expected - The exact name, or the pattern.
+ * @param name - A subtest name or {@link HARNESS_STATUS}, which only its exact name covers.
+ * @returns True if it does.
+ */
+function covers(expected: string | RegExp, name: string): boolean {
+  if (typeof expected === "string") {
+    return expected === name;
+  }
+  // `search`, unlike `test`, ignores the `lastIndex` of a pattern with the `g` flag.
+  return name !== HARNESS_STATUS && name.search(expected) !== -1;
+}
+
+/**
  * Compare a result with its expectation.
  *
  * @param result - The result.
  * @param expectation - The expectation.
- * @returns Failures not listed, and listed failures that did not fail (passed or no longer exist).
+ * @returns Failures not listed, and listed failures that did not fail: names that passed or no
+ *   longer exist, passing subtests that a pattern matches, and patterns that match nothing.
  */
 export function compare(result: FileResult, expectation: TestFileExpectation): Mismatch {
   const failing = new Set(failingNames(result));
-  const expected = new Set(expectation.expectedFailures ?? []);
+  const passing = result.subtests.map(({ name }) => name).filter((name) => !failing.has(name));
+  const expected = expectation.expectedFailures ?? [];
+  const names = new Set(expected.filter((entry) => typeof entry === "string"));
+  const patterns = expected.filter((entry) => typeof entry !== "string");
+
+  const unexpectedPasses = new Set([...names].filter((name) => !failing.has(name)));
+  for (const pattern of patterns) {
+    const passed = passing.filter((name) => covers(pattern, name));
+    passed.forEach((name) => unexpectedPasses.add(name));
+    if (!passed.length && ![...failing].some((name) => covers(pattern, name))) {
+      unexpectedPasses.add(String(pattern));
+    }
+  }
   return {
-    unexpectedFailures: [...failing].filter((name) => !expected.has(name)),
-    unexpectedPasses: [...expected].filter((name) => !failing.has(name)),
+    unexpectedFailures: [...failing].filter(
+      (name) => !names.has(name) && !patterns.some((pattern) => covers(pattern, name)),
+    ),
+    unexpectedPasses: [...unexpectedPasses],
   };
 }
 
@@ -476,7 +509,7 @@ export function describeMismatch(result: FileResult, mismatch: Mismatch): string
     }
   }
   if (mismatch.unexpectedPasses.length) {
-    lines.push("Unexpected passes (remove from expectedFailures):");
+    lines.push("Unexpected passes (remove from expectedFailures, or narrow its patterns):");
     for (const name of mismatch.unexpectedPasses) {
       lines.push(`  - ${JSON.stringify(name)}`);
     }
@@ -513,7 +546,8 @@ export function summarize(result: FileResult): SummaryEntry {
 }
 
 /**
- * Compute the regenerated expectation for one test.
+ * Compute the regenerated expectation for one test. Patterns that still hold are kept, and failures
+ * they don't cover are listed by name.
  *
  * @param previous - The current entry, if any.
  * @param result - The result, or undefined if the test was not run.
@@ -540,7 +574,15 @@ export function regenerate(
     entry.comment = "needs triage";
   }
   if (failures.length) {
-    entry.expectedFailures = failures;
+    const patterns = (previous?.expectedFailures ?? []).filter(
+      (expected) =>
+        typeof expected !== "string" &&
+        !compare(result, { expectedFailures: [expected] }).unexpectedPasses.length,
+    );
+    entry.expectedFailures = [
+      ...patterns,
+      ...failures.filter((name) => !patterns.some((pattern) => covers(pattern, name))),
+    ];
   }
   return entry;
 }
@@ -570,8 +612,10 @@ export function renderExpectations(area: WptArea, expectations: AreaExpectations
     }
     if (entry.expectedFailures?.length) {
       fields.push("    expectedFailures: [");
-      for (const name of entry.expectedFailures) {
-        fields.push(`      ${JSON.stringify(name)},`);
+      for (const expected of entry.expectedFailures) {
+        fields.push(
+          `      ${typeof expected === "string" ? JSON.stringify(expected) : String(expected)},`,
+        );
       }
       fields.push("    ],");
     }

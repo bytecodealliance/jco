@@ -13,6 +13,14 @@
  * "something.any.js": { comment: "not implemented yet", skipAllTests: true },
  * ```
  *
+ * When one cause fails many subtests, `expectedFailures` takes a pattern instead of every name:
+ *
+ * ```ts
+ * "importKey.any.js": { comment: "no ECDH", expectedFailures: [/ECDH/] },
+ * ```
+ *
+ * This is as strict as listing the names: every subtest the pattern matches has to fail.
+ *
  * The vitest run fails on unexpected failures, on unexpected passes and on tests missing from the
  * expectation file, so the files always describe the current state.
  *
@@ -35,6 +43,8 @@
  *   mentions none) are not all installed by the component becomes `skipAllTests` with the comment
  *   "not implemented yet"; the others are run and their failures recorded. `skipAllTests` entries
  *   with any other comment, and existing comments, are kept; new failures get "needs triage".
+ *   Patterns are kept while every subtest they match fails; otherwise the failures are listed by
+ *   name, to be covered by a narrower pattern.
  *   An update run writes nothing, and fails, if a component fails to build, or if an area that
  *   has running tests would have none left (every test "not implemented yet"); set
  *   `WPT_UPDATE_FORCE=1` as well to accept the latter.

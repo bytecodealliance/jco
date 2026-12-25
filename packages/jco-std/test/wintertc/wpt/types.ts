@@ -7,10 +7,12 @@ export interface TestFileExpectation {
   /** Why the file is skipped or has failures. Required in practice whenever anything is expected to fail. */
   comment?: string;
   /**
-   * Subtest names expected to fail. A file-level problem (a script that throws while loading, a
-   * harness error or timeout) is listed as {@link HARNESS_STATUS}.
+   * Subtests expected to fail: exact names, or patterns for large groups that fail for one reason.
+   * Every subtest a pattern matches has to fail, and it has to match at least one. A file-level
+   * problem (a script that throws while loading, a harness error or timeout) is listed as
+   * {@link HARNESS_STATUS}, which patterns never match.
    */
-  expectedFailures?: string[];
+  expectedFailures?: (string | RegExp)[];
   /** Don't run the file at all. */
   skipAllTests?: boolean;
 }
@@ -32,6 +34,8 @@ export interface WptArea {
   root: string;
   /** Subdirectories of `root` to run (default: all of it). */
   include?: string[];
+  /** Subdirectories of `root` not to run, such as drafts outside WinterTC's scope. */
+  exclude?: string[];
   /**
    * Globals the area cannot do without. If any is missing from the adapter, update mode marks the
    * area's files {@link NOT_IMPLEMENTED}.
