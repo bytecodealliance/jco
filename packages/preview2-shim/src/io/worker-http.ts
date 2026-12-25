@@ -35,6 +35,62 @@ function getHttps(): typeof import("node:https") {
     return (httpsModule ??= require("node:https"));
 }
 
+const DEFAULT_HTTP_TIMEOUT_NS = 600_000_000_000n;
+
+/** Largest delay `setTimeout` accepts; larger values fire immediately. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
+
+function timerDelayMs(durationNs: bigint): number {
+    return Math.min(Number(durationNs / 1_000_000n), MAX_TIMER_DELAY_MS);
+}
+
+/**
+ * Fail a response body that stalls.
+ *
+ * The timer only runs while the body has no buffered bytes, so a guest that is
+ * slow to read what has already arrived does not time out.
+ *
+ * @param res - response whose body is watched
+ * @param firstByteMs - time allowed for the first bytes of the body
+ * @param betweenBytesMs - time allowed for each later wait
+ */
+function enforceBodyTimeouts(
+    res: IncomingMessage,
+    firstByteMs: number,
+    betweenBytesMs: number,
+): void {
+    let timer: NodeJS.Timeout | undefined;
+    const stop = () => clearTimeout(timer);
+    const start = (delayMs: number) => {
+        stop();
+        timer = setTimeout(() => {
+            res.destroy(new Error("between-bytes-timeout"));
+        }, delayMs);
+    };
+    // The "readable" listener must come first: it keeps "data" from switching
+    // the stream to flowing mode, so "data" only reports reads by the guest.
+    res.on("readable", stop);
+    res.on("data", () => {
+        if (res.readableLength === 0 && !res.complete) {
+            start(betweenBytesMs);
+        }
+    });
+    res.once("close", stop);
+    start(firstByteMs);
+}
+
+/**
+ * Close the connection of a response body dropped before its end, since nothing
+ * will read the rest. Server requests share their socket with the response, so
+ * they are left open.
+ */
+export function releaseHttpInputStream(message: IncomingMessage): void {
+    const isResponse = typeof message.statusCode === "number";
+    if (isResponse && !message.readableEnded) {
+        message.destroy();
+    }
+}
+
 const servers = new Map();
 
 let responseCnt = 0;
@@ -183,14 +239,13 @@ export async function createHttpRequest(
             req.once("close", () => reject);
             req.once("error", reject);
         });
-        if (firstByteTimeout) {
-            res.setTimeout(Number(firstByteTimeout / 1_000_000n));
-        }
-        if (betweenBytesTimeout) {
-            res.once("readable", () => {
-                res.setTimeout(Number(betweenBytesTimeout / 1_000_000n));
-            });
-        }
+        // The connect timeout set on the socket must not apply to the body.
+        res.socket?.setTimeout(0);
+        const betweenBytesMs = timerDelayMs(betweenBytesTimeout ?? DEFAULT_HTTP_TIMEOUT_NS);
+        const firstByteMs = firstByteTimeout
+            ? Math.min(timerDelayMs(firstByteTimeout), betweenBytesMs)
+            : betweenBytesMs;
+        enforceBodyTimeouts(res, firstByteMs, betweenBytesMs);
         const bodyStreamId = createReadableStream(res);
         return {
             status: res.statusCode,

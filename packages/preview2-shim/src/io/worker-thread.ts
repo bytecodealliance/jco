@@ -8,6 +8,7 @@ import { checkWorkerPollId } from "./ready-pollables.js";
 import {
     clearOutgoingResponse,
     createHttpRequest,
+    releaseHttpInputStream,
     setOutgoingResponse,
     startHttpServer,
     stopHttpServer,
@@ -760,6 +761,9 @@ function handle(call, id, payload) {
             streams.delete(id);
             if (stream.fileResourceId) {
                 return releaseFileResource(stream.fileResourceId);
+            }
+            if ((call & CALL_TYPE_MASK) === HTTP) {
+                releaseHttpInputStream(stream.stream);
             }
             return;
         }
