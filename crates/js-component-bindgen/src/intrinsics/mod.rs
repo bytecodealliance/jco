@@ -2162,6 +2162,16 @@ mod tests {
         source
     }
 
+    // https://github.com/bytecodealliance/jco/issues/2691
+    #[test]
+    fn resource_table_remove_stops_tracking_owned_reps() {
+        let remove =
+            render_intrinsic_body(Intrinsic::Resource(ResourceIntrinsic::ResourceTableRemove));
+        let (_, after_own_check) = remove.split_once("if (own) {").unwrap();
+        let (own_only, _) = after_own_check.split_once('}').unwrap();
+        assert!(own_only.contains("table._createdReps?.delete(rep);"));
+    }
+
     #[test]
     fn waitable_task_mismatch_diagnostics_read_available_numeric_indices() {
         let wait = render_intrinsic_body(Intrinsic::Waitable(WaitableIntrinsic::WaitableSetWait));
