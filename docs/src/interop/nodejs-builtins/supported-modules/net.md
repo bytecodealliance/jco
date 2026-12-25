@@ -23,6 +23,13 @@ interfaces and their standard WIT packages. QuickJS worlds use 0.2.12;
 StarlingMonkey worlds can use 0.2.10. There is no Jco-specific network host
 interface and no bare `net` alias.
 
+In a WASI 0.3 world, async QuickJS components poll sockets, waiting up to 16 ms on
+`wasi:clocks/monotonic-clock@0.3.0` while a socket is idle, so other work continues.
+Elsewhere, waiting for data or a connection blocks the whole component. With QuickJS,
+write any request the peer is waiting for before the first `await` after connecting,
+or import `wasi:sockets/tcp@0.2.12` in the world and build with
+`--with-nodejs-wasi-version 0.3.x` if the host also provides WASI 0.3.
+
 Preview 2 has no Unix-domain sockets, Windows named pipes, OS file descriptors,
 libuv handles, TCP reset, IP type-of-service, or custom JavaScript DNS callback.
 Those operations throw `ERR_JCO_UNSUPPORTED_NODE_API`. Address attempts are

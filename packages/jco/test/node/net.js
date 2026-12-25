@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, test, vi } from "vitest";
 
 import { bundleComponentSource } from "../../src/bundle.js";
+import { worldMetadataFor } from "../../src/cmd/componentize.js";
 import { nodeBuiltinPlugin } from "../../src/node-builtins/index.js";
 import {
     injectNodeWitImports,
@@ -35,6 +36,13 @@ const NET_EXPORTS = [
     "setDefaultAutoSelectFamily",
     "setDefaultAutoSelectFamilyAttemptTimeout",
 ];
+
+const SOCKETS_IMPORT = {
+    namespace: "wasi",
+    package: "sockets",
+    interface: "tcp",
+    version: { major: 0n, minor: 2n, patch: 12n },
+};
 
 describe("node:net builtin adapter", () => {
     test.each(["0.2.12", "0.2.10"])("generates the Preview 2 %s facade", (wasiSocketsVersion) => {
@@ -70,22 +78,24 @@ describe("node:net builtin adapter", () => {
     });
 
     test.each([
-        ["wasi-tls", "0.3.x", true],
-        ["direct", "0.3.x", false],
-        [undefined, "0.3.x", false],
+        ["wasi-tls", undefined, "0.3.x", true],
+        ["direct", undefined, "0.3.x", false],
+        [undefined, false, "0.3.x", false],
+        [undefined, true, "0.3.x", true],
+        [undefined, true, "0.2.x", false],
     ])(
-        "reads without blocking the component only for node:tls via %s (WASI %s)",
-        (nodejsTlsVia, wasiVersion, polls) => {
+        "polls sockets only when the engine and WASI version allow it (TLS via %s, host tasks %s, WASI %s)",
+        (nodejsTlsVia, hostTaskTimers, wasiVersion, polls) => {
             const withRequiredWitImports = vi.fn();
-            const sockets = {
-                namespace: "wasi",
-                package: "sockets",
-                interface: "tcp",
-                version: { major: 0n, minor: 2n, patch: 12n },
-            };
             const plugin = nodeBuiltinPlugin(
-                { imports: [sockets], exports: [] },
-                { netCoreModule: "/jco/net/core.js", nodejsTlsVia, wasiVersion, withRequiredWitImports },
+                { imports: [SOCKETS_IMPORT], exports: [] },
+                {
+                    netCoreModule: "/jco/net/core.js",
+                    nodejsTlsVia,
+                    hostTaskTimers,
+                    wasiVersion,
+                    withRequiredWitImports,
+                },
             );
             const source = plugin.load(plugin.resolveId("node:net"));
             expect(source.includes('import { waitFor } from "wasi:clocks/monotonic-clock@0.3.0"')).toBe(polls);
@@ -193,4 +203,39 @@ describe.skipIf(!hasJspi)("node:net in a component", () => {
         },
         600_000,
     );
+
+    test.concurrent("an idle QuickJS socket or server does not block the component", async () => {
+        const root = await getTmpDir();
+        await cp(fileURLToPath(new URL("../fixtures/componentize/node-net-idle/", import.meta.url)), root, {
+            recursive: true,
+        });
+        const wit = join(root, "wit");
+        const builtin = fileURLToPath(new URL("../../lib/wit/builtin/", import.meta.url));
+        for (const name of ["cli", "clocks", "filesystem", "random", "sockets"]) {
+            await cp(join(builtin, "0.3.0", `wasi-${name}`), join(wit, "deps", `wasi-${name}-0.3.0`), {
+                recursive: true,
+            });
+        }
+        for (const name of ["clocks", "io", "sockets"]) {
+            await cp(join(builtin, "0.2.12", `wasi-${name}`), join(wit, "deps", `wasi-${name}-0.2.12`), {
+                recursive: true,
+            });
+        }
+        // Exercise the actual adapter against the workspace build, independent of npm publication.
+        const requirements = [];
+        const plugin = nodeBuiltinPlugin(await worldMetadataFor(wit), {
+            hostTaskTimers: true,
+            wasiVersion: "0.3.x",
+            netCoreModule: fileURLToPath(
+                new URL("../../../jco-std/dist/wasi/0.2.x/node/24.x.x/net/core.js", import.meta.url),
+            ),
+            withRequiredWitImports: (requirement) => requirements.push(requirement),
+        });
+        const entry = join(root, "component.js");
+        await writeFile(entry, await bundleComponentSource(entry, { plugins: [plugin] }));
+        await injectNodeWitImports(wit, undefined, requirements);
+        const componentPath = join(root, "component.wasm");
+        await exec(jcoPath, "componentize", entry, "-w", wit, "-o", componentPath, "--backend", "quickjs");
+        await exec(jcoPath, "run", componentPath);
+    }, 600_000);
 });
