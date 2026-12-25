@@ -4,6 +4,8 @@ import type { ExternalOption, RolldownOptions, RolldownPluginOption } from "roll
 export interface BundleComponentSourceOptions {
     aliases?: Record<string, string | false | string[]>;
     external?: ExternalOption[];
+    /** Selects imports that `plugins` supply although they would otherwise be external. */
+    internal?: (specifier: string) => boolean;
     inject?: Record<string, string | [string, string]>;
     plugins?: RolldownPluginOption[];
     config?: RolldownOptions;
@@ -74,6 +76,7 @@ export async function loadBundleConfig(configPath: string): Promise<RolldownOpti
  * @param {{
  *   aliases?: Record<string, string | false | string[]>,
  *   external?: Array<string | RegExp>,
+ *   internal?: (specifier: string) => boolean,
  *   inject?: Record<string, string | [string, string]>,
  *   plugins?: Array<import("rolldown").RolldownPluginOption>,
  *   config?: import("rolldown").RolldownOptions,
@@ -129,7 +132,7 @@ export async function bundleComponentChunk(
         // Timing advice depends on machine load. Keep it opt-in so CLI diagnostics are predictable.
         checks: { pluginTimings: false, ...config.checks },
         tsconfig: options.typescript ? (inputConfig.tsconfig ?? true) : inputConfig.tsconfig,
-        external: mergeExternal(config.external, options.external),
+        external: mergeExternal(config.external, options.external, options.internal),
         plugins: [config.plugins ?? [], options.plugins ?? []],
         resolve: {
             // The "neutral" platform resolves nothing by default, so a CommonJS dependency that
@@ -175,12 +178,16 @@ export async function bundleComponentChunk(
     }
 }
 
-function mergeExternal(configExternal: ExternalOption | undefined, jcoExternal: ExternalOption[] = []) {
+function mergeExternal(
+    configExternal: ExternalOption | undefined,
+    jcoExternal: ExternalOption[] = [],
+    internal: (specifier: string) => boolean = () => false,
+) {
     const external = [WASI_EXTERNAL, NODE_CAPABILITY_EXTERNAL, configExternal, ...jcoExternal].filter(
         (option): option is Exclude<ExternalOption, undefined> => option !== undefined,
     );
     return (id: string, parentId: string | undefined, isResolved: boolean) =>
-        external.some((option) => matchesExternal(option, id, parentId, isResolved));
+        !internal(id) && external.some((option) => matchesExternal(option, id, parentId, isResolved));
 }
 
 function matchesExternal(

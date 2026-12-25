@@ -9,6 +9,7 @@ import { _addPreopen, preopens } from "@bytecodealliance/preview2-shim/filesyste
 
 import { bundleComponentChunk, bundleComponentSource, classifyComponentSource, loadBundleConfig } from "../bundle.js";
 import { engineCompatPlugin } from "../engine-compat.js";
+import { createImportMap, importMapPlugin, type ImportMappings } from "../import-map.js";
 import { styleText, isWindows } from "../common.js";
 import { componentizePerry } from "./componentize/perry.js";
 import {
@@ -28,6 +29,7 @@ import {
     type NodeGuestExport,
     type NodeWitRequirement,
 } from "../node-wit.js";
+import { copyWitWithoutImports } from "../wit-prune.js";
 
 /** All features that can be enabled/disabled */
 const ALL_FEATURES = ["clocks", "http", "random", "stdio", "fetch-event"];
@@ -62,6 +64,13 @@ export interface ComponentizeOptions {
     worldName?: string;
     bundle?: boolean;
     bundleConfig?: string;
+    /**
+     * Modules to bundle in place of component imports, keyed by import specifier.
+     *
+     * Keys and targets have the syntax of `jco transpile --map`. A mapped import is left out of the
+     * world the component is built against.
+     */
+    map?: ImportMappings;
     withNodejsWasiVersion?: NodeWasiVersion;
     nodejsHttpVia?: NodejsHttpVia;
     nodejsVfsVia?: NodejsVfsVia;
@@ -209,6 +218,41 @@ async function isolateWitFile(witPath: string): Promise<string | undefined> {
     }
 }
 
+/**
+ * Copy a WIT package to a temporary directory without the imports that `--map` replaced.
+ *
+ * The caller removes the directory. The user's WIT is left alone, so that the same world still
+ * builds without `--map`.
+ */
+async function witWithoutMappedImports(
+    witPath: string,
+    worldName: string | undefined,
+    isReplaced: (name: string) => boolean,
+): Promise<string> {
+    const directory = await mkdtemp(join(tmpdir(), "jco-wit-"));
+    try {
+        await copyWitWithoutImports(witPath, directory, isReplaced);
+
+        // Types can hold an interface in the world after its import declaration is gone
+        const { imports } = await worldMetadataFor(directory, worldName);
+        for (const { namespace, package: packageName, interface: name, version } of imports) {
+            const suffix = version
+                ? `@${version.major}.${version.minor}.${version.patch}${version.pre ? `-${version.pre}` : ""}`
+                : "";
+            const specifier = `${namespace}:${packageName}/${name}${suffix}`;
+            if (isReplaced(specifier)) {
+                console.error(
+                    `${styleText(["yellow", "bold"], "warning")} ${specifier} is mapped, but the component may still import it because the world uses its types.`,
+                );
+            }
+        }
+        return directory;
+    } catch (error) {
+        await rm(directory, { recursive: true, force: true });
+        throw error;
+    }
+}
+
 /** Re-bundle an entry wrapper that explicitly implements guest callback interface exports. */
 export async function bundleNodeGuestExportsWrapper(
     jsSource: string,
@@ -304,9 +348,20 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
     if (opts.bundleConfig && !shouldBundle) {
         throw new Error("--bundle-config requires --bundle");
     }
+    if (opts.map && !shouldBundle) {
+        throw new Error("--map requires --bundle");
+    }
     const bundleConfig = opts.bundleConfig ? await loadBundleConfig(opts.bundleConfig) : undefined;
+    const importMap = opts.map ? createImportMap(opts.map) : undefined;
+    let bundledImports: string[] = [];
+    // A mapped import is only replaced if the bundle has no other use of it, such as the mapped
+    // module wrapping the host's implementation.
+    const isReplaced = (name: string) =>
+        importMap?.(name) !== undefined &&
+        !bundledImports.some((specifier) => specifier === name || specifier === name.split("@")[0]);
     let witPath = resolve(opts.wit);
     const witRequirements = new Map<string, NodeWitRequirement>();
+    const unmappedRequirements = () => [...witRequirements.values()].filter(({ witImport }) => !isReplaced(witImport));
     let source: string;
     let removeGeneratedFsImport = false;
     if (shouldBundle) {
@@ -319,7 +374,9 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
             inject: nodeGlobals({ webGlobals: backend === "quickjs" }),
             // Node builtin adapters are supplied while the source graph is bundled, which is
             // why `node:path` only works together with `--bundle`.
+            internal: importMap && ((specifier: string) => importMap(specifier) !== undefined),
             plugins: [
+                importMap && importMapPlugin(importMap, jsSource),
                 nodeBuiltinPlugin(await worldMetadataFor(witPath, opts.worldName), {
                     // QuickJS needs host timers, whose callback resources require the async ABI.
                     // Omit them when the caller explicitly disables async support.
@@ -348,15 +405,17 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
             ],
         };
         let chunk = await bundleComponentChunk(jsSource, bundleOptions);
+        bundledImports = chunk.imports;
         const guestExports = [
             ...new Map(
-                [...witRequirements.values()]
+                unmappedRequirements()
                     .flatMap((requirement) => requirement.guestExports ?? [])
                     .map((guestExport) => [guestExport.jsExport, guestExport]),
             ).values(),
         ];
         if (guestExports.length > 0) {
             chunk = await bundleGuestExportsChunk(jsSource, guestExports, bundleOptions);
+            bundledImports = chunk.imports;
         }
         source = chunk.code;
         removeGeneratedFsImport =
@@ -364,7 +423,7 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
     } else {
         source = await readFile(jsSource, "utf8");
     }
-    const injection = await injectNodeWitImports(witPath, opts.worldName, [...witRequirements.values()], {
+    const injection = await injectNodeWitImports(witPath, opts.worldName, unmappedRequirements(), {
         removeGeneratedFsImport,
         asyncGuestCallbacks: backend === "quickjs" && !opts.backendQjsDisableAsync,
     });
@@ -375,7 +434,9 @@ export async function componentize(jsSource: string, opts: ComponentizeOptions):
             console.error(`${warning} ${message}`);
         }
     }
-    const temporaryWitDirectory = await isolateWitFile(opts.wit);
+    const temporaryWitDirectory = importMap
+        ? await witWithoutMappedImports(opts.wit, opts.worldName, isReplaced)
+        : await isolateWitFile(opts.wit);
     witPath = temporaryWitDirectory ?? witPath;
     const sourceName = isTypeScript ? `${basename(jsSource, extname(jsSource))}.js` : basename(jsSource);
 
@@ -482,6 +543,9 @@ export async function componentizeScriptOnly(sources: string[], opts: Componenti
     const backend = normalizeBackend(opts.backend);
     if (backend === "perry") {
         throw new Error("--script-only requires a JavaScript engine backend (starlingmonkey or quickjs)");
+    }
+    if (opts.map) {
+        throw new Error("--map cannot be combined with --script-only");
     }
     validateBackendOptions(backend, opts);
 

@@ -436,13 +436,15 @@ interface WorldDeclaration {
     closeBrace: number;
 }
 
-function withoutComments(source: string): string {
+/** Blank out WIT comments, keeping every offset. */
+export function withoutComments(source: string): string {
     return source
         .replace(/\/\*[\s\S]*?\*\//g, (comment) => " ".repeat(comment.length))
         .replace(/\/\/[^\r\n]*/g, (comment) => " ".repeat(comment.length));
 }
 
-function matchingBrace(source: string, openBrace: number): number {
+/** Find the brace that closes the one at `openBrace`. */
+export function matchingBrace(source: string, openBrace: number): number {
     let depth = 0;
     let lineComment = false;
     let blockComment = false;
@@ -488,7 +490,8 @@ function matchingBrace(source: string, openBrace: number): number {
     throw new Error("unterminated WIT world declaration");
 }
 
-function worldsIn(file: string, source: string): WorldDeclaration[] {
+/** Locate the worlds a WIT file declares. */
+export function worldsIn(file: string, source: string): WorldDeclaration[] {
     const visible = withoutComments(source);
     const worlds: WorldDeclaration[] = [];
     const pattern = /\bworld\s+(%?[A-Za-z][A-Za-z0-9-]*)\s*\{/g;
