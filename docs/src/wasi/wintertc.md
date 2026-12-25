@@ -124,6 +124,8 @@ random, stdout and stderr), the notes say what to import and compose.
   transferred; transferring a `MessagePort` isn't supported.
 - **`Event.timeStamp`** is the time of the event's first dispatch (or of the first read, if earlier),
   not of its creation, so that events can be created at module scope.
+- **AES-GCM** takes an `iv` of 12, 16 or 32 bytes. Other lengths, which are rare, reject with
+  `NotSupportedError`.
 - **`disposeCryptoKey()` (non-standard):** a key's material lives in the composed crypto component
   and is otherwise freed only when the key is garbage collected, which may be late or never.
   `disposeCryptoKey(key)` frees it right away, for components that create many short-lived keys.
@@ -147,10 +149,10 @@ implementation behind them can change without changing the JavaScript side.
 Composition copies these components into your binary, so their licences travel with it. Measured
 from a release build for `wasm32-wasip3`, not further optimized:
 
-| Component                | Size    | Gzipped | Crates linked in (licences)                                                                                                                                                                                                                                                          |
-| ------------------------ | ------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `wintertc-crypto.wasm`   | 289 KiB | 102 KiB | RustCrypto `sha1`, `sha2`, `hmac`, `hkdf`, `pbkdf2`, `aes`, `ctr`, `ghash`, `p256`, `p384`, `rand_chacha` and their support crates (MIT OR Apache-2.0); `ed25519-dalek`, `x25519-dalek`, `curve25519-dalek`, `subtle` (BSD-3-Clause); `zerocopy` (BSD-2-Clause OR Apache-2.0 OR MIT) |
-| `wintertc-encoding.wasm` | 230 KiB | 150 KiB | `encoding_rs` ((Apache-2.0 OR MIT) AND BSD-3-Clause), `cfg-if`, `scopeguard` (MIT OR Apache-2.0)                                                                                                                                                                                     |
+| Component                | Size    | Gzipped | Crates linked in (licences)                                                                                                                                                                                            |
+| ------------------------ | ------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wintertc-crypto.wasm`   | 376 KiB | 110 KiB | RustCrypto `sha1`, `sha2`, `hmac`, `hkdf`, `pbkdf2`, `aes-gcm`, `p256`, `p384`, `getrandom` and their support crates (MIT OR Apache-2.0); `ed25519-dalek`, `x25519-dalek`, `curve25519-dalek`, `subtle` (BSD-3-Clause) |
+| `wintertc-encoding.wasm` | 235 KiB | 152 KiB | `encoding_rs` ((Apache-2.0 OR MIT) AND BSD-3-Clause), `cfg-if`, `scopeguard` (MIT OR Apache-2.0)                                                                                                                       |
 
 Every component also links Rust's standard library (MIT OR Apache-2.0) and `wit-bindgen`'s runtime
 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT). The components' own code is under jco's
