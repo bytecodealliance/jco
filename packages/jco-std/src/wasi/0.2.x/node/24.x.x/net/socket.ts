@@ -18,6 +18,8 @@ import {
   connect as connectTcp,
   dispose,
   errorCode,
+  MIN_POLL_DELAY_MS,
+  nextPollDelay,
   schedule,
   socketError,
   wasiU64,
@@ -62,10 +64,6 @@ import type {
   TcpSocketConnectOptions,
   WritableDestination,
 } from "./types.js";
-
-/** Bounds for polling a connection without data: responsive at first, cheap once it is idle. */
-const MIN_POLL_DELAY_MS = 1;
-const MAX_POLL_DELAY_MS = 16;
 
 type Timer = ReturnType<typeof setTimeout>;
 type Listener = (...args: never[]) => unknown;
@@ -827,7 +825,7 @@ export class SocketBase extends EventEmitter implements AsyncIterable<Uint8Array
       if (wait && bytes.byteLength === 0) {
         this.#reading = true;
         const delay = this.#pollDelay;
-        this.#pollDelay = Math.min(delay * 2, MAX_POLL_DELAY_MS);
+        this.#pollDelay = nextPollDelay(delay);
         void wait(delay).then(() => this.#readOnce());
         return;
       }

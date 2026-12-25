@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { createNet } from "../../../../../../src/wasi/0.2.x/node/24.x.x/net/core.js";
 import type {
@@ -108,6 +108,39 @@ describe("node:net Server", () => {
     await closed;
     expect(shutdowns).toContain("both");
     expect(server.address()).toBeNull();
+  });
+
+  test("polls for connections without blocking when the provider can wait", async () => {
+    const { provider } = serverProvider();
+    const block = vi.fn();
+    const createSocket = provider.tcpCreateSocket.createTcpSocket;
+    provider.tcpCreateSocket.createTcpSocket = (family) =>
+      Object.assign(createSocket(family), { subscribe: () => ({ block }) });
+    provider.schedule = undefined;
+    const waits: Array<{ milliseconds: number; resolve: () => void }> = [];
+    provider.wait = (milliseconds) =>
+      new Promise((resolve) => waits.push({ milliseconds, resolve }));
+    const connections: SocketBase[] = [];
+    const server = createNet(provider).createServer({ pauseOnConnect: true }, (socket) => {
+      connections.push(socket);
+    });
+    server.listen(8080, "127.0.0.1");
+    const delays: number[] = [];
+    for (let poll = 0; poll < 6; poll++) {
+      await vi.waitFor(() => expect(waits).toHaveLength(1));
+      const { milliseconds, resolve } = waits.shift()!;
+      delays.push(milliseconds);
+      if (poll === 5) {
+        server.close();
+      }
+      resolve();
+    }
+    expect(connections).toHaveLength(1);
+    expect(delays).toEqual([1, 2, 4, 8, 16, 16]);
+    expect(block).not.toHaveBeenCalled();
+    // The poll that ends after close() must not start another.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(waits).toHaveLength(0);
   });
 
   test("drops blocked peers before emitting connection", async () => {
