@@ -248,16 +248,29 @@ suite("Browser HTTP input stream", () => {
             throw new Error("cancel failed");
         });
         const { stream, source } = await controlledBody(cancel);
-        const pollable = own(stream.subscribe());
-        const wait = Promise.resolve(pollable.block());
         const read = assert.rejects(Promise.resolve(stream.blockingRead(1n)), { tag: "closed" });
         dispose(stream);
         dispose(stream);
-        await Promise.all([wait, read]);
+        await read;
         await turn();
         assert.strictEqual(cancel.mock.calls.length, 1);
         assert.strictEqual(source.locked, false);
+    });
+
+    test("dropping a stream before its pollable traps and keeps the body open", async () => {
+        const cancel = vi.fn(async (): Promise<void> => {});
+        const { stream, controller } = await controlledBody(cancel);
+        const pollable = own(stream.subscribe());
+        const wait = Promise.resolve(pollable.block());
+        assert.throws(() => dispose(stream), /before its child pollables/);
+        assert.strictEqual(cancel.mock.calls.length, 0);
+
+        controller.enqueue(encode("abc"));
+        await wait;
+        assert.deepStrictEqual(stream.read(3n), encode("abc"));
         dispose(pollable);
+        dispose(stream);
+        assert.strictEqual(cancel.mock.calls.length, 1);
     });
 
     test("prefetch never overwrites partial data or buffers the complete response", async () => {
