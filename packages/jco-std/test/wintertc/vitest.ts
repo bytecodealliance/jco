@@ -40,7 +40,11 @@ function componentTests(): Plugin {
 export default defineConfig({
   plugins: [componentTests()],
   test: {
-    include: ["test/wintertc/unit/**/*.ts", "test/wintertc/wpt/index.ts"],
+    include: [
+      "test/wintertc/unit/**/*.ts",
+      "test/wintertc/wpt/index.ts",
+      "test/wintertc/wpt/tests/**/*.ts",
+    ],
     pool: "forks",
     testTimeout: 1000 * 60,
   },
