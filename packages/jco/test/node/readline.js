@@ -60,9 +60,9 @@ suite("node:readline", () => {
                     extraArgs: ["--backend", backend],
                 });
                 if (backend === "quickjs") {
-                    assert.match(stderr, /Jco added generated WIT imports/);
-                    assert.match(stderr, /jco:node\/console@0\.1\.0/);
-                    assert.match(stderr, /jco:node\/timers@0\.1\.0/);
+                    // The source never uses the console, so only timers need a host.
+                    assert.match(stderr, /Jco added generated WIT import jco:node\/timers@0\.1\.0/);
+                    assert.doesNotMatch(stderr, /jco:node\/console/);
                     assert.match(stderr, /Jco added generated WIT export jco:node\/timers-callbacks@0\.1\.0/);
                 } else {
                     assert.equal(stderr, "");
