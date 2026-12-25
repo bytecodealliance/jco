@@ -123,6 +123,24 @@ runtime requirements still apply; selecting QuickJS does not embed Node.js.
 QuickJS's host timer adapters require the async runtime and are omitted when
 `--backend-qjs-disable-async` is set.
 
+QuickJS has no console, timers, or `fetch` of its own. A bundled component imports
+`jco:node/console`, `jco:node/timers`, or `jco:node/http` only when it uses the
+matching capability, so a component that needs only WASI runs on a plain WASI host:
+
+| Import | Added when bundled code uses |
+| --- | --- |
+| `jco:node/console@0.1.0` | `console`, or the `process` global, whose `stdout` and `stderr` write to the console |
+| `jco:node/timers@0.1.0` | `setTimeout` and the other timers, or `AbortSignal` for `AbortSignal.timeout()` |
+| `jco:node/http@0.1.0` | `fetch` |
+
+Host-backed `node:` modules can add these imports too. Without a console import,
+warnings from Jco's own compatibility code are dropped.
+
+> [!NOTE]
+> Jco does not remove imports that an earlier build added to your WIT world.
+> After upgrading, delete the lines marked `Added by Jco` and rebuild; Jco restores the
+> ones the component still needs.
+
 Both backend initialization and module evaluation happen while preparing the
 component snapshot. Put work that must happen at runtime in exported functions.
 See [Bundling](./creating-new-js-components.md#bundling) for module resolution and

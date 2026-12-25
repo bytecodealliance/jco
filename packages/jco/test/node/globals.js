@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { WASIShim } from "@bytecodealliance/preview2-shim/instantiation";
 import * as consoleHost from "../../../jco-std/dist/wasi/0.2.x/node/24.x.x/console-host.js";
 
-import { assert, expect, suite, test } from "vitest";
+import { assert, describe, expect, suite, test } from "vitest";
 
-import { bundleComponentSource } from "../../src/bundle.js";
+import { bundleComponentChunk, bundleComponentSource } from "../../src/bundle.js";
 import { nodeBuiltinPlugin, nodeGlobals } from "../../src/node-builtins/index.js";
 import { componentizeFixture, getTmpDir, setupAsyncTest } from "../helpers.js";
 
@@ -177,6 +177,43 @@ suite("Node globals", () => {
         } finally {
             globalThis.Buffer = buffer;
         }
+    });
+
+    describe("host imports of an engine without its own Web globals", () => {
+        const CONSOLE = "jco:node/console@0.1.0";
+        const HTTP = "jco:node/http@0.1.0";
+        const TIMERS = "jco:node/timers@0.1.0";
+
+        test.concurrent.each([
+            ["Buffer", 'Buffer.from("a")', []],
+            ["Blob", 'new Blob(["a"]).stream()', []],
+            ["Response", 'new Response("a", { headers: new Headers() })', []],
+            ["AbortController", "new AbortController()", []],
+            ["console", "() => console.log(1)", [CONSOLE]],
+            ["process.stdout", "() => process.stdout.write('a')", [CONSOLE]],
+            ["setTimeout", "() => setTimeout(() => {}, 1)", [TIMERS]],
+            ["AbortSignal.timeout", "() => AbortSignal.timeout(1)", [TIMERS]],
+            ["fetch", "() => fetch('http://localhost')", [HTTP, TIMERS]],
+        ])("%s", async (_name, expression, expected) => {
+            const root = await getTmpDir();
+            const entry = join(root, "entry.js");
+            await writeFile(entry, `export const value = ${expression};`);
+            const requirements = new Set();
+            const { imports } = await bundleComponentChunk(entry, {
+                inject: nodeGlobals({ webGlobals: true }),
+                plugins: [
+                    nodeBuiltinPlugin(
+                        { imports: [], exports: [] },
+                        {
+                            hostTaskTimers: true,
+                            withRequiredWitImports: ({ witImport }) => requirements.add(witImport),
+                        },
+                    ),
+                ],
+            });
+            expect(imports.toSorted()).toEqual(expected);
+            expect([...requirements].toSorted()).toEqual(expected);
+        });
     });
 
     test.concurrent("routes the Buffer global through the audited Node builtin adapter", async () => {
