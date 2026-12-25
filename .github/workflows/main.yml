@@ -957,6 +957,7 @@ jobs:
       - build
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         wac:
           - version: 0.6.0
