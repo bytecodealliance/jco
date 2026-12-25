@@ -1,0 +1,6 @@
+package test:net-idle;
+
+world component {
+  import wasi:sockets/tcp@0.2.12;
+  export wasi:cli/run@0.3.0;
+}

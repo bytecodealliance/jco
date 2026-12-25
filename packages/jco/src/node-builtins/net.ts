@@ -43,9 +43,11 @@ export const { ${NET_EXPORTS.join(", ")} } = net;
 
 export function createNetBuiltin({ options, worldMetadata, stdModule }: BuiltinContext): BuiltinAdapter {
     const socketsVersion = options.wasiSocketsVersion ?? "0.2.12";
-    // A blocking read stops the whole component, including the tasks that carry TLS records between
-    // the host and the socket: the handshake would wait for a reply to a record that was never sent.
-    const polling = options.nodejsTlsVia === "wasi-tls" && options.wasiVersion === "0.3.x";
+    // A blocking read or accept stops the whole component. The peer may be waiting for data that
+    // the component then never sends, such as a request or a TLS record. Polling instead needs an
+    // async engine and the WASI 0.3 clock, which a WASI 0.2 host does not provide.
+    const polling =
+        options.wasiVersion === "0.3.x" && (options.hostTaskTimers === true || options.nodejsTlsVia === "wasi-tls");
     return builtin(
         NET_SPECIFIER,
         () => netAdapter(stdModule(options.netCoreModule, "net/core", "24.x.x", "0.2.x"), socketsVersion, polling),
