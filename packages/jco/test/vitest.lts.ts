@@ -22,7 +22,7 @@ export default defineConfig({
         printConsoleTrace: true,
         passWithNoTests: false,
         setupFiles: ["test/meta-resolve-stub.ts"],
-        include: ["test/*.js", "test/node/*.js"],
+        include: ["test/*.js", "test/import/*.js", "test/node/*.js", "test/wit/*.js"],
         exclude: [
             "test/extended/*",
             "test/output/*",

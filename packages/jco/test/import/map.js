@@ -4,10 +4,9 @@ import { dirname, join, resolve } from "node:path";
 import { componentWit } from "@bytecodealliance/jco-transpile/wasm-tools";
 import { describe, expect, test } from "vitest";
 
-import { bundleComponentChunk } from "../src/bundle.js";
-import { createImportMap, importMapPlugin } from "../src/import-map.js";
-import { copyWitWithoutImports } from "../src/wit-prune.js";
-import { exec, getTmpDir, jcoPath, transpileComponent } from "./helpers.js";
+import { bundleComponentChunk } from "../../src/bundle.js";
+import { createImportMap, importMapPlugin } from "../../src/import/map.js";
+import { exec, getTmpDir, jcoPath, transpileComponent } from "../helpers.js";
 
 /** Write files, keyed by relative path, to a new temporary directory. */
 async function fixture(files) {
@@ -30,7 +29,7 @@ function bundle(root, mappings) {
     });
 }
 
-describe("import map lookup", () => {
+describe.concurrent("import map lookup", () => {
     test.each([
         ["exact", { "a:b/c@0.2.1": "exact", "a:b/c": "unversioned" }, "a:b/c@0.2.1", "exact"],
         ["exact without version", { "a:b/c": "unversioned", "a:b/*@0.2.1": "wild" }, "a:b/c@0.2.1", "unversioned"],
@@ -60,7 +59,7 @@ describe("import map lookup", () => {
     });
 });
 
-describe("import map bundling", () => {
+describe.concurrent("import map bundling", () => {
     test("bundles modules, packages and interface members", async () => {
         const root = await fixture({
             "entry.js": `
@@ -113,58 +112,7 @@ describe("import map bundling", () => {
     });
 });
 
-test("copies a WIT package without the removed imports", async () => {
-    const world = `package example:app@1.0.0;
-interface local { get: func() -> u32; }
-world base {
-  @since(version = 1.0.0)
-  import jco:node/dns@0.1.0;
-  @since(version = 1.0.0)
-  import local;
-}
-world app {
-  include base;
-  // import jco:node/timers@0.1.0;
-  import jco:node/timers@0.1.0;
-  import clock: wasi:clocks/monotonic-clock@0.2.12;
-  import log: func(message: string);
-  import inline: interface { get: func() -> u32; }
-  import wasi:random/random@0.2.12;
-  export jco:node/timers-callbacks@0.1.0;
-  export run: func();
-}
-`;
-    const root = await fixture({
-        "wit/app.wit": world,
-        "wit/deps/dep/dep.wit": "package a:dep@0.1.0;\ninterface x {}\nworld w { import x; }\n",
-        "wit/deps/single.wit": "package a:single@0.1.0;\n",
-        "out/keep": "",
-    });
-    const removed = [
-        "jco:node/dns@0.1.0",
-        "jco:node/timers@0.1.0",
-        "example:app/local@1.0.0",
-        "wasi:clocks/monotonic-clock@0.2.12",
-        "log",
-        "inline",
-        "a:dep/x@0.1.0",
-    ];
-    await copyWitWithoutImports(join(root, "wit"), join(root, "out"), (name) => removed.includes(name));
-
-    const copied = await readFile(join(root, "out/app.wit"), "utf8");
-    const declarations = copied.split("\n").map((line) => line.trim());
-    expect(declarations.filter((line) => /^(?:@|import|export|include|\/\/)/.test(line))).toEqual([
-        "include base;",
-        "// import jco:node/timers@0.1.0;",
-        "import wasi:random/random@0.2.12;",
-        "export run: func();",
-    ]);
-    expect(await readFile(join(root, "out/deps/dep/dep.wit"), "utf8")).not.toContain("import x");
-    expect(await readFile(join(root, "out/deps/single.wit"), "utf8")).toContain("a:single");
-    expect(await readFile(join(root, "wit/app.wit"), "utf8")).toBe(world);
-});
-
-describe("jco componentize --map", () => {
+describe.concurrent("jco componentize --map", () => {
     const wit = `package example:app;
 interface greeter { greet: func(name: string) -> string; }
 world app {
@@ -173,7 +121,7 @@ world app {
 }
 `;
 
-    test.concurrent.each(["starlingmonkey", "quickjs"])(
+    test.each(["starlingmonkey", "quickjs"])(
         "supplies custom and Node imports from guest modules in %s",
         async (backend) => {
             const root = await fixture({
@@ -223,7 +171,7 @@ world app {
         600_000,
     );
 
-    test.concurrent("drops the callback export of a mapped Node capability", async () => {
+    test("drops the callback export of a mapped Node capability", async () => {
         const root = await fixture({
             "app.js": `
                 let fired = 0;
@@ -247,7 +195,7 @@ world app {
 }
 `,
             "wit/deps/jco-node-0.1.0/timers.wit": await readFile(
-                new URL("../lib/wit/builtin/jco-node-0.1.0/timers.wit", import.meta.url),
+                new URL("../../lib/wit/builtin/jco-node-0.1.0/timers.wit", import.meta.url),
                 "utf8",
             ),
         });
@@ -273,7 +221,7 @@ world app {
         expect(await run()).toBe("1");
     }, 600_000);
 
-    test.concurrent("requires bundling", async () => {
+    test("requires bundling", async () => {
         const root = await fixture({ "app.js": "export const run = () => '';", "app.wit": wit });
         await expect(
             exec(

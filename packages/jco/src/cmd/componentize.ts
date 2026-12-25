@@ -9,7 +9,7 @@ import { _addPreopen, preopens } from "@bytecodealliance/preview2-shim/filesyste
 
 import { bundleComponentChunk, bundleComponentSource, classifyComponentSource, loadBundleConfig } from "../bundle.js";
 import { engineCompatPlugin } from "../engine-compat.js";
-import { createImportMap, importMapPlugin, type ImportMappings } from "../import-map.js";
+import { createImportMap, importMapPlugin, type ImportMappings } from "../import/map.js";
 import { styleText, isWindows } from "../common.js";
 import { componentizePerry } from "./componentize/perry.js";
 import {
@@ -29,7 +29,7 @@ import {
     type NodeGuestExport,
     type NodeWitRequirement,
 } from "../node-wit.js";
-import { copyWitWithoutImports } from "../wit-prune.js";
+import { copyWitWithoutImports } from "../wit/prune.js";
 
 /** All features that can be enabled/disabled */
 const ALL_FEATURES = ["clocks", "http", "random", "stdio", "fetch-event"];
