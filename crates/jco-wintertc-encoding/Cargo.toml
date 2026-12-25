@@ -12,4 +12,5 @@ doctest = false
 
 [dependencies]
 encoding_rs = "0.8"
+wintertc-handles = { path = "../wintertc-handles" }
 wit-bindgen = { workspace = true, features = ["macros", "realloc"] }

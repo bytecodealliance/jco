@@ -108,7 +108,12 @@ export function missingTools(): string | null {
   if (findJco() === null) {
     missing.push("jco 1.42+ (set JCO_BIN)");
   }
-  if (!existsSync(join(WASM_DIR, "wintertc-encoding.wasm"))) {
+  // Every `jco:wintertc` component the runner world may import has to be built.
+  const world = readFileSync(join(HERE, "wit", "world.wit"), "utf8");
+  const components = [...world.matchAll(/import jco:wintertc\/([a-z-]+)@0\.1\.0;/g)].map(
+    (match) => `wintertc-${match[1]}.wasm`,
+  );
+  if (components.some((name) => !existsSync(join(WASM_DIR, name)))) {
     missing.push("the Rust components (node scripts/build-wintertc-components.mjs)");
   }
   return missing.length > 0 ? missing.join(", ") : null;

@@ -6,6 +6,7 @@ package jco-test:wintertc-wpt;
 
 world wpt {
   include wasi:cli/imports@0.3.0;
+  import jco:wintertc/crypto@0.1.0;
   import jco:wintertc/encoding@0.1.0;
   export wasi:cli/run@0.3.0;
 }

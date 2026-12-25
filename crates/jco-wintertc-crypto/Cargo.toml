@@ -1,0 +1,28 @@
+[package]
+name = "jco-wintertc-crypto"
+publish = false
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 WITH LLVM-exception"
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+# `hazmat` adds the 32- and 64-bit tags Web Crypto allows.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "hazmat", "zeroize"] }
+base64ct = { version = "1.8", features = ["alloc"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
+getrandom = "0.4"
+hkdf = "0.13"
+hmac = { version = "0.13", features = ["zeroize"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "arithmetic", "getrandom"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "arithmetic", "getrandom"] }
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+sha1 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+wintertc-handles = { path = "../wintertc-handles" }
+wit-bindgen = { workspace = true, features = ["macros", "realloc"] }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
+zeroize = "1.8"

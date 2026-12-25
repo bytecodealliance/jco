@@ -64,7 +64,7 @@ const WORLD_WIT = join(COMPONENT_DIR, "wit", "world.wit");
 const RESULT_PREFIX = "##wintertc-test## ";
 
 /** Rust components a test component may import. */
-const RUST_COMPONENTS = ["encoding"];
+const RUST_COMPONENTS = ["crypto", "encoding"];
 
 /** Flags that run a WASI 0.3 command with outgoing HTTP in wasmtime 51. */
 const WASMTIME_FLAGS = [

@@ -14,7 +14,9 @@ members = [
   "crates/xtask",
   "crates/jco-tests",
   "packages/jco-node-fs",
+  "crates/jco-wintertc-crypto",
   "crates/jco-wintertc-encoding",
+  "crates/wintertc-handles",
 ]
 
 [workspace.package]

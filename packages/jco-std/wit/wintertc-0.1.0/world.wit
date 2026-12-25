@@ -14,5 +14,6 @@ package jco:wintertc@0.1.0;
 /// Every interface, as a component using jco-std's WinterTC polyfills imports them. The TypeScript
 /// declarations in `src/wintertc/imports/` are generated from it.
 world wintertc-imports {
+    import crypto;
     import encoding;
 }
