@@ -119,6 +119,13 @@ suite('resources', () => {
                         'only dropping the owned handle runs the destructor',
                     );
                 }
+                // https://github.com/bytecodealliance/jco/issues/2691
+                // A rep must not stay tracked once its owned handle is dropped: the
+                // borrower would receive the recycled rep in place of a handle.
+                for (const rep of reps) {
+                    assert.strictEqual(instance.runRecycled(rep), rep);
+                }
+                assert.strictEqual(instance.count(), reps.length * 3);
             } finally {
                 await cleanup?.();
                 await rm(providerDir, { recursive: true, force: true });
