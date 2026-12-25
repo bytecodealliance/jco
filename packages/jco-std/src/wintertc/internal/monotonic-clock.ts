@@ -10,7 +10,7 @@
  */
 import { now, waitFor } from "wasi:clocks/monotonic-clock@0.3.0";
 
-import { cancelCall } from "./wit.js";
+import { callUntilBlocked, cancelCall } from "./wit.js";
 
 /** Nanoseconds per millisecond. */
 const NS_PER_MS = 1_000_000;
@@ -18,9 +18,10 @@ const NS_PER_MS = 1_000_000;
 /**
  * The shortest wait, in milliseconds. Under componentize-qjs a zero-length `wait-for` completes
  * without returning to the host, so code waiting on it would run from a promise job, ahead of jobs
- * already queued. A wait of at least 1 ms makes the component yield, so queued promise jobs run
+ * already queued. A longer wait normally makes the component yield, so queued promise jobs run
  * first, as the HTML event loop requires for timers, `MessagePort` delivery and
- * `AbortSignal.timeout()`.
+ * `AbortSignal.timeout()`. On a busy host even this wait can be over before the call returns, so
+ * `PendingSleep` also repeats a wait that didn't block.
  */
 const MIN_WAIT_MS = 1;
 
@@ -69,7 +70,7 @@ export class PendingSleep {
     const delay = Number.isFinite(ms) && ms > MIN_WAIT_MS ? ms : MIN_WAIT_MS;
     const ns = BigInt(Math.ceil(delay * NS_PER_MS));
     const max = BigInt(MAX_U64);
-    this.#call = waitFor(ns > max ? max : ns);
+    this.#call = callUntilBlocked(() => waitFor(ns > max ? max : ns));
     // A cancelled call rejects, or may still resolve if it finished first; either way `done`
     // stays pending once cancelled.
     this.done = new Promise<void>((resolve) => {

@@ -142,7 +142,7 @@ class Scheduler {
     }
 
     const deadline = next.deadline;
-    // `PendingSleep` waits at least 1 ms, so the callback runs after promise jobs already queued.
+    // `PendingSleep` always yields to the host, so promise jobs already queued run first.
     const sleep = new PendingSleep(deadline - monotonicNow());
     this.armed = sleep;
     this.armedDeadline = deadline;

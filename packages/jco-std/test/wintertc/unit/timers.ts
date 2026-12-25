@@ -1,6 +1,9 @@
+import { waitFor } from "wasi:clocks/monotonic-clock@0.3.0";
+
 import { describe, expect, test } from "vitest";
 
 import { monotonicNow, PendingSleep } from "../../../src/wintertc/internal/monotonic-clock.js";
+import { callUntilBlocked } from "../../../src/wintertc/internal/wit.js";
 import { queueMicrotask } from "../../../src/wintertc/microtask.js";
 import {
   clearInterval,
@@ -203,5 +206,33 @@ describe("timers run after queued promise jobs", () => {
     }
     await sleep(50).done;
     expect(log.indexOf("timer")).toBe(30);
+  });
+});
+
+// A zero-length `wait-for` never blocks, like a 1 ms one that a busy host finishes late.
+describe("callUntilBlocked", () => {
+  test("repeats calls that finish without blocking, so queued promise jobs run first", async () => {
+    const log: string[] = [];
+    let calls = 0;
+    const call = callUntilBlocked(() => waitFor(++calls < 3 ? 0n : 5_000_000n));
+    const done = call.then(() => log.push("call"));
+    let chain = Promise.resolve();
+    for (let i = 0; i < 30; i++) {
+      chain = chain.then(() => {
+        log.push(String(i));
+      });
+    }
+    await Promise.all([chain, done]);
+    expect(calls).toBe(3);
+    expect(log.indexOf("call")).toBe(30);
+  });
+
+  test("gives up when no call blocks", async () => {
+    let calls = 0;
+    await callUntilBlocked(() => {
+      calls++;
+      return waitFor(0n);
+    });
+    expect(calls).toBe(10);
   });
 });

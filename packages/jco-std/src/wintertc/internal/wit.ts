@@ -16,7 +16,8 @@
  * - A `stream<u8>` readable end yields `Uint8Array` chunks (and has `drop()`), and a `stream<u8>`
  *   argument takes an iterable or async iterable of `Uint8Array` chunks. The types say
  *   `AsyncIterable<number>`, one byte per item.
- * - An async import call returns a promise with a `cancel()` method that cancels the call.
+ * - An async import call returns a promise with a `cancel()` method that cancels the call. A call
+ *   that finished without blocking returns a settled promise without `cancel()`.
  *
  * Streams are never created with `wit.Stream(…)`: a world can have several `stream<u8>` types
  * (`U8`, `U8_2`, … — for example one for `wasi:cli` and one for `wasi:http`), and passing a stream
@@ -110,4 +111,28 @@ export function cancelCall(call: PromiseLike<unknown>): void {
   if (typeof cancel === "function") {
     cancel.call(call);
   }
+}
+
+/** How many times `callUntilBlocked` makes a call, so a host that never blocks can't hang it. */
+const MAX_CALL_ATTEMPTS = 10;
+
+/**
+ * Make an async import call that the component has to yield to the host for, repeating it while it
+ * finishes without blocking.
+ *
+ * Under componentize-qjs, a call that finishes without blocking returns a settled promise, so code
+ * waiting on it runs among the promise jobs already queued. A call that blocks settles from a host
+ * event, which arrives only once every queued promise job has run.
+ *
+ * @param call - Makes the call.
+ * @returns The first call that blocked, or the last one made if none did.
+ */
+export function callUntilBlocked<T>(call: () => Promise<T>): Promise<T> {
+  let result = call();
+  if (isComponentizeQjs()) {
+    for (let i = 1; i < MAX_CALL_ATTEMPTS && !hasMethod(result, "cancel"); i++) {
+      result = call();
+    }
+  }
+  return result;
 }
