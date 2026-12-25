@@ -61,10 +61,10 @@ export const tableCreateBorrow: ResourceModule['tableCreateBorrow'] = (spaces, t
     table[handle * 2 + 1] = rep >>> 0;
     return handle;
 };
-// Borrow transfer uses this history to recognize a rep already owned by its
+// Borrow transfer uses this set to recognize a rep already owned by its
 // destination instance. Checked single-instance bindings can skip recording
 // it and its per-table Set. Keep the lookup inside this guard: these tables
-// have no _createdReps property, and a tracked rep outlives its handle.
+// have no _createdReps property.
 export const tableCreateOwn: ResourceModule['tableCreateOwn'] = (spaces, table, rep, trackRep = true) => {
     rep >>>= 0;
     if (trackRep) {
@@ -94,6 +94,10 @@ export const tableRemove: ResourceModule['tableRemove'] = (context, table, handl
     const borrowTask = own ? undefined : context.scopeTasks.get(scope);
     table[handle * 2] = RESOURCE_TABLE_FLAG;
     table[handle * 2 + 1] = 0;
+    // Stop tracking the rep once its own handle is gone, so `_createdReps` does not grow.
+    if (own) {
+        table._createdReps?.delete(rep);
+    }
     getHandleIndexSpace(context.indexSpaces, table._componentIdx ?? table).release(handle);
     borrowTask?.removeBorrowedHandle();
     return { rep, scope, own };
