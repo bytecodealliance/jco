@@ -1,26 +1,50 @@
-//! AES-GCM (NIST SP 800-38D) over the `aes`, `ctr` and `ghash` crates.
+//! AES-GCM with the key, IV and tag lengths chosen at run time, over the `aes-gcm` crate, where they
+//! are types.
 //!
-//! Web Crypto allows any nonzero IV length and tags of 32 to 128 bits, which the `aes-gcm` crate
-//! fixes at compile time. Building GCM from its parts handles every combination with one code path:
-//! a tag of `t` bits is the first `t` bits of the full tag (SP 800-38D, section 7.1), so decryption
-//! recomputes the full tag and compares the prefix in constant time.
+//! IVs may be 12 bytes (what nearly every protocol uses), 16 or 32. Web Crypto allows any length,
+//! but each one supported is compiled separately, and others are rare.
 
-use aes::cipher::{
-    Block, BlockCipherEncrypt, BlockSizeUser, InnerIvInit, KeyInit, StreamCipher, consts::U16,
-};
-use aes::{Aes128, Aes192, Aes256};
-use ghash::GHash;
-use ghash::universal_hash::UniversalHash;
-use subtle::ConstantTimeEq;
+use aes_gcm::aead::array::ArraySize;
+use aes_gcm::aead::consts::{U4, U8, U12, U13, U14, U15, U16, U32};
+use aes_gcm::aead::{Aead, KeyInit, Nonce, Payload};
+use aes_gcm::aes::cipher::{BlockCipherEncrypt, BlockSizeUser};
+use aes_gcm::aes::{Aes128, Aes192, Aes256};
+use aes_gcm::{AesGcm, TagSize};
 
 /// Why a GCM operation failed.
+#[derive(Debug, PartialEq)]
 pub enum GcmError {
     /// The key is not 16, 24 or 32 bytes.
     KeyLength,
     /// The IV is empty.
+    EmptyIv,
+    /// The IV is not 12, 16 or 32 bytes.
     IvLength,
+    /// The tag is not 4, 8 or 12 to 16 bytes.
+    TagLength,
     /// The ciphertext is shorter than the tag, or the tag does not match.
     Authentication,
+}
+
+/// Call `$function::<Aes, IvSize>` with the types for the lengths of `$key` and `$iv`.
+macro_rules! with_sizes {
+    ($function:ident($key:expr, $iv:expr $(, $argument:expr)*)) => {
+        match $key.len() {
+            16 => with_sizes!(@iv Aes128, $function($key, $iv $(, $argument)*)),
+            24 => with_sizes!(@iv Aes192, $function($key, $iv $(, $argument)*)),
+            32 => with_sizes!(@iv Aes256, $function($key, $iv $(, $argument)*)),
+            _ => Err(GcmError::KeyLength),
+        }
+    };
+    (@iv $aes:ty, $function:ident($key:expr, $iv:expr $(, $argument:expr)*)) => {
+        match $iv.len() {
+            0 => Err(GcmError::EmptyIv),
+            12 => $function::<$aes, U12>($key, $iv $(, $argument)*),
+            16 => $function::<$aes, U16>($key, $iv $(, $argument)*),
+            32 => $function::<$aes, U32>($key, $iv $(, $argument)*),
+            _ => Err(GcmError::IvLength),
+        }
+    };
 }
 
 /// Encrypt `plaintext`, returning the ciphertext followed by a `tag_len`-byte tag.
@@ -31,12 +55,13 @@ pub fn encrypt(
     tag_len: usize,
     plaintext: &[u8],
 ) -> Result<Vec<u8>, GcmError> {
-    match key.len() {
-        16 => seal::<Aes128>(key, iv, aad, tag_len, plaintext),
-        24 => seal::<Aes192>(key, iv, aad, tag_len, plaintext),
-        32 => seal::<Aes256>(key, iv, aad, tag_len, plaintext),
-        _ => Err(GcmError::KeyLength),
+    if !matches!(tag_len, 4 | 8 | 12..=16) {
+        return Err(GcmError::TagLength);
     }
+    let mut out = with_sizes!(seal(key, iv, aad, plaintext))?;
+    // A shorter tag is the start of the full one (SP 800-38D, section 7.1).
+    out.truncate(plaintext.len() + tag_len);
+    Ok(out)
 }
 
 /// Decrypt `ciphertext` (with its `tag_len`-byte tag at the end), checking the tag.
@@ -47,134 +72,77 @@ pub fn decrypt(
     tag_len: usize,
     ciphertext: &[u8],
 ) -> Result<Vec<u8>, GcmError> {
-    match key.len() {
-        16 => open::<Aes128>(key, iv, aad, tag_len, ciphertext),
-        24 => open::<Aes192>(key, iv, aad, tag_len, ciphertext),
-        32 => open::<Aes256>(key, iv, aad, tag_len, ciphertext),
-        _ => Err(GcmError::KeyLength),
-    }
+    with_sizes!(open(key, iv, aad, tag_len, ciphertext))
 }
 
-/// The block cipher, hash subkey and pre-counter block (`J0`) for one message.
-struct Setup<Cipher: BlockSizeUser> {
-    cipher: Cipher,
-    hash_key: Block<Cipher>,
-    j0: Block<Cipher>,
-}
-
-/// Derive the hash subkey `H = E(K, 0)` and `J0` from the key and IV.
-fn setup<Cipher>(key: &[u8], iv: &[u8]) -> Result<Setup<Cipher>, GcmError>
-where
-    Cipher: BlockCipherEncrypt + BlockSizeUser<BlockSize = U16> + KeyInit,
-{
-    if iv.is_empty() {
-        return Err(GcmError::IvLength);
-    }
-    let cipher = Cipher::new_from_slice(key).map_err(|_| GcmError::KeyLength)?;
-    let mut hash_key = Block::<Cipher>::default();
-    cipher.encrypt_block(&mut hash_key);
-
-    // A 96-bit IV is used directly with a counter of 1; any other length is hashed together with
-    // its bit length.
-    let mut j0 = Block::<Cipher>::default();
-    if iv.len() == 12 {
-        j0[..12].copy_from_slice(iv);
-        j0[15] = 1;
-    } else {
-        let mut ghash = GHash::new(&hash_key);
-        ghash.update_padded(iv);
-        let mut lengths = ghash::Block::default();
-        lengths[8..].copy_from_slice(&((iv.len() as u64) * 8).to_be_bytes());
-        ghash.update(&[lengths]);
-        j0.copy_from_slice(&ghash.finalize());
-    }
-    Ok(Setup {
-        cipher,
-        hash_key,
-        j0,
-    })
-}
-
-/// Apply the keystream starting at `inc32(J0)` to `data` in place.
-fn keystream<Cipher>(setup: &Setup<Cipher>, data: &mut [u8])
-where
-    Cipher: BlockCipherEncrypt + BlockSizeUser<BlockSize = U16> + KeyInit + Clone,
-{
-    let mut counter = setup.j0;
-    let low =
-        u32::from_be_bytes([counter[12], counter[13], counter[14], counter[15]]).wrapping_add(1);
-    counter[12..].copy_from_slice(&low.to_be_bytes());
-    let core = ctr::CtrCore::<Cipher, ctr::flavors::Ctr32BE>::inner_iv_init(
-        setup.cipher.clone(),
-        &counter,
-    );
-    let mut ctr = ctr::Ctr32BE::<Cipher>::from_core(core);
-    ctr.apply_keystream(data);
-}
-
-/// The full 16-byte tag over `aad` and `ciphertext`.
-fn full_tag<Cipher>(setup: &Setup<Cipher>, aad: &[u8], ciphertext: &[u8]) -> [u8; 16]
-where
-    Cipher: BlockCipherEncrypt + BlockSizeUser<BlockSize = U16> + KeyInit,
-{
-    let mut ghash = GHash::new(&setup.hash_key);
-    ghash.update_padded(aad);
-    ghash.update_padded(ciphertext);
-    let mut lengths = ghash::Block::default();
-    lengths[..8].copy_from_slice(&((aad.len() as u64) * 8).to_be_bytes());
-    lengths[8..].copy_from_slice(&((ciphertext.len() as u64) * 8).to_be_bytes());
-    ghash.update(&[lengths]);
-    let hash = ghash.finalize();
-
-    let mut mask = setup.j0;
-    setup.cipher.encrypt_block(&mut mask);
-    let mut tag = [0u8; 16];
-    for (index, byte) in tag.iter_mut().enumerate() {
-        *byte = hash[index] ^ mask[index];
-    }
-    tag
-}
-
-fn seal<Cipher>(
+/// Encrypt with a full 16-byte tag.
+fn seal<Aes, IvSize>(
     key: &[u8],
     iv: &[u8],
     aad: &[u8],
-    tag_len: usize,
     plaintext: &[u8],
 ) -> Result<Vec<u8>, GcmError>
 where
-    Cipher: BlockCipherEncrypt + BlockSizeUser<BlockSize = U16> + KeyInit + Clone,
+    Aes: BlockSizeUser<BlockSize = U16> + BlockCipherEncrypt + KeyInit,
+    IvSize: ArraySize,
 {
-    let setup = setup::<Cipher>(key, iv)?;
-    let mut out = plaintext.to_vec();
-    keystream(&setup, &mut out);
-    let tag = full_tag(&setup, aad, &out);
-    out.extend_from_slice(&tag[..tag_len]);
-    Ok(out)
+    let cipher =
+        AesGcm::<Aes, IvSize, U16>::new_from_slice(key).map_err(|_| GcmError::KeyLength)?;
+    let iv = Nonce::<AesGcm<Aes, IvSize, U16>>::try_from(iv).map_err(|_| GcmError::IvLength)?;
+    let payload = Payload {
+        msg: plaintext,
+        aad,
+    };
+    cipher
+        .encrypt(&iv, payload)
+        .map_err(|_| GcmError::Authentication)
 }
 
-fn open<Cipher>(
+/// Decrypt with a tag of `tag_len` bytes.
+fn open<Aes, IvSize>(
     key: &[u8],
     iv: &[u8],
     aad: &[u8],
     tag_len: usize,
-    input: &[u8],
+    ciphertext: &[u8],
 ) -> Result<Vec<u8>, GcmError>
 where
-    Cipher: BlockCipherEncrypt + BlockSizeUser<BlockSize = U16> + KeyInit + Clone,
+    Aes: BlockSizeUser<BlockSize = U16> + BlockCipherEncrypt + KeyInit,
+    IvSize: ArraySize,
 {
-    let setup = setup::<Cipher>(key, iv)?;
-    if input.len() < tag_len {
-        return Err(GcmError::Authentication);
+    match tag_len {
+        4 => open_tagged::<Aes, IvSize, U4>(key, iv, aad, ciphertext),
+        8 => open_tagged::<Aes, IvSize, U8>(key, iv, aad, ciphertext),
+        12 => open_tagged::<Aes, IvSize, U12>(key, iv, aad, ciphertext),
+        13 => open_tagged::<Aes, IvSize, U13>(key, iv, aad, ciphertext),
+        14 => open_tagged::<Aes, IvSize, U14>(key, iv, aad, ciphertext),
+        15 => open_tagged::<Aes, IvSize, U15>(key, iv, aad, ciphertext),
+        16 => open_tagged::<Aes, IvSize, U16>(key, iv, aad, ciphertext),
+        _ => Err(GcmError::TagLength),
     }
-    let (ciphertext, tag) = input.split_at(input.len() - tag_len);
-    let expected = full_tag(&setup, aad, ciphertext);
-    if !bool::from(expected[..tag_len].ct_eq(tag)) {
-        return Err(GcmError::Authentication);
-    }
-    let mut out = ciphertext.to_vec();
-    keystream(&setup, &mut out);
-    Ok(out)
+}
+
+fn open_tagged<Aes, IvSize, Tag>(
+    key: &[u8],
+    iv: &[u8],
+    aad: &[u8],
+    ciphertext: &[u8],
+) -> Result<Vec<u8>, GcmError>
+where
+    Aes: BlockSizeUser<BlockSize = U16> + BlockCipherEncrypt + KeyInit,
+    IvSize: ArraySize,
+    Tag: TagSize,
+{
+    let cipher =
+        AesGcm::<Aes, IvSize, Tag>::new_from_slice(key).map_err(|_| GcmError::KeyLength)?;
+    let iv = Nonce::<AesGcm<Aes, IvSize, Tag>>::try_from(iv).map_err(|_| GcmError::IvLength)?;
+    let payload = Payload {
+        msg: ciphertext,
+        aad,
+    };
+    cipher
+        .decrypt(&iv, payload)
+        .map_err(|_| GcmError::Authentication)
 }
 
 #[cfg(test)]
@@ -188,7 +156,7 @@ mod tests {
             .collect()
     }
 
-    // Test cases 4 and 6 from the GCM specification (McGrew and Viega), AES-128.
+    // Test case 4 from the GCM specification (McGrew and Viega), AES-128.
     const KEY: &str = "feffe9928665731c6d6a8f9467308308";
     const PLAINTEXT: &str = "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39";
     const AAD: &str = "feedfacedeadbeeffeedfacedeadbeefabaddad2";
@@ -219,17 +187,36 @@ mod tests {
     }
 
     #[test]
-    fn test_case_6_long_iv() {
-        let iv = "9313225df88406e555909c5aff5269aa6a7a9538534f7da1e4c303d2a318a728c3c0c95156809539fcf0e2429a6b525416aedbf5a0de6a57a637b39b";
-        let out = encrypt(&hex(KEY), &hex(iv), &hex(AAD), 16, &hex(PLAINTEXT))
-            .ok()
-            .unwrap();
-        let expected = "8ce24998625615b603a033aca13fb894be9112a5c3a211a8ba262a3cca7e2ca701e4a9a4fba43c90ccdcb281d48c7c6fd62875d2aca417034c34aee5619cc5aefffe0bfa462af43c1699d050";
-        assert_eq!(out, hex(expected));
-        let back = decrypt(&hex(KEY), &hex(iv), &hex(AAD), 16, &out)
-            .ok()
-            .unwrap();
-        assert_eq!(back, hex(PLAINTEXT));
+    fn every_length_round_trips() {
+        for key_len in [16, 24, 32] {
+            for iv_len in [12, 16, 32] {
+                let (key, iv) = (vec![7; key_len], vec![9; iv_len]);
+                let full = encrypt(&key, &iv, b"aad", 16, b"plaintext").unwrap();
+                for tag_len in [4, 8, 12, 13, 14, 15, 16] {
+                    let mut out = encrypt(&key, &iv, b"aad", tag_len, b"plaintext").unwrap();
+                    assert_eq!(out, full[..9 + tag_len]);
+                    let back = decrypt(&key, &iv, b"aad", tag_len, &out);
+                    assert_eq!(back.unwrap(), b"plaintext");
+                    *out.last_mut().unwrap() ^= 1;
+                    let tampered = decrypt(&key, &iv, b"aad", tag_len, &out);
+                    assert_eq!(tampered, Err(GcmError::Authentication));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn unsupported_lengths() {
+        for (key_len, iv_len, tag_len, error) in [
+            (15, 12, 16, GcmError::KeyLength),
+            (16, 0, 16, GcmError::EmptyIv),
+            (16, 60, 16, GcmError::IvLength),
+            (16, 12, 5, GcmError::TagLength),
+        ] {
+            let (key, iv) = (vec![0; key_len], vec![0; iv_len]);
+            assert_eq!(encrypt(&key, &iv, &[], tag_len, &[]).as_ref(), Err(&error));
+            assert_eq!(decrypt(&key, &iv, &[], tag_len, &[0; 16]), Err(error));
+        }
     }
 
     #[test]

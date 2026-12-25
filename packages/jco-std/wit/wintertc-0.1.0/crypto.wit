@@ -6,9 +6,7 @@ package jco:wintertc@0.1.0;
 /// leaves the component only through `export-raw` and `export-jwk`, which refuse keys created as
 /// non-extractable. A handle stays valid until `free-key`.
 ///
-/// The component has no randomness source of its own: functions that generate keys take a `seed`
-/// of at least 32 random bytes from the caller, which seeds a ChaCha20 generator inside the
-/// component.
+/// Generated keys come from the component's own randomness (`wasi:random`).
 ///
 /// The interface uses only records, strings, booleans, numbers and `list<u8>`, so that every guest
 /// toolchain maps it the same way. Failures are reported in the returned record: `ok` is false and
@@ -79,23 +77,27 @@ interface crypto {
     /// The digest of `data` with `hash`.
     digest: func(hash: string, data: list<u8>) -> bytes-outcome;
 
-    /// A secret key (HMAC, AES, HKDF or PBKDF2) holding `material`.
-    import-secret: func(material: list<u8>, extractable: bool) -> key-outcome;
+    /// A secret key (HMAC, AES, HKDF or PBKDF2) holding the first `length-bits` bits of
+    /// `material`, or all of it if 0. Fails with `DataError` unless the length ends in the last
+    /// byte, whose unused bits are zeroed.
+    import-secret: func(material: list<u8>, length-bits: u32, extractable: bool) -> key-outcome;
 
-    /// A random secret key of `length-bits` bits, a positive multiple of 8.
-    generate-secret: func(length-bits: u32, seed: list<u8>, extractable: bool) -> key-outcome;
+    /// A random secret key of `length-bits` bits, which must not be 0. If it is not a multiple of
+    /// 8, the unused bits of the last byte are zero.
+    generate-secret: func(length-bits: u32, extractable: bool) -> key-outcome;
 
     /// A random private key on `curve`.
-    generate-private: func(curve: string, seed: list<u8>, extractable: bool) -> key-outcome;
+    generate-private: func(curve: string, extractable: bool) -> key-outcome;
 
     /// A public key from its `raw` form: an uncompressed or compressed SEC1 point on P-256 and
     /// P-384, 32 bytes on Ed25519 and X25519.
     import-public-raw: func(curve: string, material: list<u8>) -> key-outcome;
 
-    /// A key from JWK members. With an empty `curve`, a secret key from `k`. Otherwise a public
+    /// A key from JWK members. With an empty `curve`, a secret key from `k`, with `length-bits` as
+    /// in `import-secret` (it is ignored for other keys). Otherwise a public
     /// key from `x` (and `y` on P-256 and P-384), or, when `private` is set, a private key from
     /// `d`, whose public key must match `x` and `y`.
-    import-jwk: func(curve: string, material: jwk-material, %private: bool, extractable: bool) -> key-outcome;
+    import-jwk: func(curve: string, material: jwk-material, %private: bool, length-bits: u32, extractable: bool) -> key-outcome;
 
     /// The public key of a private key, as a new handle.
     public-key: func(handle: u32) -> key-outcome;
@@ -126,7 +128,8 @@ interface crypto {
     pbkdf2-derive: func(handle: u32, hash: string, salt: list<u8>, iterations: u32, length-bits: u32) -> bytes-outcome;
 
     /// AES-GCM encryption with a 16, 24 or 32 byte secret key: the ciphertext followed by a tag
-    /// of `tag-length-bits` bits (32, 64, 96, 104, 112, 120 or 128). `iv` must not be empty.
+    /// of `tag-length-bits` bits (32, 64, 96, 104, 112, 120 or 128). `iv` must be 12, 16 or
+    /// 32 bytes; other lengths fail with `NotSupportedError`.
     aes-gcm-encrypt: func(handle: u32, iv: list<u8>, additional-data: list<u8>, tag-length-bits: u32, plaintext: list<u8>) -> bytes-outcome;
 
     /// AES-GCM decryption of a ciphertext followed by its tag; fails with `OperationError` if the

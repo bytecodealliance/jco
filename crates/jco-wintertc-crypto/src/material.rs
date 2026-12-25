@@ -2,11 +2,9 @@
 
 use base64ct::{Base64UrlUnpadded, Encoding};
 use hmac::{Hmac, KeyInit, Mac};
-use rand_chacha::ChaCha20Rng;
-use rand_chacha::rand_core::{Rng, SeedableRng};
+use p256::elliptic_curve::Generate;
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha384, Sha512};
-use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 use crate::gcm;
@@ -114,9 +112,9 @@ pub struct JwkMaterial {
     pub d: Option<String>,
 }
 
-/// What a `key` resource holds.
+/// The material behind a key handle.
 pub enum Material {
-    Secret(Zeroizing<Vec<u8>>),
+    Secret(Secret),
     P256Private(p256::SecretKey),
     P256Public(p256::PublicKey),
     P384Private(p384::SecretKey),
@@ -127,6 +125,21 @@ pub enum Material {
     Ed25519Public([u8; 32]),
     X25519Private(x25519_dalek::StaticSecret),
     X25519Public(x25519_dalek::PublicKey),
+}
+
+/// The bytes of a secret key and its length in bits, which may end inside the last byte: the bits
+/// after it are zero.
+pub struct Secret {
+    bytes: Zeroizing<Vec<u8>>,
+    bits: u32,
+}
+
+/// Zero the bits of `bytes` after the first `bits`, which must end in the last byte.
+fn clear_unused_bits(bytes: &mut [u8], bits: u32) {
+    let unused = (8 - bits % 8) % 8;
+    if let Some(last) = bytes.last_mut() {
+        *last &= 0xff << unused;
+    }
 }
 
 /// The digest of `data` with `hash`.
@@ -184,21 +197,16 @@ fn encode(bytes: &[u8]) -> Option<String> {
     Some(Base64UrlUnpadded::encode_string(bytes))
 }
 
-/// A ChaCha20 generator seeded from the caller's random bytes.
-fn generator(seed: &[u8]) -> Result<ChaCha20Rng, Error> {
-    let Some(seed) = seed.get(..32) else {
-        return Err(operation_error("seed must be at least 32 bytes"));
-    };
-    let mut array = Zeroizing::new([0u8; 32]);
-    array.copy_from_slice(seed);
-    Ok(ChaCha20Rng::from_seed(*array))
+/// An `OperationError` for a host that provides no random bytes.
+fn no_randomness(_: getrandom::Error) -> Error {
+    operation_error("no randomness available")
 }
 
 /// Draw 32 random bytes.
-fn random_32(rng: &mut ChaCha20Rng) -> Zeroizing<[u8; 32]> {
+fn random_32() -> Result<Zeroizing<[u8; 32]>, Error> {
     let mut bytes = Zeroizing::new([0u8; 32]);
-    rng.fill_bytes(bytes.as_mut_slice());
-    bytes
+    getrandom::fill(bytes.as_mut_slice()).map_err(no_randomness)?;
+    Ok(bytes)
 }
 
 /// Convert a digest to the integer ECDSA signs: shorter digests are left-padded with zeros so the
@@ -224,17 +232,6 @@ macro_rules! nist_curve {
             use ::$krate::{PublicKey, SecretKey};
 
             pub const SIZE: usize = $size;
-
-            /// A random private key.
-            pub fn generate(rng: &mut ChaCha20Rng) -> SecretKey {
-                loop {
-                    let mut bytes = Zeroizing::new([0u8; $size]);
-                    rng.fill_bytes(bytes.as_mut_slice());
-                    if let Ok(secret) = SecretKey::from_slice(bytes.as_slice()) {
-                        return secret;
-                    }
-                }
-            }
 
             /// The uncompressed SEC1 point of a public key.
             pub fn uncompressed(public: &PublicKey) -> Vec<u8> {
@@ -305,20 +302,26 @@ macro_rules! nist_curve {
 nist_curve!(nist_p256, p256, 32);
 nist_curve!(nist_p384, p384, 48);
 
+/// An HMAC instance keyed with `key` that has read `data`.
+fn hmac_of<MacAlgorithm: Mac + KeyInit>(key: &[u8], data: &[u8]) -> MacAlgorithm {
+    <MacAlgorithm as KeyInit>::new_from_slice(key)
+        .expect("HMAC accepts keys of any length")
+        .chain_update(data)
+}
+
 /// HMAC of `data` under `key`.
-fn hmac_bytes(hash: Hash, key: &[u8], data: &[u8]) -> Vec<u8> {
-    fn run<MacAlgorithm: Mac + KeyInit>(key: &[u8], data: &[u8]) -> Vec<u8> {
-        let mut mac = <MacAlgorithm as KeyInit>::new_from_slice(key)
-            .expect("HMAC accepts keys of any length");
-        mac.update(data);
-        mac.finalize().into_bytes().to_vec()
-    }
-    match hash {
-        Hash::Sha1 => run::<Hmac<Sha1>>(key, data),
-        Hash::Sha256 => run::<Hmac<Sha256>>(key, data),
-        Hash::Sha384 => run::<Hmac<Sha384>>(key, data),
-        Hash::Sha512 => run::<Hmac<Sha512>>(key, data),
-    }
+fn hmac_sign<MacAlgorithm: Mac + KeyInit>(key: &[u8], data: &[u8]) -> Vec<u8> {
+    hmac_of::<MacAlgorithm>(key, data)
+        .finalize()
+        .into_bytes()
+        .to_vec()
+}
+
+/// Whether `signature` is the HMAC of `data` under `key`, in constant time.
+fn hmac_verify<MacAlgorithm: Mac + KeyInit>(key: &[u8], data: &[u8], signature: &[u8]) -> bool {
+    hmac_of::<MacAlgorithm>(key, data)
+        .verify_slice(signature)
+        .is_ok()
 }
 
 /// Check a derivation length in bits and convert it to bytes.
@@ -330,35 +333,49 @@ fn derive_length(length_bits: u32) -> Result<usize, Error> {
 }
 
 impl Material {
-    /// A secret key holding `bytes`.
-    pub fn secret(bytes: Vec<u8>) -> Material {
-        Material::Secret(Zeroizing::new(bytes))
+    /// A secret key holding the first `length_bits` bits of `bytes`, which must end in its last
+    /// byte; 0 for all of them.
+    pub fn secret(
+        bytes: impl Into<Zeroizing<Vec<u8>>>,
+        length_bits: u32,
+    ) -> Result<Material, Error> {
+        let mut bytes = bytes.into();
+        let bits = if length_bits == 0 {
+            u32::try_from(bytes.len() as u64 * 8).map_err(|_| data_error("key is too long"))?
+        } else {
+            length_bits
+        };
+        if bits.div_ceil(8) as usize != bytes.len() {
+            return Err(data_error("length does not match the key data"));
+        }
+        clear_unused_bits(&mut bytes, bits);
+        Ok(Material::Secret(Secret { bytes, bits }))
     }
 
     /// A random secret key of `length_bits` bits.
-    pub fn generate_secret(length_bits: u32, seed: &[u8]) -> Result<Material, Error> {
-        if length_bits == 0 || !length_bits.is_multiple_of(8) {
-            return Err(operation_error(
-                "key length must be a positive multiple of 8",
-            ));
+    pub fn generate_secret(length_bits: u32) -> Result<Material, Error> {
+        if length_bits == 0 {
+            return Err(operation_error("key length must not be zero"));
         }
-        let mut rng = generator(seed)?;
-        let mut bytes = Zeroizing::new(vec![0u8; (length_bits / 8) as usize]);
-        rng.fill_bytes(bytes.as_mut_slice());
-        Ok(Material::Secret(bytes))
+        let mut bytes = Zeroizing::new(vec![0u8; length_bits.div_ceil(8) as usize]);
+        getrandom::fill(&mut bytes).map_err(no_randomness)?;
+        Material::secret(bytes, length_bits)
     }
 
     /// A random private key on `curve`.
-    pub fn generate_private(curve: Curve, seed: &[u8]) -> Result<Material, Error> {
-        let mut rng = generator(seed)?;
+    pub fn generate_private(curve: Curve) -> Result<Material, Error> {
         Ok(match curve {
-            Curve::P256 => Material::P256Private(nist_p256::generate(&mut rng)),
-            Curve::P384 => Material::P384Private(nist_p384::generate(&mut rng)),
-            Curve::Ed25519 => Material::Ed25519Private(ed25519_dalek::SigningKey::from_bytes(
-                &random_32(&mut rng),
-            )),
+            Curve::P256 => {
+                Material::P256Private(p256::SecretKey::try_generate().map_err(no_randomness)?)
+            }
+            Curve::P384 => {
+                Material::P384Private(p384::SecretKey::try_generate().map_err(no_randomness)?)
+            }
+            Curve::Ed25519 => {
+                Material::Ed25519Private(ed25519_dalek::SigningKey::from_bytes(&*random_32()?))
+            }
             Curve::X25519 => {
-                Material::X25519Private(x25519_dalek::StaticSecret::from(*random_32(&mut rng)))
+                Material::X25519Private(x25519_dalek::StaticSecret::from(*random_32()?))
             }
         })
     }
@@ -381,10 +398,14 @@ impl Material {
     }
 
     /// A key from JWK members.
-    pub fn import_jwk(curve: Option<Curve>, material: &JwkMaterial) -> Result<Material, Error> {
+    /// `length_bits` is for secret keys, as in [`Material::secret`].
+    pub fn import_jwk(
+        curve: Option<Curve>,
+        material: &JwkMaterial,
+        length_bits: u32,
+    ) -> Result<Material, Error> {
         let Some(curve) = curve else {
-            let k = decode(&material.k, "k")?;
-            return Ok(Material::Secret(k));
+            return Material::secret(decode(&material.k, "k")?, length_bits);
         };
         match curve {
             Curve::P256 => nist_p256::from_jwk(material).map(|(public, private)| match private {
@@ -443,7 +464,7 @@ impl Material {
 
     pub fn length_bits(&self) -> u32 {
         match self {
-            Material::Secret(bytes) => (bytes.len() as u32) * 8,
+            Material::Secret(secret) => secret.bits,
             _ => 0,
         }
     }
@@ -466,7 +487,7 @@ impl Material {
     /// The raw export of a secret or public key.
     pub fn export_raw(&self) -> Option<Vec<u8>> {
         Some(match self {
-            Material::Secret(bytes) => bytes.to_vec(),
+            Material::Secret(secret) => secret.bytes.to_vec(),
             Material::P256Public(public) => nist_p256::uncompressed(public),
             Material::P384Public(public) => nist_p384::uncompressed(public),
             Material::Ed25519Public(bytes) => bytes.to_vec(),
@@ -484,8 +505,8 @@ impl Material {
             d: d.and_then(encode),
         };
         match self {
-            Material::Secret(bytes) => JwkMaterial {
-                k: encode(bytes),
+            Material::Secret(secret) => JwkMaterial {
+                k: encode(&secret.bytes),
                 x: None,
                 y: None,
                 d: None,
@@ -509,18 +530,29 @@ impl Material {
     /// The bytes of a secret key.
     fn secret_bytes(&self) -> Result<&[u8], Error> {
         match self {
-            Material::Secret(bytes) => Ok(bytes),
+            Material::Secret(secret) => Ok(&secret.bytes),
             _ => Err(wrong_key()),
         }
     }
 
     pub fn hmac(&self, hash: Hash, data: &[u8]) -> Result<Vec<u8>, Error> {
-        Ok(hmac_bytes(hash, self.secret_bytes()?, data))
+        let key = self.secret_bytes()?;
+        Ok(match hash {
+            Hash::Sha1 => hmac_sign::<Hmac<Sha1>>(key, data),
+            Hash::Sha256 => hmac_sign::<Hmac<Sha256>>(key, data),
+            Hash::Sha384 => hmac_sign::<Hmac<Sha384>>(key, data),
+            Hash::Sha512 => hmac_sign::<Hmac<Sha512>>(key, data),
+        })
     }
 
     pub fn hmac_verify(&self, hash: Hash, data: &[u8], signature: &[u8]) -> Result<bool, Error> {
-        let expected = hmac_bytes(hash, self.secret_bytes()?, data);
-        Ok(expected.len() == signature.len() && bool::from(expected.ct_eq(signature)))
+        let key = self.secret_bytes()?;
+        Ok(match hash {
+            Hash::Sha1 => hmac_verify::<Hmac<Sha1>>(key, data, signature),
+            Hash::Sha256 => hmac_verify::<Hmac<Sha256>>(key, data, signature),
+            Hash::Sha384 => hmac_verify::<Hmac<Sha384>>(key, data, signature),
+            Hash::Sha512 => hmac_verify::<Hmac<Sha512>>(key, data, signature),
+        })
     }
 
     pub fn hkdf(
@@ -572,7 +604,7 @@ impl Material {
         input: &[u8],
     ) -> Result<Vec<u8>, Error> {
         let key = self.secret_bytes()?;
-        if !matches!(tag_length_bits, 32 | 64 | 96 | 104 | 112 | 120 | 128) {
+        if !tag_length_bits.is_multiple_of(8) {
             return Err(operation_error("invalid AES-GCM tag length"));
         }
         let tag_len = (tag_length_bits / 8) as usize;
@@ -583,7 +615,11 @@ impl Material {
         };
         result.map_err(|failure| match failure {
             gcm::GcmError::KeyLength => operation_error("AES key must be 128, 192 or 256 bits"),
-            gcm::GcmError::IvLength => operation_error("AES-GCM iv must not be empty"),
+            gcm::GcmError::EmptyIv => operation_error("AES-GCM iv must not be empty"),
+            gcm::GcmError::IvLength => {
+                error("NotSupportedError", "AES-GCM iv must be 12, 16 or 32 bytes")
+            }
+            gcm::GcmError::TagLength => operation_error("invalid AES-GCM tag length"),
             gcm::GcmError::Authentication => operation_error("AES-GCM decryption failed"),
         })
     }
@@ -633,7 +669,7 @@ impl Material {
             return Err(wrong_key());
         };
         let shared = secret.diffie_hellman(public);
-        if shared.as_bytes().iter().all(|byte| *byte == 0) {
+        if !shared.was_contributory() {
             return Err(operation_error("X25519 shared secret is all zeros"));
         }
         let Some(length_bits) = length_bits else {
@@ -643,10 +679,83 @@ impl Material {
             return Err(operation_error("length is longer than the shared secret"));
         }
         let mut out = shared.as_bytes()[..length_bits.div_ceil(8) as usize].to_vec();
-        let spare = (8 - length_bits % 8) % 8;
-        if let Some(last) = out.last_mut() {
-            *last &= 0xffu8 << spare;
-        }
+        clear_unused_bits(&mut out, length_bits);
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// A key of `bits` bits from the bytes 255, 254, ..., 224.
+    fn descending(bits: u32) -> Material {
+        Material::secret((224..=255u8).rev().collect::<Vec<_>>(), bits).unwrap()
+    }
+
+    #[test]
+    fn secret_keeps_only_its_length_in_bits() {
+        // Node's HMAC-SHA-256 of "x" with the same key data and lengths.
+        for (bits, last, mac) in [
+            (
+                256,
+                0xe0,
+                "6661bff54292d255bda6a8bcd25bbed68859ed62d92853db7f17f823f4f428a5",
+            ),
+            (
+                250,
+                0xc0,
+                "1ea433e2184f376e345e3195854d2023b12a16f9260933992cbf4bb8cfeb4a6b",
+            ),
+            (
+                249,
+                0x80,
+                "d5fd9acec301d0a04ad54b84554a4a9e4538265b608999acf3dc4850fd2492a7",
+            ),
+        ] {
+            let key = descending(bits);
+            assert_eq!(key.length_bits(), bits);
+            assert_eq!(key.export_raw().unwrap().last(), Some(&last));
+            assert_eq!(hex(&key.hmac(Hash::Sha256, b"x").unwrap()), mac);
+        }
+        assert_eq!(descending(0).length_bits(), 256);
+    }
+
+    #[test]
+    fn secret_length_must_end_in_the_last_byte() {
+        for bits in [248, 257] {
+            let error = Material::secret(vec![0u8; 32], bits).err().unwrap();
+            assert_eq!(error.name, "DataError");
+        }
+    }
+
+    #[test]
+    fn generated_secret_has_its_length_in_bits() {
+        let key = Material::generate_secret(9).unwrap();
+        assert_eq!(key.length_bits(), 9);
+        let bytes = key.export_raw().unwrap();
+        assert_eq!((bytes.len(), bytes[1] & 0x7f), (2, 0));
+    }
+
+    #[test]
+    fn hmac_verify_rejects_other_lengths() {
+        let key = descending(0);
+        let mac = key.hmac(Hash::Sha256, b"x").unwrap();
+        assert!(key.hmac_verify(Hash::Sha256, b"x", &mac).unwrap());
+        for bad in [&mac[1..], &mac[..31], &[]] {
+            assert!(!key.hmac_verify(Hash::Sha256, b"x", bad).unwrap());
+        }
+    }
+
+    #[test]
+    fn generated_private_keys_differ() {
+        for curve in [Curve::P256, Curve::P384, Curve::Ed25519, Curve::X25519] {
+            let d = || Material::generate_private(curve).unwrap().export_jwk().d;
+            assert_ne!(d(), d());
+        }
     }
 }

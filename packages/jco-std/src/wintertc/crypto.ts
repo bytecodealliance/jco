@@ -8,6 +8,7 @@
  * `TypeMismatchError`, as specified.
  */
 import { DOMException, QuotaExceededError } from "./dom-exception.js";
+import { rejectShared } from "./internal/buffers.js";
 import { fillRandom } from "./internal/random.js";
 import { checkArgumentCount } from "./internal/webidl.js";
 import { SubtleCrypto, createSubtleCrypto } from "./subtle-crypto.js";
@@ -70,6 +71,7 @@ export class Crypto {
         "Failed to execute 'getRandomValues' on 'Crypto': parameter 1 is not of type 'ArrayBufferView'",
       );
     }
+    rejectShared(view, "The array passed to getRandomValues");
     if (!isIntegerArray(view)) {
       throw new DOMException(
         "The provided ArrayBufferView is not an integer array type",

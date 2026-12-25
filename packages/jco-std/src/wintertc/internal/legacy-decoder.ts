@@ -7,26 +7,17 @@
  */
 import { decode, free } from "jco:wintertc/encoding@0.1.0";
 
-/** Frees the state of decoders garbage collected mid-stream; created when first needed. */
-let openStreams: FinalizationRegistry<number> | null = null;
+import { HandleRegistry } from "./handle-registry.js";
 
-/**
- * The registry that frees the component state of decoders garbage collected mid-stream.
- *
- * @returns The registry, or `null` if the engine has no `FinalizationRegistry`.
- */
-function streamRegistry(): FinalizationRegistry<number> | null {
-  if (openStreams === null && typeof FinalizationRegistry === "function") {
-    openStreams = new FinalizationRegistry<number>((handle) => free(handle));
-  }
-  return openStreams;
-}
+/** Frees the state of decoders garbage collected mid-stream. */
+// It holds no state until a stream is tracked, so creating it at module scope has no effect.
+const openStreams = /* @__PURE__ */ new HandleRegistry(free);
 
 /**
  * A stateful decoder for one encoding other than UTF-8, over the component's `decode`.
  *
  * The component holds decoder state only while a stream is open (between `stream: true` chunks),
- * under `#handle`. If the decoder is dropped with a stream still open, a `FinalizationRegistry`
+ * under `#handle`. If the decoder is dropped with a stream still open, `openStreams`
  * frees that state once it is garbage collected (on engines that have one).
  */
 export class ComponentDecoder {
@@ -64,12 +55,11 @@ export class ComponentDecoder {
     const result = decode(this.#encoding, this.#fatal, this.#ignoreBOM, previous, bytes, stream);
     this.#handle = result.handle;
     if (previous !== result.handle) {
-      const registry = streamRegistry();
       if (previous !== 0) {
-        registry?.unregister(this);
+        openStreams.untrack(this);
       }
       if (result.handle !== 0) {
-        registry?.register(this, result.handle, this);
+        openStreams.track(this, result.handle);
       }
     }
     if (!result.ok) {

@@ -1,8 +1,7 @@
 //! The `jco:wintertc/crypto` component: Web Crypto primitives over RustCrypto crates.
 //!
-//! Key material stays in a table inside the component, addressed by `u32` handles. The component
-//! has no randomness source of its own; key generation takes a random seed from the caller and
-//! expands it with ChaCha20.
+//! Key material stays in a table inside the component, addressed by `u32` handles. Generated keys
+//! come from `wasi:random`.
 
 mod gcm;
 mod material;
@@ -12,13 +11,11 @@ wit_bindgen::generate!({
     world: "wintertc-crypto",
 });
 
-use std::collections::BTreeMap;
-use std::sync::{Mutex, PoisonError};
-
 use exports::jco::wintertc::crypto::{
     BytesOutcome, Guest, JwkMaterial as WitJwk, JwkOutcome, KeyInfo, KeyOutcome, VerifyOutcome,
 };
 use material::{Curve, Error, Hash, JwkMaterial, KeyType, Material};
+use wintertc_handles::HandleTable;
 
 #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
 struct Component;
@@ -42,75 +39,24 @@ impl Entry {
     }
 }
 
-/// The live keys, by handle.
-struct Table {
-    keys: BTreeMap<u32, Entry>,
-    next: u32,
+/// The live keys.
+static KEYS: HandleTable<Entry> = HandleTable::new();
+
+/// The error for a handle that is not a live key.
+fn unknown_handle() -> Error {
+    Error {
+        name: "InvalidAccessError",
+        message: "unknown key handle".to_owned(),
+    }
 }
 
-/// The instance's state. Not `thread_local!`: on wasm32-wasip3 thread-local storage belongs to the
-/// current task, so it would be lost between export calls.
-static TABLE: Mutex<Table> = Mutex::new(Table {
-    keys: BTreeMap::new(),
-    next: 1,
-});
-
-/// Run `f` on the instance's state.
-fn with_table<Output>(action: impl FnOnce(&mut Table) -> Output) -> Output {
-    action(&mut TABLE.lock().unwrap_or_else(PoisonError::into_inner))
-}
-
-/// Store a key and return its handle.
-fn insert(material: Material, extractable: bool) -> u32 {
-    with_table(|table| {
-        // Handles are never 0 and never reused while live.
-        let mut handle = table.next;
-        while handle == 0 || table.keys.contains_key(&handle) {
-            handle = handle.wrapping_add(1);
-        }
-        table.next = handle.wrapping_add(1);
-        table.keys.insert(
-            handle,
-            Entry {
-                material,
-                extractable,
-            },
-        );
-        handle
-    })
-}
-
-/// Run `f` on the key behind `handle`.
+/// Run `action` on the key behind `handle`.
 fn with_key<Value>(
     handle: u32,
     action: impl FnOnce(&Entry) -> Result<Value, Error>,
 ) -> Result<Value, Error> {
-    with_table(|table| match table.keys.get(&handle) {
-        Some(entry) => action(entry),
-        None => Err(Error {
-            name: "InvalidAccessError",
-            message: "unknown key handle".to_owned(),
-        }),
-    })
-}
-
-/// Run `f` on the materials behind two handles.
-fn with_keys<Value>(
-    first: u32,
-    second: u32,
-    action: impl FnOnce(&Material, &Material) -> Result<Value, Error>,
-) -> Result<Value, Error> {
-    with_table(
-        |table| match (table.keys.get(&first), table.keys.get(&second)) {
-            (Some(first_entry), Some(second_entry)) => {
-                action(&first_entry.material, &second_entry.material)
-            }
-            _ => Err(Error {
-                name: "InvalidAccessError",
-                message: "unknown key handle".to_owned(),
-            }),
-        },
-    )
+    KEYS.with([handle], |[entry]| action(entry))
+        .unwrap_or_else(|| Err(unknown_handle()))
 }
 
 fn bytes(result: Result<Vec<u8>, Error>) -> BytesOutcome {
@@ -152,7 +98,10 @@ fn key(result: Result<Material, Error>, extractable: bool) -> KeyOutcome {
     match result {
         Ok(material) => KeyOutcome {
             ok: true,
-            handle: insert(material, extractable),
+            handle: KEYS.insert(Entry {
+                material,
+                extractable,
+            }),
             error_name: String::new(),
             message: String::new(),
         },
@@ -175,17 +124,17 @@ impl Guest for Component {
         bytes(Hash::parse(&hash).map(|hash| material::digest(hash, &data)))
     }
 
-    fn import_secret(material: Vec<u8>, extractable: bool) -> KeyOutcome {
-        key(Ok(Material::secret(material)), extractable)
+    fn import_secret(material: Vec<u8>, length_bits: u32, extractable: bool) -> KeyOutcome {
+        key(Material::secret(material, length_bits), extractable)
     }
 
-    fn generate_secret(length_bits: u32, seed: Vec<u8>, extractable: bool) -> KeyOutcome {
-        key(Material::generate_secret(length_bits, &seed), extractable)
+    fn generate_secret(length_bits: u32, extractable: bool) -> KeyOutcome {
+        key(Material::generate_secret(length_bits), extractable)
     }
 
-    fn generate_private(curve: String, seed: Vec<u8>, extractable: bool) -> KeyOutcome {
+    fn generate_private(curve: String, extractable: bool) -> KeyOutcome {
         key(
-            Curve::parse(&curve).and_then(|curve| Material::generate_private(curve, &seed)),
+            Curve::parse(&curve).and_then(Material::generate_private),
             extractable,
         )
     }
@@ -197,7 +146,13 @@ impl Guest for Component {
         )
     }
 
-    fn import_jwk(curve: String, material: WitJwk, private: bool, extractable: bool) -> KeyOutcome {
+    fn import_jwk(
+        curve: String,
+        material: WitJwk,
+        private: bool,
+        length_bits: u32,
+        extractable: bool,
+    ) -> KeyOutcome {
         let curve = if curve.is_empty() {
             Ok(None)
         } else {
@@ -213,7 +168,7 @@ impl Guest for Component {
         let is_secret = matches!(curve, Ok(None));
         let extractable = extractable || !(private || is_secret);
         key(
-            curve.and_then(|curve| Material::import_jwk(curve, &jwk)),
+            curve.and_then(|curve| Material::import_jwk(curve, &jwk, length_bits)),
             extractable,
         )
     }
@@ -251,7 +206,7 @@ impl Guest for Component {
     }
 
     fn free_key(handle: u32) {
-        with_table(|table| table.keys.remove(&handle));
+        KEYS.remove(handle);
     }
 
     fn export_raw(handle: u32) -> BytesOutcome {
@@ -406,10 +361,9 @@ impl Guest for Component {
         length_bits: u32,
     ) -> BytesOutcome {
         let length = if truncate { Some(length_bits) } else { None };
-        bytes(with_keys(
-            private_handle,
-            public_handle,
-            |private, public| private.x25519(public, length),
-        ))
+        let result = KEYS.with([private_handle, public_handle], |[private, public]| {
+            private.material.x25519(&public.material, length)
+        });
+        bytes(result.unwrap_or_else(|| Err(unknown_handle())))
     }
 }
