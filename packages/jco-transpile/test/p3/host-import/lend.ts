@@ -44,7 +44,7 @@ suite('handles lent to async host imports', () => {
             }
         });
 
-        test.concurrent(`${name}: dropping after the call resolves succeeds`, async () => {
+        test.concurrent(`${name}: dropping after the call resolves succeeds`, async ({ expect }) => {
             const { instance, cleanup, disposed, pending } = await setup();
             try {
                 for (let call = 1; call <= 3; call++) {
