@@ -234,6 +234,11 @@ modules are resolved from the working directory, and package names from the entr
   then keeps that import.
 - Your WIT files keep the mapped import. Only the world that the component is built against leaves it out.
 
+> [!TIP]
+> `--map` is a convenience option for replacing component imports. The bundler configuration itself is customizable:
+> for more detailed control over bundling, such as plugins, aliases and transforms, use `--bundle-config` as described
+> in [Customizing bundle configuration](#customizing-bundle-configuration). The two options can be combined.
+
 > [!NOTE]
 > `--map` requires bundling, and is not available with `--script-only` or the Perry backend.
 
