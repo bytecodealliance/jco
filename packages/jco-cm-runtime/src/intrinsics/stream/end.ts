@@ -478,6 +478,15 @@ export function initializeStreamEndClass(_context: StreamEndClassContext): Strea
             let injectedWritePromise: Promise<StreamCleanup> | undefined;
             if (injectHostWrite) {
                 injectedWritePromise = this.#hostInjectFn!({ count, componentIdx });
+                if (!isAsync) {
+                    // The guest is suspended until this read has an event, so a failed
+                    // host copy must produce one: report it like a dropped peer.
+                    injectedWritePromise = injectedWritePromise.catch(() => {
+                        this.resetPendingBufferMeta();
+                        this.notifyDropped();
+                        return () => {};
+                    });
+                }
             }
 
             const finishCopy = () => {

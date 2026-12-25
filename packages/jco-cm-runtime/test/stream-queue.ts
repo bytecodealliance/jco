@@ -179,6 +179,41 @@ test.concurrent('cancelling at a batch boundary delivers buffered values in sour
     }
 });
 
+test.concurrent('a rejected host injection completes a waiting synchronous stream read as dropped', async () => {
+    const { createPair, dropPair } = await import('./stream-helpers.js');
+    const s = createPair();
+    const injection = Promise.withResolvers<() => void>();
+    s.read.setHostInjectFn(() => injection.promise);
+    vi.spyOn(s.taskLookup.tasks.get(0)![0].task!, 'suspendUntil').mockImplementation(async ({ readyFn }) => {
+        await vi.waitUntil(readyFn);
+        return true;
+    });
+    const options = { ...guestOptions({ buffer: new ArrayBuffer(4) }), isAsync: false };
+    const pending = stream.streamRead(s.operations().readable, options, s.readIdx, 0, 1);
+    injection.reject(new Error('host write failed'));
+
+    expect(await pending).toBe(s.StreamEnd.CopyResult.DROPPED);
+    expect(s.read.isDoneState()).toBe(true);
+    expect(s.read.hasPendingBuffer()).toBe(false);
+    dropPair(s.pair);
+});
+
+test.concurrent('a synchronous stream read keeps its values when the host injection rejects afterwards', async () => {
+    const { createPair, dropPair } = await import('./stream-helpers.js');
+    const s = createPair();
+    s.read.setHostInjectFn(async () => {
+        void s.write.writeMany([7]).catch(() => {});
+        throw new Error('host write failed');
+    });
+    const memory = { buffer: new ArrayBuffer(4) };
+    const options = { ...guestOptions(memory), isAsync: false };
+    const packed = await stream.streamRead(s.operations().readable, options, s.readIdx, 0, 1);
+
+    expect(packed).toBe((1 << 4) | s.StreamEnd.CopyResult.COMPLETED);
+    expect(new DataView(memory.buffer).getUint32(0, true)).toBe(7);
+    dropPair(s.pair);
+});
+
 test.concurrent('prepending snapshots an already partially consumed input chunk', () => {
     const s = create();
     const queue = new s.PendingValueQueue(() => ({ done: true, value: undefined }), { align32: 1 });
