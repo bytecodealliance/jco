@@ -1875,6 +1875,7 @@ const tableRemove = (context, table, handle, requireOwn = false) => {
 	const borrowTask = own ? void 0 : context.scopeTasks.get(scope);
 	table[handle * 2] = RESOURCE_TABLE_FLAG;
 	table[handle * 2 + 1] = 0;
+	if (own) table._createdReps?.delete(rep);
 	getHandleIndexSpace(context.indexSpaces, table._componentIdx ?? table).release(handle);
 	borrowTask?.removeBorrowedHandle();
 	return {

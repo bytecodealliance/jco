@@ -374,6 +374,10 @@ impl ResourceIntrinsic {
                     // Mark the slot freed and give its index back to the instance's space.
                     table[handle * 2] = {table_flag};
                     table[handle * 2 + 1] = 0;
+                    // Stop tracking the rep once its own handle is gone, so `_createdReps` does not grow.
+                    if (own) {{
+                        table._createdReps?.delete(rep);
+                    }}
                     {get_handle_index_space_fn}(table._componentIdx ?? table).release(handle);
                     borrowTask?.removeBorrowedHandle();
                     return {{ rep, scope, own }};
