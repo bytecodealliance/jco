@@ -11,6 +11,7 @@
     "all": "pnpm run build && pnpm run demo"
   },
   "dependencies": {
-    "@bytecodealliance/jco": "1.31.0"
+    "@bytecodealliance/jco": "1.31.0",
+    "terminate": "^2.8.0"
   }
 }
