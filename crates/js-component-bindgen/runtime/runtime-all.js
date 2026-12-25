@@ -10666,7 +10666,7 @@ function initializeStreamEndClass(_context) {
 				if (this.#hostCancelFn?.()) return;
 				this.resetAndNotifyPending(_a.CopyResult.CANCELLED);
 			};
-			if (this.#hostInjectFn) trackHostOperation(_context.tracking, () => new Promise((resolve) => {
+			if (this.#hostInjectFn) Promise.resolve(trackHostOperation(_context.tracking, () => new Promise((resolve) => {
 				setTimeout(() => {
 					try {
 						completeCancel();
@@ -10674,7 +10674,7 @@ function initializeStreamEndClass(_context) {
 						resolve();
 					}
 				}, 0);
-			}), this.#waitable.componentIdx());
+			}), this.#waitable.componentIdx())).catch(emptyFunc);
 			else completeCancel();
 		}
 		drop(opts = {}) {
