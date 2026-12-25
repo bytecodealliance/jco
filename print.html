@@ -41,7 +41,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "searchindex-a3f55588.js";
+            window.path_to_searchindex_js = "searchindex-e880a93c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-ac470f22.js"></script>
@@ -597,6 +597,29 @@ with Jco. TypeScript entries already take this path:</p>
 runtime requirements still apply; selecting QuickJS does not embed Node.js.
 QuickJS’s host timer adapters require the async runtime and are omitted when
 <code>--backend-qjs-disable-async</code> is set.</p>
+<p>QuickJS has no console, timers, or <code>fetch</code> of its own. A bundled component imports
+<code>jco:node/console</code>, <code>jco:node/timers</code>, or <code>jco:node/http</code> only when it uses the
+matching capability, so a component that needs only WASI runs on a plain WASI host:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Import</th><th>Added when bundled code uses</th></tr>
+</thead>
+<tbody>
+<tr><td><code>jco:node/console@0.1.0</code></td><td><code>console</code>, or the <code>process</code> global, whose <code>stdout</code> and <code>stderr</code> write to the console</td></tr>
+<tr><td><code>jco:node/timers@0.1.0</code></td><td><code>setTimeout</code> and the other timers, or <code>AbortSignal</code> for <code>AbortSignal.timeout()</code></td></tr>
+<tr><td><code>jco:node/http@0.1.0</code></td><td><code>fetch</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Host-backed <code>node:</code> modules can add these imports too. Without a console import,
+warnings from Jco’s own compatibility code are dropped.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>Jco does not remove imports that an earlier build added to your WIT world.
+After upgrading, delete the lines marked <code>Added by Jco</code> and rebuild; Jco restores the
+ones the component still needs.</p>
+</blockquote>
 <p>Both backend initialization and module evaluation happen while preparing the
 component snapshot. Put work that must happen at runtime in exported functions.
 See <a href="#bundling">Bundling</a> for module resolution and
@@ -3559,6 +3582,12 @@ connect(8080, '127.0.0.1').setEncoding('utf8').on('data', console.log);
 interfaces and their standard WIT packages. QuickJS worlds use 0.2.12;
 StarlingMonkey worlds can use 0.2.10. There is no Jco-specific network host
 interface and no bare <code>net</code> alias.</p>
+<p>In a WASI 0.3 world, async QuickJS components poll sockets, waiting up to 16 ms on
+<code>wasi:clocks/monotonic-clock@0.3.0</code> while a socket is idle, so other work continues.
+Elsewhere, waiting for data or a connection blocks the whole component. With QuickJS,
+write any request the peer is waiting for before the first <code>await</code> after connecting,
+or import <code>wasi:sockets/tcp@0.2.12</code> in the world and build with
+<code>--with-nodejs-wasi-version 0.3.x</code> if the host also provides WASI 0.3.</p>
 <p>Preview 2 has no Unix-domain sockets, Windows named pipes, OS file descriptors,
 libuv handles, TCP reset, IP type-of-service, or custom JavaScript DNS callback.
 Those operations throw <code>ERR_JCO_UNSUPPORTED_NODE_API</code>. Address attempts are
