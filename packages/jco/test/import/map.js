@@ -8,6 +8,9 @@ import { bundleComponentChunk } from "../../src/bundle.js";
 import { createImportMap, importMapPlugin } from "../../src/import/map.js";
 import { exec, getTmpDir, jcoPath, transpileComponent } from "../helpers.js";
 
+/** Node 22 lacks the modern JSPI API that components with async QuickJS exports run on. */
+const hasJspi = typeof WebAssembly.Suspending === "function";
+
 /** Write files, keyed by relative path, to a new temporary directory. */
 async function fixture(files) {
     const root = await getTmpDir();
@@ -149,6 +152,7 @@ world app {
                 "--bundle",
                 "--backend",
                 backend,
+                ...(backend === "quickjs" && !hasJspi ? ["--backend-qjs-disable-async"] : []),
                 "--wit",
                 join(root, "wit"),
                 "--map",
@@ -216,9 +220,13 @@ world app {
             { closeStdin: true },
         );
         expect(await componentWit(await readFile(componentPath))).not.toContain("jco:node/timers");
-        const { modulePath } = await transpileComponent({ componentPath, name: "app" });
-        const { run } = await import(modulePath);
-        expect(await run()).toBe("1");
+
+        // Task timers need the async QuickJS ABI, which only runs on hosts with JSPI.
+        if (hasJspi) {
+            const { modulePath } = await transpileComponent({ componentPath, name: "app" });
+            const { run } = await import(modulePath);
+            expect(await run()).toBe("1");
+        }
     }, 600_000);
 
     test("requires bundling", async () => {
