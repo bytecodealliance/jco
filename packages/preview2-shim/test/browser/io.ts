@@ -1,4 +1,4 @@
-import { suite, test, assert } from "vitest";
+import { suite, test, assert, expect } from "vitest";
 
 const symbolDispose = Symbol.dispose || Symbol.for("dispose");
 
@@ -123,31 +123,49 @@ suite("Browser I/O", () => {
         }
     });
 
-    test("dropping resources wakes blocked child pollables", async () => {
-        const { inputStreamCreate, poll, pollableCreate } = await import("../../src/browser/io.js");
-        const input = inputStreamCreate({
-            blockingRead: () => new Uint8Array(),
-            subscribe: () =>
-                // The source intentionally never becomes ready on its own.
-                pollableCreate({
-                    ready: () => false,
-                    wait: () => new Promise<void>(() => {}),
-                }),
-        });
-        const child = input.subscribe();
-        const blocked = Promise.resolve(child.block());
-        const polled = Promise.resolve(poll.poll([child]));
-        (input as any)[symbolDispose]();
-        await blocked;
-        await polled;
+    test("dropping a stream before its child pollables traps", async () => {
+        const { inputStreamCreate, outputStreamCreate, poll, pollableCreate } =
+            await import("../../src/browser/io.js");
+        for (const kind of ["input", "output"]) {
+            let ready = false;
+            let wake!: () => void;
+            let drops = 0;
+            const handler = {
+                blockingRead: () => new Uint8Array(),
+                write() {},
+                subscribe: () =>
+                    pollableCreate({
+                        ready: () => ready,
+                        wait: () => new Promise<void>((resolve) => (wake = resolve)),
+                    }),
+                drop: () => drops++,
+            };
+            const stream =
+                kind === "input" ? inputStreamCreate(handler) : outputStreamCreate(handler);
+            const child = stream.subscribe();
+            let settled = false;
+            const polled = Promise.resolve(poll.poll([child])).then((indices) => {
+                settled = true;
+                return indices;
+            });
 
-        let error: Error | undefined;
-        try {
-            child.ready();
-        } catch (err) {
-            error = err as Error;
+            // The drop is neither performed nor reported to the child as readiness.
+            assert.throws(() => (stream as any)[symbolDispose](), /before its child pollables/);
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            assert.strictEqual(settled, false);
+            assert.strictEqual(child.ready(), false);
+            assert.strictEqual(drops, 0);
+
+            ready = true;
+            wake();
+            assert.deepStrictEqual(await polled, new Uint32Array([0]));
+
+            // A ready child is still a live child.
+            assert.throws(() => (stream as any)[symbolDispose](), /before its child pollables/);
+            (child as any)[symbolDispose]();
+            (stream as any)[symbolDispose]();
+            assert.strictEqual(drops, 1);
         }
-        assert.match(error?.message ?? "", /parent resource has been disposed/);
     });
 
     test("disposal resolves (not rejects) the in-flight wait after repeated block() cycles", async () => {
@@ -181,7 +199,7 @@ suite("Browser I/O", () => {
         assert.match(error?.message ?? "", /pollable has been disposed/);
     });
 
-    test("poll() does not throw when a sibling pollable is disposed before the deferred ready re-check", async () => {
+    test("poll() rejects when a pollable is disposed before the deferred ready re-check", async () => {
         const { poll, pollableCreate } = await import("../../src/browser/io.js");
         // A ready pollable takes the setTimeout-deferred re-check path.
         const ready = pollableCreate({ ready: () => true, wait: () => Promise.resolve() });
@@ -192,8 +210,45 @@ suite("Browser I/O", () => {
 
         const result = Promise.resolve(poll.poll([ready, sibling]));
         (sibling as any)[symbolDispose]();
-        const indices = await result;
-        assert.deepStrictEqual(Array.from(indices), [0]);
+        await expect(result).rejects.toThrow(/pollable has been disposed/);
+    });
+
+    test("poll() waits again when the event is consumed before the sweep", async () => {
+        const { poll, pollableCreate } = await import("../../src/browser/io.js");
+        for (const initiallyReady of [true, false]) {
+            let ready = initiallyReady;
+            let wake: (() => void) | undefined;
+            const pollable = pollableCreate({
+                ready: () => ready,
+                wait: () => new Promise<void>((resolve) => (wake = resolve)),
+            });
+            let settled = false;
+            const result = Promise.resolve(poll.poll([pollable])).then((indices) => {
+                settled = true;
+                return indices;
+            });
+
+            // Signal the event, then consume it before poll() can observe it.
+            wake?.();
+            ready = false;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            assert.strictEqual(settled, false);
+
+            ready = true;
+            wake!();
+            assert.deepStrictEqual(await result, new Uint32Array([0]));
+        }
+    });
+
+    test("poll() propagates an error thrown by a source", async () => {
+        const { poll, pollableCreate } = await import("../../src/browser/io.js");
+        const broken = pollableCreate({
+            ready: () => {
+                throw new Error("source failed");
+            },
+            wait: () => Promise.resolve(),
+        });
+        assert.throws(() => poll.poll([pollableCreate(), broken]), /source failed/);
     });
 
     test("a sustained burst of concurrent waiters does not flood unhandled rejections on disposal", async () => {
@@ -298,7 +353,7 @@ suite("Browser I/O", () => {
         assert.deepStrictEqual(rejections, []);
     });
 
-    test("poll() resolves with no ready indices when every pollable is disposed mid-wait", async () => {
+    test("poll() rejects when its pollables are disposed mid-wait", async () => {
         const { poll, pollableCreate } = await import("../../src/browser/io.js");
         const pollables = Array.from({ length: 3 }, () =>
             pollableCreate({ ready: () => false, wait: () => new Promise<void>(() => {}) }),
@@ -307,7 +362,7 @@ suite("Browser I/O", () => {
         for (const pollable of pollables) {
             (pollable as any)[symbolDispose]();
         }
-        assert.deepStrictEqual(Array.from(await result), []);
+        await expect(result).rejects.toThrow(/pollable has been disposed/);
         for (const pollable of pollables) {
             assert.throws(() => pollable.block(), /pollable has been disposed/);
         }

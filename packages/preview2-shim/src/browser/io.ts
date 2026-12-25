@@ -33,6 +33,20 @@ function closed(): never {
 }
 
 /**
+ * Trap when a stream is dropped before the pollables subscribed to it.
+ *
+ * `wasi:io/streams` makes those pollables children of the stream. Dropping the
+ * stream is not an I/O event, so it must not be reported to them as readiness.
+ *
+ * @param children - the pollables of the stream that have not been dropped
+ */
+function assertNoLivePollables(children: ReadonlySet<Pollable>): void {
+    if (children.size > 0) {
+        throw new Error("cannot drop a stream before its child pollables");
+    }
+}
+
+/**
  * Handler interface for creating custom output streams
  */
 export type OutputStreamHandler = Partial<IOutputStream> &
@@ -132,11 +146,8 @@ class InputStream extends WasiResource implements IInputStream {
         if (!this.#open) {
             return;
         }
+        assertNoLivePollables(this.#children);
         this.#open = false;
-        for (const child of this.#children) {
-            child._invalidate();
-        }
-        this.#children.clear();
         if (this.handler.drop) {
             this.handler.drop.call(this);
         }
@@ -277,12 +288,9 @@ class OutputStream extends WasiResource implements IOutputStream {
         if (!this.open) {
             return;
         }
+        assertNoLivePollables(this.#children);
         this.open = false;
         this.#permit = 0n;
-        for (const child of this.#children) {
-            child._invalidate();
-        }
-        this.#children.clear();
         this.handler.drop?.call(this);
     }
 }
@@ -299,7 +307,6 @@ export const streams: typeof StreamsNamespace = { InputStream, OutputStream };
 
 class Pollable extends WasiResource implements PollNamespace.Pollable {
     #source: PollableSource = { ready: () => true, wait: () => Promise.resolve() };
-    #invalid = false;
     #disposed = false;
     #wait: Promise<void> | null = null;
     #abortWait: (() => void) | null = null;
@@ -337,9 +344,9 @@ class Pollable extends WasiResource implements PollNamespace.Pollable {
         // Deduplicate simultaneous waiters, but discard a completed wait so a
         // level-triggered source can be polled again after its event is consumed.
         if (!this.#wait) {
-            // Disposal resolves the in-flight wait. A rejection that no caller awaits is
-            // reported as unhandled, even when a catch handler is attached. A later
-            // ready() or block() call still throws the disposed error.
+            // Disposal resolves the in-flight wait: a rejection would be reported as
+            // unhandled when the caller has dropped the promise. A later ready() or
+            // block() call still throws the disposed error.
             //
             // The wait lives only as long as this call. A promise that lives as long as
             // the pollable would retain one callback per past block() call.
@@ -363,28 +370,9 @@ class Pollable extends WasiResource implements PollNamespace.Pollable {
         }
     }
 
-    _invalidate() {
-        if (this.#invalid || this.#disposed) {
-            return;
-        }
-        this.#invalid = true;
-        this.#abortWait?.();
-    }
-
-    #unusableError() {
-        if (this.#disposed) {
-            return new Error("pollable has been disposed");
-        }
-        if (this.#invalid) {
-            return new Error("pollable's parent resource has been disposed");
-        }
-        return null;
-    }
-
     #assertUsable() {
-        const error = this.#unusableError();
-        if (error) {
-            throw error;
+        if (this.#disposed) {
+            throw new Error("pollable has been disposed");
         }
     }
 
@@ -415,39 +403,54 @@ function pollList(list: Pollable[]): Uint32Array | Promise<Uint32Array> {
         // Browser guests commonly use an immediately-ready timer alongside an
         // asynchronous Web API pollable. Yield a host task so Fetch, timers, and
         // other event sources can progress instead of starving in a sync loop.
-        return new Promise((resolve, reject) =>
-            setTimeout(() => {
-                // A pollable disposed during the yield rejects, as in the sync sweep,
-                // instead of throwing from the timer callback.
-                try {
-                    resolve(readyIndices(list));
-                } catch (error) {
-                    reject(error);
-                }
-            }, 0),
-        );
+        return hostTask().then(() => {
+            const ready = readyIndices(list);
+            return ready.length > 0 ? ready : waitForReady(list);
+        });
     }
-    // None ready synchronously. Wait for the first to resolve via Promise.race,
-    // then sweep for any others that became ready concurrently.
-    const waits = list.map((pollable) => pollable.block());
-    // Promise.race does not mark losing members as handled. A source failure in a
-    // losing member would otherwise be reported as an unhandled rejection.
-    for (const wait of waits) {
-        wait.catch(() => {});
-    }
-    return Promise.race(waits).then(() => readyIndices(list));
+    return waitForReady(list);
 }
 
+/** Let the host run one task, so that its event sources can progress. */
+function hostTask(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Wait until a sweep of the list finds a ready pollable.
+ *
+ * `poll` must return at least one index, but another consumer can take an event
+ * between the wakeup and the sweep. The wait then starts again.
+ *
+ * @param list - pollables, none of which was ready in the last sweep
+ * @returns the indices of the ready pollables, never empty
+ */
+async function waitForReady(list: Pollable[]): Promise<Uint32Array> {
+    while (true) {
+        await Promise.race(list.map((pollable) => pollable.block()));
+        // Sweep the whole list for others that became ready concurrently.
+        let ready = readyIndices(list);
+        if (ready.length === 0) {
+            // A source that wakes without being ready must not starve the host.
+            await hostTask();
+            ready = readyIndices(list);
+        }
+        if (ready.length > 0) {
+            return ready;
+        }
+    }
+}
+
+/**
+ * Sweep a list for ready pollables.
+ *
+ * @throws if a pollable of the list has been disposed
+ */
 function readyIndices(list: Pollable[]): Uint32Array {
     const result: number[] = [];
     for (let i = 0; i < list.length; i++) {
-        // A pollable disposed since the list was built is not ready.
-        try {
-            if (list[i].ready()) {
-                result.push(i);
-            }
-        } catch {
-            continue;
+        if (list[i].ready()) {
+            result.push(i);
         }
     }
     return new Uint32Array(result);
