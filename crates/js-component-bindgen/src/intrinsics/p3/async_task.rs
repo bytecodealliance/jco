@@ -3003,6 +3003,9 @@ impl AsyncTaskIntrinsic {
                     render_args.intrinsic_call_prefix(Intrinsic::LookupMemoriesForComponent);
                 let dispose_host_value =
                     render_args.intrinsic_call_prefix(Intrinsic::DisposeHostValue);
+                let own_flag = render_args.require_intrinsic(Intrinsic::Resource(
+                    ResourceIntrinsic::ResourceTableOwnFlag,
+                ));
 
                 output.push_str(&format!(r#"
                     class {subtask_class} {{
@@ -3391,16 +3394,16 @@ impl AsyncTaskIntrinsic {
                             throw new Error('unrecognized internal Subtask state [' + this.#state + ']');
                         }}
 
-                        addLender(handle) {{
+                        // Keep an own handle alive until the resolution of the subtask is delivered.
+                        addLender(table, handle) {{
                             {debug_log_fn}('[{subtask_class}#addLender()] args', {{ handle }});
-                            if (!handle || typeof handle.lends !== 'number') {{ throw new Error('missing/invalid lender handle [' + handle + ']'); }}
-
                             if (this.#lenders === null || this.isResolved()) {{
-                                throw new Error('subtask has no lendors or has already been resolved');
+                                throw new Error('subtask has no lenders or has already been resolved');
                             }}
-
-                            handle.lends++;
-                            this.#lenders.push(handle);
+                            // The scope slot of a borrow handle holds its task scope, not a lend count.
+                            if (table[handle * 2 + 1] < {own_flag}) {{ return; }}
+                            table[handle * 2]++;
+                            this.#lenders.push({{ table, handle }});
                         }}
 
                         deliverResolve() {{
@@ -3418,8 +3421,8 @@ impl AsyncTaskIntrinsic {
                                 throw new Error('subtask cannot deliver resolution twice, and the subtask must be resolved');
                             }}
 
-                            for (const lender of this.#lenders) {{
-                                lender.lends--;
+                            for (const {{ table, handle }} of this.#lenders) {{
+                                table[handle * 2]--;
                             }}
 
                             this.#lenders = null;
