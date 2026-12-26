@@ -134,6 +134,7 @@ export interface TranspileOpts extends TypegenOptions {
     nodejsCompat?: boolean;
     tlaCompat?: boolean;
     base64Cutoff?: number;
+    coreCompressionCutoff?: number;
     js?: boolean;
     minify?: boolean;
     eagerCompile?: boolean;

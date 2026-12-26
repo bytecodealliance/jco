@@ -197,6 +197,12 @@ program
         myParseInt,
     )
     .option(
+        "--core-compression-cutoff <bytes>",
+        "gzip-compress core Wasm binaries at or above this size when fetched as separate files " +
+            "(0 disables; requires Node 18+ or browsers with DecompressionStream support)",
+        myParseInt,
+    )
+    .option(
         "--tla-compat",
         "enables compatibility for JS environments without top-level await support via an async $init promise export",
     )

@@ -59,6 +59,7 @@ export function bindgenOptions(opts: TranspilationOptions) {
         noTypescript: opts.emitTypescriptDeclarations === false,
         tlaCompat: opts.tlaCompat ?? false,
         base64Cutoff: opts.js ? 0 : (opts.base64Cutoff ?? 5000),
+        coreCompressionCutoff: opts.coreCompressionCutoff ?? 0,
         noNamespacedExports: opts.namespacedExports === false,
         multiMemory: opts.multiMemory === true,
         bindgenEnableWasmExnref: opts.bindgenEnableWasmExnref === true,
