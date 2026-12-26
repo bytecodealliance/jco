@@ -60,6 +60,7 @@ wasm-metadata = { workspace = true }
 wasmparser = { workspace = true, features = [ "features", "component-model", "validate" ] }
 wasmtime-environ = { workspace = true, features = ['component-model'] }
 wit-bindgen-core-063 = { package = "wit-bindgen-core", version = "0.63", default-features = false, optional = true }
+zlib-rs = { version = "0.6", default-features = false, features = ["std", "rust-allocator"] }
 wit-component-262 = { package = "wit-component", version = "0.262", optional = true }
 
 # These types occur in the original public API, including without default features.

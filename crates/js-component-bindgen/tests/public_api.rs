@@ -47,6 +47,7 @@ fn published_options_remain_exhaustively_constructible() {
         map: Default::default(),
         nodejs_compat_disabled: Default::default(),
         base64_cutoff: Default::default(),
+        core_compression_cutoff: Default::default(),
         tla_compat: Default::default(),
         valid_lifting_optimization: Default::default(),
         tracing: Default::default(),
@@ -99,6 +100,8 @@ fn published_intrinsics_remain_exhaustively_matchable() {
         | Intrinsic::Base64Compile
         | Intrinsic::ClampGuest
         | Intrinsic::FetchCompile
+        | Intrinsic::FetchCompressedCompile
+        | Intrinsic::IsNode
         | Intrinsic::SymbolCabiDispose
         | Intrinsic::SymbolCabiLower
         | Intrinsic::SymbolResourceHandle

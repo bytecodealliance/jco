@@ -192,6 +192,7 @@ impl bindings::Guest for JsComponentBindgenComponent {
             .tla_compat(opts.tla_compat.unwrap_or(false))
             .valid_lifting_optimization(false)
             .base64_cutoff(0)
+            .core_compression_cutoff(0)
             .tracing(false)
             .no_namespaced_exports(false)
             .multi_memory(false)
@@ -329,6 +330,7 @@ impl From<GenerateOptions> for TranspileConfig {
             .maybe_map(options.map.map(|map| map.into_iter().collect()))
             .nodejs_compat_disabled(options.no_nodejs_compat.unwrap_or(false))
             .base64_cutoff(options.base64_cutoff.unwrap_or(5000) as usize)
+            .core_compression_cutoff(options.core_compression_cutoff.unwrap_or(0) as usize)
             .tla_compat(
                 options
                     .tla_compat

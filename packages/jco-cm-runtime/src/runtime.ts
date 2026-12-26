@@ -605,9 +605,14 @@ export interface Base64CompileContext {
 export interface FileCompileReader {
     readonly readFile: (url: URL) => Promise<Uint8Array<ArrayBuffer>>;
 }
+/** `node:zlib`'s synchronous gunzip, resolved lazily like `FileCompileReader`. */
+export interface ZlibGunzipReader {
+    readonly gunzipSync: (compressed: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>;
+}
 export interface FileCompileCache {
     readonly node: boolean;
     fs: FileCompileReader | undefined;
+    zlib: ZlibGunzipReader | undefined;
 }
 export interface FetchCompileContext {
     readonly WebAssembly: CoreStreamingCompilePlatform;
@@ -677,6 +682,7 @@ export interface CoreModule {
     readonly typeCheckAsyncFn: (constructor: Function, value: unknown) => boolean;
     readonly base64Compile: (context: Base64CompileContext, encoded: string) => Promise<WebAssembly.Module>;
     readonly fetchCompile: (context: FetchCompileContext, url: URL) => Promise<WebAssembly.Module>;
+    readonly fetchCompressedCompile: (context: FetchCompileContext, url: URL) => Promise<WebAssembly.Module>;
     readonly instantiateCore: (
         platform: CoreInstantiatePlatform,
         module: WebAssembly.Module,
