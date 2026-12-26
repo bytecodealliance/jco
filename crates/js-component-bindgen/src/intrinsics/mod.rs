@@ -95,6 +95,11 @@ pub enum Intrinsic {
     Base64Compile,
     ClampGuest,
     FetchCompile,
+    FetchCompressedCompile,
+    /// Shared `isNode` feature check, required by both `FetchCompile` and
+    /// `FetchCompressedCompile` so two of them in one output file don't each
+    /// redeclare the same top-level `const isNode`.
+    IsNode,
 
     // Globals
     SymbolCabiDispose,
@@ -472,21 +477,75 @@ impl Intrinsic {
 
             Intrinsic::FetchCompile => {
                 if !args.transpile_opts.nodejs_compat_disabled {
-                    output.push_str("
-                    const isNode = typeof process !== 'undefined' && process.versions && process.versions.node;
+                    let is_node = args.require_intrinsic(Intrinsic::IsNode);
+                    uwriteln!(
+                        output,
+                        "
                     let _fs;
-                    async function fetchCompile (url) {
-                        if (isNode) {
+                    async function fetchCompile (url) {{
+                        if ({is_node}) {{
                             _fs = _fs || await import('node:fs/promises');
                             return WebAssembly.compile(await _fs.readFile(url));
-                        }
+                        }}
                         return fetch(url).then(WebAssembly.compileStreaming);
-                    }
-                ")
+                    }}
+                "
+                    )
                 } else {
                     output.push_str(
                         "
                     const fetchCompile = url => fetch(url).then(WebAssembly.compileStreaming);
+                ",
+                    )
+                }
+            }
+
+            Intrinsic::IsNode => output.push_str(
+                "
+                const isNode = typeof process !== 'undefined' && process.versions && process.versions.node;
+            ",
+            ),
+
+            // A sibling to `FetchCompile` for a gzip-compressed core module.
+            //
+            // `compileStreaming` needs a `Response` with an `application/wasm`
+            // content type. `DecompressionStream` output does not carry that
+            // type, so the code rewraps it in a `Response` before compiling.
+            // The code uses `globalThis.Response` on purpose. Generated glue
+            // for a component that imports `wasi:http` can destructure its own
+            // `Response` resource class at module scope. That shadows the
+            // global constructor for the whole file.
+            Intrinsic::FetchCompressedCompile => {
+                if !args.transpile_opts.nodejs_compat_disabled {
+                    let is_node = args.require_intrinsic(Intrinsic::IsNode);
+                    uwriteln!(
+                        output,
+                        "
+                    let _fsForCompressed, _zlib;
+                    async function fetchCompressedCompile (url) {{
+                        if ({is_node}) {{
+                            _fsForCompressed = _fsForCompressed || await import('node:fs/promises');
+                            _zlib = _zlib || await import('node:zlib');
+                            return WebAssembly.compile(_zlib.gunzipSync(await _fsForCompressed.readFile(url)));
+                        }}
+                        const response = await fetch(url);
+                        const decompressed = new globalThis.Response(response.body.pipeThrough(new DecompressionStream('gzip')), {{
+                            headers: {{ 'Content-Type': 'application/wasm' }}
+                        }});
+                        return WebAssembly.compileStreaming(decompressed);
+                    }}
+                "
+                    )
+                } else {
+                    output.push_str(
+                        "
+                    async function fetchCompressedCompile (url) {
+                        const response = await fetch(url);
+                        const decompressed = new globalThis.Response(response.body.pipeThrough(new DecompressionStream('gzip')), {
+                            headers: { 'Content-Type': 'application/wasm' }
+                        });
+                        return WebAssembly.compileStreaming(decompressed);
+                    }
                 ",
                     )
                 }
@@ -1875,6 +1934,7 @@ pub(crate) const PLATFORM_GLOBALS: &[&str] = &[
     "clearTimeout",
     "console",
     "DataView",
+    "DecompressionStream",
     "Error",
     "fetch",
     "FinalizationRegistry",
@@ -2002,6 +2062,8 @@ impl Intrinsic {
             Intrinsic::WebAssemblyRuntimeError => "WebAssemblyRuntimeError",
             Intrinsic::FactTrapMessages => "FACT_TRAP_MESSAGES",
             Intrinsic::FetchCompile => "fetchCompile",
+            Intrinsic::FetchCompressedCompile => "fetchCompressedCompile",
+            Intrinsic::IsNode => "isNode",
             Intrinsic::FinalizationRegistryCreate => "finalizationRegistryCreate",
             Intrinsic::GetErrorPayload => "getErrorPayload",
             Intrinsic::GetErrorPayloadString => "getErrorPayloadString",

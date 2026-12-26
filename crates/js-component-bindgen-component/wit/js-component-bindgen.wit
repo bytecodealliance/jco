@@ -130,6 +130,12 @@ world js-component-bindgen {
     /// (set to 0 to disable all base64 inlining)
     base64-cutoff: option<u32>,
 
+    /// Gzip-compress core Wasm modules at or above this byte size when writing
+    /// them as separate fetched files, and generate loader code that
+    /// decompresses them before compilation. Does not affect base64-inlined
+    /// modules (unset, the default, disables compression entirely).
+    core-compression-cutoff: option<u32>,
+
     /// Enables compatibility for JS environments without top-level await support
     /// via an async $init promise export to wait for instead.
     tla-compat: option<bool>,

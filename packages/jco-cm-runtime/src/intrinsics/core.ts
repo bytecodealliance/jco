@@ -7,6 +7,7 @@ import type {
     MemoryMeta,
     RuntimeMemory,
     FileCompileReader,
+    ZlibGunzipReader,
     ConditionalTrampoline,
     ConditionalSlowFn,
     ConditionalSuspendingPlatform,
@@ -76,7 +77,7 @@ export const initializeComponentMemoryMap: CoreModule['initializeComponentMemory
 export const initializeConditionalSuspendingWasm: CoreModule['initializeConditionalSuspendingWasm'] = () => ({});
 export const initializeFileCompileCache: CoreModule['initializeFileCompileCache'] = (nodejsCompat) => {
     const host = globalThis as typeof globalThis & { process?: { versions?: { node?: string } } };
-    return { node: !!(nodejsCompat && host.process?.versions?.node), fs: undefined };
+    return { node: !!(nodejsCompat && host.process?.versions?.node), fs: undefined, zlib: undefined };
 };
 export const coinFlip: CoreModule['coinFlip'] = () => Math.random() > 0.5;
 // Preserve the existing range-only check, including fractional values.
@@ -99,6 +100,33 @@ export const fetchCompile: CoreModule['fetchCompile'] = async (context, url) => 
         return context.WebAssembly.compile(await context.fileCache.fs.readFile(url));
     }
     return fetch(url).then(context.WebAssembly.compileStreaming);
+};
+// A sibling to `fetchCompile` for a gzip-compressed core module.
+//
+// See `TranspileOpts::core_compression_cutoff` on the Rust side.
+// `compileStreaming` needs a `Response` with an `application/wasm` content
+// type. `DecompressionStream` output does not carry that type, so the code
+// rewraps it in a `Response` before compiling. The code uses
+// `globalThis.Response` on purpose. Generated glue for a component that
+// imports `wasi:http` can destructure its own `Response` resource class at
+// module scope, which shadows the global constructor for the whole file.
+export const fetchCompressedCompile: CoreModule['fetchCompressedCompile'] = async (context, url) => {
+    if (url.protocol === 'file:' && context.nodejsCompat && context.fileCache.node) {
+        const fsModuleUrl = new URL('node:fs/promises');
+        context.fileCache.fs ??= (await import(/* @vite-ignore */ fsModuleUrl.href)) as FileCompileReader;
+        const zlibModuleUrl = new URL('node:zlib');
+        context.fileCache.zlib ??= (await import(/* @vite-ignore */ zlibModuleUrl.href)) as ZlibGunzipReader;
+        const compressed = await context.fileCache.fs.readFile(url);
+        return context.WebAssembly.compile(context.fileCache.zlib.gunzipSync(compressed));
+    }
+    const response = await fetch(url);
+    if (!response.body) {
+        throw new Error(`fetching compressed core Wasm module ${url} returned no response body`);
+    }
+    const decompressed = new globalThis.Response(response.body.pipeThrough(new DecompressionStream('gzip')), {
+        headers: { 'Content-Type': 'application/wasm' },
+    });
+    return context.WebAssembly.compileStreaming(decompressed);
 };
 export const instantiateCore: CoreModule['instantiateCore'] = (platform, module, imports) =>
     platform.instantiate(module, imports);

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
@@ -98,6 +99,12 @@ pub struct TranspileOpts {
     /// (set to 0 to disable all base64 inlining)
     #[builder(default)]
     pub base64_cutoff: usize,
+    /// Gzip-compress core Wasm modules at or above this byte size when writing
+    /// them as separate fetched files, and generate loader code that
+    /// decompresses them before compilation. Does not affect base64-inlined
+    /// modules. 0 (the default) disables compression entirely.
+    #[builder(default)]
+    pub core_compression_cutoff: usize,
     /// Enables compatibility for JS environments without top-level await support
     /// via an async $init promise export to wait for instead.
     #[builder(default)]
@@ -1056,10 +1063,29 @@ impl JsBindgen<'_> {
                 continue;
             }
             if self.opts.instantiation_mode.is_some() {
-                uwriteln!(
-                    compilation_promises,
-                    "const {local_name} = getCoreModule('{name_idx}');"
-                );
+                // The caller supplies `getCoreModule`, so jco only picks the
+                // file name; the caller's loader decides how to fetch it.
+                //
+                // The code appends `.gz` to the name only for a compressed
+                // module. A loader that never sets `core_compression_cutoff`
+                // sees the same uncompressed names as before.
+                if self.opts.core_compression_cutoff > 0
+                    && files.get_size(&name_idx).unwrap() >= self.opts.core_compression_cutoff
+                {
+                    let data = files.remove(&name_idx).unwrap();
+                    let compressed = gzip_compress(&data);
+                    let gz_name = format!("{name_idx}.gz");
+                    files.insert(&gz_name, Cow::Owned(compressed));
+                    uwriteln!(
+                        compilation_promises,
+                        "const {local_name} = getCoreModule('{gz_name}');"
+                    );
+                } else {
+                    uwriteln!(
+                        compilation_promises,
+                        "const {local_name} = getCoreModule('{name_idx}');"
+                    );
+                }
             } else if files.get_size(&name_idx).unwrap() < self.opts.base64_cutoff {
                 assert!(removed.insert(i));
                 let data = files.remove(&name_idx).unwrap();
@@ -1068,6 +1094,26 @@ impl JsBindgen<'_> {
                     "const {local_name} = {}'{}');",
                     self.intrinsic_call_prefix(Intrinsic::Base64Compile),
                     general_purpose::STANDARD_NO_PAD.encode(&data),
+                );
+            } else if self.opts.core_compression_cutoff > 0
+                && files.get_size(&name_idx).unwrap() >= self.opts.core_compression_cutoff
+            {
+                // Maintain numerical file orderings when a previous file was
+                // inlined
+                if let Some(&replacement) = removed.iter().next() {
+                    assert!(removed.remove(&replacement) && removed.insert(i));
+                    let data = files.remove(&name_idx).unwrap();
+                    name_idx = core_file_name(name, replacement as u32);
+                    files.insert(&name_idx, data);
+                }
+                let data = files.remove(&name_idx).unwrap();
+                let compressed = gzip_compress(&data);
+                let gz_name = format!("{name_idx}.gz");
+                files.insert(&gz_name, Cow::Owned(compressed));
+                uwriteln!(
+                    compilation_promises,
+                    "const {local_name} = {}new URL('./{gz_name}', import.meta.url));",
+                    self.intrinsic_call_prefix(Intrinsic::FetchCompressedCompile)
                 );
             } else {
                 // Maintain numerical file orderings when a previous file was
@@ -7965,6 +8011,36 @@ fn core_file_name(name: &str, idx: u32) -> String {
         (idx + 1).to_string()
     };
     format!("{name}.core{i_str}.wasm")
+}
+
+/// Gzip-compresses a core Wasm module for the `.gz` output file.
+///
+/// See `TranspileOpts::core_compression_cutoff`.
+fn gzip_compress(data: &[u8]) -> Vec<u8> {
+    use zlib_rs::{DeflateConfig, compress_bound, compress_slice};
+
+    let config = DeflateConfig {
+        // 15 is zlib's maximum window size; this crate does not export it as
+        // a constant. Adding 16 selects the gzip header and trailer (RFC
+        // 1952) instead of zlib's own. Both decoders the generated loader
+        // uses, `DecompressionStream('gzip')` and `node:zlib`'s
+        // `gunzipSync`, require the gzip format.
+        window_bits: 15 + 16,
+        ..DeflateConfig::best_compression()
+    };
+    // `compress_bound` sizes its bound for the zlib wrapper (6 bytes), not
+    // the larger gzip header and trailer (18 bytes, RFC 1952) that
+    // `window_bits` above selects. The extra 12 bytes cover that gap. Without
+    // it, compression fails with `BufError` on small modules.
+    let mut buf = vec![0u8; compress_bound(data.len()) + 12];
+    let (written, return_code) = compress_slice(&mut buf, data, config);
+    assert!(
+        return_code.is_ok(),
+        "gzip compression of a core Wasm module failed: {return_code:?}"
+    );
+    let len = written.len();
+    buf.truncate(len);
+    buf
 }
 
 /// For each core module, the index of the first earlier core module with the
