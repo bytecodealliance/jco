@@ -109,6 +109,14 @@ export interface TranspilationOptions {
     base64Cutoff?: number;
 
     /**
+     * Gzip-compress core Wasm modules at or above this byte size when writing
+     * them as separate fetched files, and generate loader code that
+     * decompresses them before compilation. Does not affect base64-inlined
+     * modules. Unset (the default) disables compression entirely.
+     */
+    coreCompressionCutoff?: number;
+
+    /**
      * Whether to generate the code for ASM.js, with a separate instantiate function
      *
      * @see `generateASMJS()`

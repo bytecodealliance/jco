@@ -61,6 +61,9 @@ pub(crate) enum CoreContextIntrinsic {
     Base64Compile,
     /// Capabilities for `fetchCompile`, which loads and compiles a core Wasm module.
     FetchCompile,
+    /// Capabilities for `fetchCompressedCompile`, which loads, decompresses, and
+    /// compiles a gzip-compressed core Wasm module.
+    FetchCompressedCompile,
     /// The selected `WebAssembly` implementation passed to `instantiateCore`.
     InstantiateCore,
     /// Capabilities for `suspendingImport`, which wraps an import with task bookkeeping.
@@ -71,7 +74,7 @@ pub(crate) enum CoreContextIntrinsic {
     InitializeFileCompileCache,
 }
 impl CoreContextIntrinsic {
-    const ALL: [Self; 29] = [
+    const ALL: [Self; 30] = [
         Self::InitializeAsyncDeterminism,
         Self::InitializeSymbolCabiDispose,
         Self::InitializeSymbolCabiLower,
@@ -97,6 +100,7 @@ impl CoreContextIntrinsic {
         Self::InitializeEndianness,
         Self::Base64Compile,
         Self::FetchCompile,
+        Self::FetchCompressedCompile,
         Self::InstantiateCore,
         Self::SuspendingImport,
         Self::ConditionalSuspending,
@@ -140,6 +144,7 @@ impl CoreContextIntrinsic {
             Self::InitializeEndianness => "isLE",
             Self::Base64Compile => "_jcoBase64CompileContext",
             Self::FetchCompile => "_jcoFetchCompileContext",
+            Self::FetchCompressedCompile => "_jcoFetchCompressedCompileContext",
             Self::InstantiateCore => "WebAssembly",
             Self::SuspendingImport => "_jcoSuspendingImportContext",
             Self::ConditionalSuspending => "_jcoConditionalSuspendingContext",
@@ -253,6 +258,9 @@ impl CoreContextIntrinsic {
             Self::FetchCompile => &[RuntimeContextIntrinsic::Core(
                 Self::InitializeFileCompileCache,
             )],
+            Self::FetchCompressedCompile => &[RuntimeContextIntrinsic::Core(
+                Self::InitializeFileCompileCache,
+            )],
             Self::SuspendingImport => &[
                 RuntimeContextIntrinsic::Task(super::TaskContextIntrinsic::GetCurrentThread),
                 RuntimeContextIntrinsic::Task(
@@ -303,6 +311,10 @@ impl CoreContextIntrinsic {
                 output,
                 "const {local} = {{ WebAssembly, nodejsCompat: {nodejs_compat}, fileCache: _jcoFileCompileCache }};"
             ),
+            Self::FetchCompressedCompile => uwriteln!(
+                output,
+                "const {local} = {{ WebAssembly, nodejsCompat: {nodejs_compat}, fileCache: _jcoFileCompileCache }};"
+            ),
             Self::ConditionalSuspending => uwriteln!(
                 output,
                 "const {local} = {{ WebAssembly, modules: CONDITIONAL_SUSPENDING_WASM }};"
@@ -338,6 +350,11 @@ pub(crate) fn import(intrinsic: Intrinsic) -> Option<RuntimeImport> {
         Intrinsic::FetchCompile => (
             "fetchCompile",
             Some(CoreContextIntrinsic::FetchCompile),
+            RuntimeImportKind::Call,
+        ),
+        Intrinsic::FetchCompressedCompile => (
+            "fetchCompressedCompile",
+            Some(CoreContextIntrinsic::FetchCompressedCompile),
             RuntimeImportKind::Call,
         ),
         Intrinsic::DisposeHostValue => (
