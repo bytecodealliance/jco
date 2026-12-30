@@ -12,7 +12,7 @@ the version in the `Install MoonBit` step of `.github/workflows/main.yml`; insta
 same one locally with:
 
 ```console
-curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s 0.10.14+7d59c7ec9
+curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s 1.0.0-rc3+59b6157b9
 ```
 
 CI installs a separate `wit-bindgen-cli` 0.63.0 for MoonBit and selects it with
