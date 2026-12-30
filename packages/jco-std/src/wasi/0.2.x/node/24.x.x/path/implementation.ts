@@ -24,6 +24,7 @@
 // replaced by explicit WASI providers, and Node's bundled minimatch is an
 // ordinary package dependency. This file is mechanically converted to
 // TypeScript while keeping the upstream algorithms and control flow intact.
+import { isCacheable } from "./matcher-weight.js";
 import { createMatcher } from "./matcher.cjs";
 
 import { validateString, validateObject } from "../internal/validation.js";
@@ -90,11 +91,13 @@ function matchGlobPattern(path: unknown, pattern: unknown, windows: boolean): bo
       platform: windows ? "win32" : "linux",
       nocaseMagicOnly: true,
     });
-    patternCache.set(key, matcher);
-    if (patternCache.size >= 250) {
-      const oldest = patternCache.keys().next().value;
-      if (oldest !== undefined) {
-        patternCache.delete(oldest);
+    if (isCacheable(matcher)) {
+      patternCache.set(key, matcher);
+      if (patternCache.size >= 250) {
+        const oldest = patternCache.keys().next().value;
+        if (oldest !== undefined) {
+          patternCache.delete(oldest);
+        }
       }
     }
   }
