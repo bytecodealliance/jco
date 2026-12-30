@@ -36,7 +36,7 @@ overrides:
   devalue: 5.9.4
   fast-uri: 3.1.9
   js-yaml: 4.3.2
-  minimatch@>=7 <11.0.25: 11.0.25
+  minimatch@>=7 <11.0.31: 11.0.31
   nanoid: 3.3.19
   qs: 6.16.1
   tinypool@<2.1.2: 2.1.2
@@ -597,8 +597,8 @@ importers:
         specifier: 8.3.5
         version: 8.3.5
       minimatch:
-        specifier: 11.0.25
-        version: 11.0.25
+        specifier: 11.0.31
+        version: 11.0.31
       pako:
         specifier: ^3.0.3
         version: 3.0.3
@@ -4967,8 +4967,8 @@ packages:
     resolution: {integrity: sha512-VP79XUPxV2CigYP3jWwAUFSku2aKqBH7uTAapFWCBqutsbmDo96KY5o8uh6U+/YSIn5OxJnXp73beVkpqMIGhA==}
     engines: {node: '>=18'}
 
-  minimatch@11.0.25:
-    resolution: {integrity: sha512-Oru0C4Ixg+f5WOkcNlaA3a3ZSsLFuCcAlQ0WLA38XtPK55REJF5HwH2nU/c2uCwdDf4vpzrXsYQ/Bx4oigVlVA==}
+  minimatch@11.0.31:
+    resolution: {integrity: sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==}
     engines: {node: 20 || >=22}
 
   minimist@1.2.8:
@@ -6111,7 +6111,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
       acorn-walk: 8.3.5
-      minimatch: 11.0.25
+      minimatch: 11.0.31
       punycode: 2.3.1
       readable-stream: 4.7.0
       urlpattern-polyfill: 10.1.0
@@ -6125,7 +6125,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
       acorn-walk: 8.3.5
-      minimatch: 11.0.25
+      minimatch: 11.0.31
       punycode: 2.3.1
       readable-stream: 4.7.0
       urlpattern-polyfill: 10.1.0
@@ -6139,7 +6139,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
       acorn-walk: 8.3.5
-      minimatch: 11.0.25
+      minimatch: 11.0.31
       punycode: 2.3.1
       readable-stream: 4.7.0
       urlpattern-polyfill: 10.1.0
@@ -6153,7 +6153,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
       acorn-walk: 8.3.5
-      minimatch: 11.0.25
+      minimatch: 11.0.31
       punycode: 2.3.1
       readable-stream: 4.7.0
       urlpattern-polyfill: 10.1.0
@@ -9024,7 +9024,7 @@ snapshots:
 
   mimic-function@5.0.1: {}
 
-  minimatch@11.0.25:
+  minimatch@11.0.31:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.14
       brace-expansion: 5.1.6
