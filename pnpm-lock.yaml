@@ -36,7 +36,7 @@ overrides:
   devalue: 5.9.4
   fast-uri: 3.1.9
   js-yaml: 4.3.2
-  minimatch@>=7 <11.0.8: 11.0.10
+  minimatch@>=7 <11.0.25: 11.0.25
   nanoid: 3.3.19
   qs: 6.16.1
   tinypool@<2.1.2: 2.1.2
@@ -1884,9 +1884,6 @@ packages:
     peerDependenciesMeta:
       '@types/node':
         optional: true
-
-  '@isaacs/nonrecursive-glob-match@1.1.0':
-    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
   '@isaacs/nonrecursive-glob-match@1.1.14':
     resolution: {integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==}
@@ -4970,10 +4967,6 @@ packages:
     resolution: {integrity: sha512-VP79XUPxV2CigYP3jWwAUFSku2aKqBH7uTAapFWCBqutsbmDo96KY5o8uh6U+/YSIn5OxJnXp73beVkpqMIGhA==}
     engines: {node: '>=18'}
 
-  minimatch@11.0.10:
-    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
-    engines: {node: 20 || >=22}
-
   minimatch@11.0.25:
     resolution: {integrity: sha512-Oru0C4Ixg+f5WOkcNlaA3a3ZSsLFuCcAlQ0WLA38XtPK55REJF5HwH2nU/c2uCwdDf4vpzrXsYQ/Bx4oigVlVA==}
     engines: {node: 20 || >=22}
@@ -6118,7 +6111,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
       acorn-walk: 8.3.5
-      minimatch: 11.0.10
+      minimatch: 11.0.25
       punycode: 2.3.1
       readable-stream: 4.7.0
       urlpattern-polyfill: 10.1.0
@@ -6132,7 +6125,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
       acorn-walk: 8.3.5
-      minimatch: 11.0.10
+      minimatch: 11.0.25
       punycode: 2.3.1
       readable-stream: 4.7.0
       urlpattern-polyfill: 10.1.0
@@ -6146,7 +6139,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
       acorn-walk: 8.3.5
-      minimatch: 11.0.10
+      minimatch: 11.0.25
       punycode: 2.3.1
       readable-stream: 4.7.0
       urlpattern-polyfill: 10.1.0
@@ -6160,7 +6153,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       acorn: 8.17.0
       acorn-walk: 8.3.5
-      minimatch: 11.0.10
+      minimatch: 11.0.25
       punycode: 2.3.1
       readable-stream: 4.7.0
       urlpattern-polyfill: 10.1.0
@@ -6882,8 +6875,6 @@ snapshots:
   '@inquirer/type@4.2.1(@types/node@26.6.12)':
     optionalDependencies:
       '@types/node': 26.6.12
-
-  '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
   '@isaacs/nonrecursive-glob-match@1.1.14': {}
 
@@ -9032,11 +9023,6 @@ snapshots:
   mime@4.1.2: {}
 
   mimic-function@5.0.1: {}
-
-  minimatch@11.0.10:
-    dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.0.12
 
   minimatch@11.0.25:
     dependencies:
