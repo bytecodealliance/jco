@@ -2,12 +2,13 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { env } from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import puppeteer from 'puppeteer';
+import type { Browser } from 'puppeteer';
 import { build, createServer, preview } from 'vite';
 import { assert, test } from 'vitest';
+
+import { closeBrowser, launchBrowser } from './helpers.js';
 
 // Keep the entrypoint inside the package so Vite resolves the actual built module and vendor assets.
 const root = fileURLToPath(new URL('../fixtures/browser/component-bundling/', import.meta.url));
@@ -30,7 +31,7 @@ test.concurrent.each(['development', 'production'] as const)(
             preview: { host: '127.0.0.1', port: 0 },
         };
         let closeServer: (() => Promise<void>) | undefined;
-        let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined;
+        let browser: Browser | undefined;
         try {
             // Both modes must fetch and instantiate every core module, not just build successfully.
             let url: string;
@@ -48,7 +49,7 @@ test.concurrent.each(['development', 'production'] as const)(
                 await server.listen();
                 url = server.resolvedUrls!.local[0];
             }
-            browser = await puppeteer.launch({ executablePath: env.PUPPETEER_PATH, args: ['--no-sandbox'] });
+            browser = await launchBrowser({ args: ['--no-sandbox'] });
             const page = await browser.newPage();
             const errors: string[] = [];
             page.on('pageerror', (error) => errors.push(String(error)));
@@ -67,7 +68,7 @@ test.concurrent.each(['development', 'production'] as const)(
             assert.isTrue(result.embedded);
         } finally {
             // Close network and browser resources even when loading or compilation fails.
-            await browser?.close();
+            await closeBrowser(browser);
             await closeServer?.();
             await rm(outDir, { recursive: true, force: true });
         }

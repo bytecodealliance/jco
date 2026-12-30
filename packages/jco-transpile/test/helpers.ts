@@ -9,7 +9,7 @@ import { URL, fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import mime from 'mime';
-import type { Browser } from 'puppeteer';
+import type { Browser, BrowserContext } from 'puppeteer';
 import ts from 'typescript-compiler-api';
 import which from 'which';
 import { assert, vi } from 'vitest';
@@ -1056,7 +1056,7 @@ export async function runBrowserCase({
     exportName = 'test',
     args = [],
 }: {
-    browser: Browser;
+    browser: Browser | BrowserContext;
     serverPort: number;
     module: string;
     exportName?: string;

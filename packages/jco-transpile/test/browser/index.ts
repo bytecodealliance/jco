@@ -4,13 +4,14 @@ import { join, resolve } from 'node:path';
 import { env } from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import puppeteer, { type Browser } from 'puppeteer';
+import type { Browser } from 'puppeteer';
 import { afterAll, assert, beforeAll, suite, test } from 'vitest';
 
 import { ASYNC_WASI_IMPORTS } from '../../src/constants.js';
 import { externalRuntime, runtimeBase, transpileBytes, writeFiles } from '../transpilation.js';
 import { WEBIDL_FIXTURES_DIR, COMPONENT_FIXTURES_DIR } from '../common.js';
 import { componentize, getTmpDir, runBrowserCase, setupAsyncTest, startTestWebServer } from '../helpers.js';
+import { closeBrowser, launchBrowser } from './helpers.js';
 
 const TRANSPILE_CASE_MODULE = '/jco-transpile/test/fixtures/browser/transpile.js';
 const JSPI_CASE_MODULE = '/jco-transpile/test/fixtures/browser/jspi.js';
@@ -64,8 +65,7 @@ suite('Browser', () => {
         });
         serverPort = server.serverPort;
         closeServer = server.cleanup;
-        browser = await puppeteer.launch({
-            executablePath: env.PUPPETEER_PATH,
+        browser = await launchBrowser({
             args: [
                 '--enable-experimental-webassembly-jspi',
                 '--flag-switches-begin',
@@ -76,7 +76,7 @@ suite('Browser', () => {
     });
 
     afterAll(async () => {
-        await browser?.close();
+        await closeBrowser(browser);
         await closeServer?.();
         await rm(tmpDir, { recursive: true, force: true });
     });
