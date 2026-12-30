@@ -1,14 +1,17 @@
 import { rm } from 'node:fs/promises';
-import { env } from 'node:process';
 import { pathToFileURL } from 'node:url';
 
-import puppeteer, { type Browser } from 'puppeteer';
+import type { Browser, BrowserContext } from 'puppeteer';
 
 import { getTmpDir, startTestWebServer } from '../../helpers.js';
 
-export async function withBrowser(run: (browser: Browser, serverPort: number, outDir: string) => Promise<void>) {
+/** Run a test in its own context of a shared browser, with its own output directory and web server. */
+export async function withBrowserContext(
+    browser: Browser,
+    run: (context: BrowserContext, serverPort: number, outDir: string) => Promise<void>,
+) {
     const outDir = await getTmpDir();
-    let browser: Browser | undefined;
+    let context: BrowserContext | undefined;
     let closeServer: (() => Promise<void>) | undefined;
     try {
         const server = await startTestWebServer({
@@ -18,10 +21,10 @@ export async function withBrowser(run: (browser: Browser, serverPort: number, ou
             ],
         });
         closeServer = server.cleanup;
-        browser = await puppeteer.launch({ executablePath: env.PUPPETEER_PATH });
-        await run(browser, server.serverPort, outDir);
+        context = await browser.createBrowserContext();
+        await run(context, server.serverPort, outDir);
     } finally {
-        await browser?.close();
+        await context?.close();
         await closeServer?.();
         await rm(outDir, { recursive: true, force: true });
     }

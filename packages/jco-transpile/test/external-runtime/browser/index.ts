@@ -2,12 +2,14 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assert, suite, test } from 'vitest';
+import type { Browser } from 'puppeteer';
+import { afterAll, assert, beforeAll, suite, test } from 'vitest';
 
 import { transpile, writeFiles } from '../../transpilation.js';
 import { parse } from '../../../src/wasm-tools.js';
+import { closeBrowser, launchBrowser } from '../../browser/helpers.js';
 import { runBrowserCase } from '../../helpers.js';
-import { withBrowser } from './helpers.js';
+import { withBrowserContext } from './helpers.js';
 import { writeCustomRuntime } from '../helpers.js';
 
 const CASE_MODULE = '/jco-transpile/test/external-runtime/browser/cases.js';
@@ -17,12 +19,23 @@ const RESOURCE_COMPONENT = new URL(
 );
 
 suite('external runtime browser', () => {
+    // Starting a browser per test overloads small CI machines
+    let browser: Browser;
+
+    beforeAll(async () => {
+        browser = await launchBrowser();
+    });
+
+    afterAll(async () => {
+        await closeBrowser(browser);
+    });
+
     for (const provider of ['default', 'custom', 'url'] as const) {
         for (const instantiation of ['sync', 'async', undefined] as const) {
             test.concurrent.each([false, true])(
                 `browser loads ${provider} named exports (${instantiation ?? 'direct'}, minify=%s)`,
                 async (minify) => {
-                    await withBrowser(async (browser, serverPort, outDir) => {
+                    await withBrowserContext(browser, async (context, serverPort, outDir) => {
                         const cmRuntimeEsModule =
                             provider === 'default'
                                 ? '@bytecodealliance/jco-cm-runtime'
@@ -42,7 +55,7 @@ suite('external runtime browser', () => {
                             await writeCustomRuntime(join(outDir, 'runtime'));
                         }
                         const result = await runBrowserCase({
-                            browser,
+                            browser: context,
                             serverPort,
                             module: CASE_MODULE,
                             exportName: 'runComponent',
@@ -67,7 +80,7 @@ suite('external runtime browser', () => {
         test.concurrent.each(['sync-lowered-async-callee', 'deferred-subtask-start'])(
             `browser drives ${provider} named host calls: %s`,
             async (name) => {
-                await withBrowser(async (browser, serverPort, outDir) => {
+                await withBrowserContext(browser, async (context, serverPort, outDir) => {
                     const { files } = await transpile(
                         fileURLToPath(new URL(`../../fixtures/components/p3/${name}.wat`, import.meta.url)),
                         {
@@ -86,7 +99,7 @@ suite('external runtime browser', () => {
                     }
                     const deferred = name === 'deferred-subtask-start';
                     const result = await runBrowserCase({
-                        browser,
+                        browser: context,
                         serverPort,
                         module: CASE_MODULE,
                         exportName: 'runHost',
@@ -112,7 +125,7 @@ suite('external runtime browser', () => {
         );
 
         test.concurrent(`transpiles and loads ${provider} named exports entirely in the browser`, async () => {
-            await withBrowser(async (browser, serverPort, outDir) => {
+            await withBrowserContext(browser, async (context, serverPort, outDir) => {
                 await writeFile(
                     join(outDir, 'component.wasm'),
                     await parse(await readFile(RESOURCE_COMPONENT, 'utf8')),
@@ -121,7 +134,7 @@ suite('external runtime browser', () => {
                     await writeCustomRuntime(join(outDir, 'runtime'));
                 }
                 const result = await runBrowserCase({
-                    browser,
+                    browser: context,
                     serverPort,
                     module: CASE_MODULE,
                     exportName: 'transpileInBrowser',
