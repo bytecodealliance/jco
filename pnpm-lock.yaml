@@ -30,7 +30,7 @@ catalogs:
 
 overrides:
   '@bytecodealliance/weval': 0.5.0
-  '@bytecodealliance/weval@0.5.0>tar': 8.1.6
+  '@bytecodealliance/weval@0.5.0>tar': 8.2.3
   brace-expansion: 5.0.12
   cookie@<1: 0.7.2
   devalue: 5.9.4
@@ -5405,8 +5405,8 @@ packages:
     resolution: {integrity: sha512-1YiPCAXT0Ct6g1vOMmSLa0Nsc3QRMvtDF32ihgglGVrugIuIK38RyDiFNXVDhtQ81TJjSO57NdMw6DyYLqSGDQ==}
     engines: {node: '>=18'}
 
-  tar@8.1.6:
-    resolution: {integrity: sha512-OVLuLW96E2xmF6Ch6ej2wp8l0weK3i/fqilEyzsk59B3lCIOEXo4UvM4nTJ/Im2n9f+7MnJTzDY3BItdNkt/+Q==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   terminate@2.8.0:
@@ -6385,7 +6385,7 @@ snapshots:
     dependencies:
       '@napi-rs/lzma': 1.5.3
       fflate: 0.8.3
-      tar: 8.1.6
+      tar: 8.2.3
 
   '@bytecodealliance/wizer-darwin-arm64@10.0.0':
     optional: true
@@ -9725,7 +9725,7 @@ snapshots:
     transitivePeerDependencies:
       - '@typescript-eslint/types'
 
-  tar@8.1.6: {}
+  tar@8.2.3: {}
 
   terminate@2.8.0:
     dependencies:
