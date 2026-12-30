@@ -506,7 +506,13 @@ impl Intrinsic {
             ",
             ),
 
-            // A sibling to `FetchCompile` for a gzip-compressed core module.
+            // A sibling to `FetchCompile` for a compressed core module.
+            //
+            // The loader detects gzip and zstd from the first bytes and passes
+            // other bytes through, so a host that already decoded the response
+            // still works. It decodes zstd only where the runtime supports it
+            // (`DecompressionStream('zstd')` or `node:zlib`'s
+            // `zstdDecompressSync`), and otherwise throws.
             //
             // `compileStreaming` needs a `Response` with an `application/wasm`
             // content type. `DecompressionStream` output does not carry that
@@ -516,6 +522,52 @@ impl Intrinsic {
             // `Response` resource class at module scope. That shadows the
             // global constructor for the whole file.
             Intrinsic::FetchCompressedCompile => {
+                const FETCH_COMPRESSED_COMPILE_BROWSER: &str = "
+                        const response = await fetch(url);
+                        if (!response.body) {
+                            throw new Error(`fetching compressed core Wasm module ${url} returned no response body`);
+                        }
+                        const reader = response.body.getReader();
+                        let head = new Uint8Array(0);
+                        let finished = false;
+                        while (!finished && head.length < 4) {
+                            const chunk = await reader.read();
+                            finished = chunk.done;
+                            if (chunk.value) {
+                                const joined = new Uint8Array(head.length + chunk.value.length);
+                                joined.set(head);
+                                joined.set(chunk.value, head.length);
+                                head = joined;
+                            }
+                        }
+                        let decoder;
+                        if (head[0] === 0x1f && head[1] === 0x8b) {
+                            decoder = new DecompressionStream('gzip');
+                        } else if (head[0] === 0x28 && head[1] === 0xb5 && head[2] === 0x2f && head[3] === 0xfd) {
+                            try {
+                                decoder = new DecompressionStream('zstd');
+                            } catch {
+                                await reader.cancel();
+                                throw new Error(`core Wasm module ${url} is zstd-compressed, which this runtime does not support`);
+                            }
+                        }
+                        const body = new globalThis.ReadableStream({
+                            start(controller) {
+                                if (head.length > 0) { controller.enqueue(head); }
+                                if (finished) { controller.close(); }
+                            },
+                            async pull(controller) {
+                                const chunk = await reader.read();
+                                if (chunk.done) { controller.close(); } else { controller.enqueue(chunk.value); }
+                            },
+                            cancel: (reason) => reader.cancel(reason),
+                        });
+                        const decoded = decoder ? body.pipeThrough(decoder) : body;
+                        return WebAssembly.compileStreaming(new globalThis.Response(decoded, {
+                            headers: { 'Content-Type': 'application/wasm' }
+                        }));
+                    }
+                ";
                 if !args.transpile_opts.nodejs_compat_disabled {
                     let is_node = args.require_intrinsic(Intrinsic::IsNode);
                     uwriteln!(
@@ -526,28 +578,25 @@ impl Intrinsic {
                         if ({is_node}) {{
                             _fsForCompressed = _fsForCompressed || await import('node:fs/promises');
                             _zlib = _zlib || await import('node:zlib');
-                            return WebAssembly.compile(_zlib.gunzipSync(await _fsForCompressed.readFile(url)));
+                            const bytes = await _fsForCompressed.readFile(url);
+                            if (bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd) {{
+                                if (!_zlib.zstdDecompressSync) {{
+                                    throw new Error(`core Wasm module ${{url}} is zstd-compressed, which this runtime does not support`);
+                                }}
+                                return WebAssembly.compile(_zlib.zstdDecompressSync(bytes));
+                            }}
+                            return WebAssembly.compile(bytes[0] === 0x1f && bytes[1] === 0x8b ? _zlib.gunzipSync(bytes) : bytes);
                         }}
-                        const response = await fetch(url);
-                        const decompressed = new globalThis.Response(response.body.pipeThrough(new DecompressionStream('gzip')), {{
-                            headers: {{ 'Content-Type': 'application/wasm' }}
-                        }});
-                        return WebAssembly.compileStreaming(decompressed);
-                    }}
-                "
-                    )
+                    "
+                    );
+                    output.push_str(FETCH_COMPRESSED_COMPILE_BROWSER);
                 } else {
                     output.push_str(
                         "
                     async function fetchCompressedCompile (url) {
-                        const response = await fetch(url);
-                        const decompressed = new globalThis.Response(response.body.pipeThrough(new DecompressionStream('gzip')), {
-                            headers: { 'Content-Type': 'application/wasm' }
-                        });
-                        return WebAssembly.compileStreaming(decompressed);
-                    }
-                ",
-                    )
+                    ",
+                    );
+                    output.push_str(FETCH_COMPRESSED_COMPILE_BROWSER);
                 }
             }
 

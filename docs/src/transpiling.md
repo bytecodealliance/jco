@@ -55,6 +55,7 @@ Options include:
 * `--tla-compat`: Instead of relying on top-level-await, requires an `$init` promise to be imported and awaited first.
 * `--js`: Converts core Wasm files to JavaScript for environments that don't even support core Wasm.
 * `--base64-cutoff=<number>`: Sets the maximum number of bytes for inlining Wasm files into the JS using base64 encoding. Set to zero to disable base64 inlining entirely.
+* `--core-compression-cutoff=<number>`: Compresses core Wasm files of at least this many bytes with gzip when they are written as separate files. Set to zero (the default) to disable compression. Base64-inlined modules stay uncompressed. See [Compressed core modules](#compressed-core-modules).
 * `--no-wasi-shim`: Disable the WASI shim mapping to `@bytecodealliance/preview2-shim`.
 * `--map`: Provide custom mappings for world imports. Supports both wildcard mappings (`*` similarly as in the package.json "exports" field) as well as `#` mappings for targetting exported interfaces. For example, the WASI mappings are internally defined with mappings like `--map wasi:filesystem/*=@bytecodealliance/preview2-shim/filesystem#*` to map `import as * filesystem from 'wasi:filesystem/types'` to `import { types } from '@bytecodealliance/preview2-shim/filesystem`.
 * `--no-nodejs-compat`: Disables Node.js compat in the output to load core Wasm with FS methods.
@@ -100,6 +101,23 @@ According to the [WebAssembly feature table](https://webassembly.org/features/) 
 Chrome 120, Firefox 125, Node.js 22 and Deno 1.38 do, and Safari is not listed.
 Output transpiled with the flag fails to compile on an engine without the feature.
 Components that are not composed of others have no adapter, and the flag changes nothing for them.
+
+## Compressed core modules
+
+Large core Wasm modules can exceed the file size limit of a static host. Gzip makes these files much smaller.
+
+```
+jco transpile component.wasm -o out --core-compression-cutoff 1000000
+```
+
+Jco writes each core module of at least 1000000 bytes as `<name>.coreN.wasm.gz`. The generated code fetches the file, decompresses it, and compiles it as a stream.
+
+* The option applies only to core modules that jco writes as separate files. It does not change modules that `--base64-cutoff` inlines.
+* With `--instantiation`, jco gives `getCoreModule` the `.gz` file name. The loader that you provide must decompress the file.
+* In Node.js, the generated code uses `node:zlib`. In browsers, it uses `DecompressionStream('gzip')`, which needs Chrome 80, Firefox 113, Safari 16.4, or later.
+* The generated loader reads the first bytes of the file to find the format. It decompresses gzip files and compiles other bytes as they are. Use this to serve files that the host already decoded through `Content-Encoding`.
+* Gzip is the only format that jco writes. The loader also decodes zstd files where the runtime supports them, through `DecompressionStream('zstd')` or `node:zlib`. Elsewhere, it throws an error that names the unsupported format.
+* Jco does not read compressed input components.
 
 ## Browser Support
 

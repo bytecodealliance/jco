@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.5
-// generated from commit 85fad22f52e83c124eace85c25bb5300658ae145-dirty
+// generated from commit 8933f7a43e3e86185cbbbca661f03d47292ea902
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -3132,6 +3132,12 @@ const fetchCompile = async (context, url) => {
 	}
 	return fetch(url).then(context.WebAssembly.compileStreaming);
 };
+/** Reports whether the bytes start with the gzip magic number. */
+const isGzip = (head) => head[0] === 31 && head[1] === 139;
+/** Reports whether the bytes start with the zstd magic number. */
+const isZstd = (head) => head[0] === 40 && head[1] === 181 && head[2] === 47 && head[3] === 253;
+/** Builds the error for a zstd-compressed core module that this runtime cannot decode. */
+const zstdUnsupported = (url) => /* @__PURE__ */ new Error(`core Wasm module ${url} is zstd-compressed, which this runtime does not support`);
 const fetchCompressedCompile = async (context, url) => {
 	if (url.protocol === "file:" && context.nodejsCompat && context.fileCache.node) {
 		const fsModuleUrl = new URL("node:fs/promises");
@@ -3144,13 +3150,51 @@ const fetchCompressedCompile = async (context, url) => {
 			/* @vite-ignore */
 			zlibModuleUrl.href
 );
-		const compressed = await context.fileCache.fs.readFile(url);
-		return context.WebAssembly.compile(context.fileCache.zlib.gunzipSync(compressed));
+		const bytes = await context.fileCache.fs.readFile(url);
+		if (isZstd(bytes)) {
+			const zstdDecompressSync = context.fileCache.zlib.zstdDecompressSync;
+			if (!zstdDecompressSync) throw zstdUnsupported(url);
+			return context.WebAssembly.compile(zstdDecompressSync(bytes));
+		}
+		return context.WebAssembly.compile(isGzip(bytes) ? context.fileCache.zlib.gunzipSync(bytes) : bytes);
 	}
 	const response = await fetch(url);
 	if (!response.body) throw new Error(`fetching compressed core Wasm module ${url} returned no response body`);
-	const decompressed = new globalThis.Response(response.body.pipeThrough(new DecompressionStream("gzip")), { headers: { "Content-Type": "application/wasm" } });
-	return context.WebAssembly.compileStreaming(decompressed);
+	const reader = response.body.getReader();
+	let head = /* @__PURE__ */ new Uint8Array(0);
+	let finished = false;
+	while (!finished && head.length < 4) {
+		const chunk = await reader.read();
+		finished = chunk.done;
+		if (chunk.value) {
+			const joined = new Uint8Array(head.length + chunk.value.length);
+			joined.set(head);
+			joined.set(chunk.value, head.length);
+			head = joined;
+		}
+	}
+	let decoder;
+	if (isGzip(head)) decoder = new DecompressionStream("gzip");
+	else if (isZstd(head)) try {
+		decoder = new DecompressionStream("zstd");
+	} catch {
+		await reader.cancel();
+		throw zstdUnsupported(url);
+	}
+	const body = new globalThis.ReadableStream({
+		start(controller) {
+			if (head.length > 0) controller.enqueue(head);
+			if (finished) controller.close();
+		},
+		async pull(controller) {
+			const chunk = await reader.read();
+			if (chunk.done) controller.close();
+			else controller.enqueue(chunk.value);
+		},
+		cancel: (reason) => reader.cancel(reason)
+	});
+	const decoded = decoder ? body.pipeThrough(decoder) : body;
+	return context.WebAssembly.compileStreaming(new globalThis.Response(decoded, { headers: { "Content-Type": "application/wasm" } }));
 };
 const instantiateCore = (platform, module, imports) => platform.instantiate(module, imports);
 const clampGuest = (value, min, max) => {

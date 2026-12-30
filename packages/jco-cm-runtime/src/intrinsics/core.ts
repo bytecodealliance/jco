@@ -101,9 +101,21 @@ export const fetchCompile: CoreModule['fetchCompile'] = async (context, url) => 
     }
     return fetch(url).then(context.WebAssembly.compileStreaming);
 };
-// A sibling to `fetchCompile` for a gzip-compressed core module.
+/** Reports whether the bytes start with the gzip magic number. */
+const isGzip = (head: Uint8Array): boolean => head[0] === 0x1f && head[1] === 0x8b;
+/** Reports whether the bytes start with the zstd magic number. */
+const isZstd = (head: Uint8Array): boolean =>
+    head[0] === 0x28 && head[1] === 0xb5 && head[2] === 0x2f && head[3] === 0xfd;
+/** Builds the error for a zstd-compressed core module that this runtime cannot decode. */
+const zstdUnsupported = (url: URL): Error =>
+    new Error(`core Wasm module ${url} is zstd-compressed, which this runtime does not support`);
+// A sibling to `fetchCompile` for a compressed core module.
 //
 // See `TranspileOpts::core_compression_cutoff` on the Rust side.
+// The loader detects gzip and zstd from the first bytes. It passes other bytes
+// through, so a host that already decoded the response still works. It decodes
+// zstd only where the runtime supports it (`DecompressionStream('zstd')` or
+// `node:zlib`'s `zstdDecompressSync`), and otherwise throws.
 // `compileStreaming` needs a `Response` with an `application/wasm` content
 // type. `DecompressionStream` output does not carry that type, so the code
 // rewraps it in a `Response` before compiling. The code uses
@@ -116,17 +128,67 @@ export const fetchCompressedCompile: CoreModule['fetchCompressedCompile'] = asyn
         context.fileCache.fs ??= (await import(/* @vite-ignore */ fsModuleUrl.href)) as FileCompileReader;
         const zlibModuleUrl = new URL('node:zlib');
         context.fileCache.zlib ??= (await import(/* @vite-ignore */ zlibModuleUrl.href)) as ZlibGunzipReader;
-        const compressed = await context.fileCache.fs.readFile(url);
-        return context.WebAssembly.compile(context.fileCache.zlib.gunzipSync(compressed));
+        const bytes = await context.fileCache.fs.readFile(url);
+        if (isZstd(bytes)) {
+            const zstdDecompressSync = context.fileCache.zlib.zstdDecompressSync;
+            if (!zstdDecompressSync) {
+                throw zstdUnsupported(url);
+            }
+            return context.WebAssembly.compile(zstdDecompressSync(bytes));
+        }
+        return context.WebAssembly.compile(isGzip(bytes) ? context.fileCache.zlib.gunzipSync(bytes) : bytes);
     }
     const response = await fetch(url);
     if (!response.body) {
         throw new Error(`fetching compressed core Wasm module ${url} returned no response body`);
     }
-    const decompressed = new globalThis.Response(response.body.pipeThrough(new DecompressionStream('gzip')), {
-        headers: { 'Content-Type': 'application/wasm' },
+    const reader = response.body.getReader();
+    let head = new Uint8Array(0);
+    let finished = false;
+    while (!finished && head.length < 4) {
+        const chunk = await reader.read();
+        finished = chunk.done;
+        if (chunk.value) {
+            const joined = new Uint8Array(head.length + chunk.value.length);
+            joined.set(head);
+            joined.set(chunk.value, head.length);
+            head = joined;
+        }
+    }
+    let decoder: DecompressionStream | undefined;
+    if (isGzip(head)) {
+        decoder = new DecompressionStream('gzip');
+    } else if (isZstd(head)) {
+        try {
+            decoder = new DecompressionStream('zstd' as CompressionFormat);
+        } catch {
+            await reader.cancel();
+            throw zstdUnsupported(url);
+        }
+    }
+    const body = new globalThis.ReadableStream<Uint8Array<ArrayBuffer>>({
+        start(controller) {
+            if (head.length > 0) {
+                controller.enqueue(head);
+            }
+            if (finished) {
+                controller.close();
+            }
+        },
+        async pull(controller) {
+            const chunk = await reader.read();
+            if (chunk.done) {
+                controller.close();
+            } else {
+                controller.enqueue(chunk.value);
+            }
+        },
+        cancel: (reason) => reader.cancel(reason),
     });
-    return context.WebAssembly.compileStreaming(decompressed);
+    const decoded = decoder ? body.pipeThrough(decoder) : body;
+    return context.WebAssembly.compileStreaming(
+        new globalThis.Response(decoded, { headers: { 'Content-Type': 'application/wasm' } }),
+    );
 };
 export const instantiateCore: CoreModule['instantiateCore'] = (platform, module, imports) =>
     platform.instantiate(module, imports);
