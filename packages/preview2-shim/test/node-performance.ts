@@ -3,7 +3,10 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
+    readlinkSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -32,6 +35,7 @@ const symbolDispose = Symbol.dispose;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const isWindows = process.platform === "win32";
+const hasProcFs = existsSync("/proc/self/fd");
 
 const MAIN_THREAD = { performance: { mainThreadFilesystem: true } };
 const CONTENTS = "0123456789abcdef";
@@ -972,32 +976,41 @@ suite("Main-thread filesystem: streams", () => {
 
     test("the descriptor closes its host file once its streams are dropped", () => {
         const [root, directory] = createRoot(MAIN_THREAD);
-        const before = openFileCount();
+        const path = join(directory, "file.txt");
         const file = root.openAt({}, "file.txt", {}, { read: true });
         const stream = file.readViaStream(0n);
         drop(file);
         assert.strictEqual(decoder.decode(stream.blockingRead(4n)), "0123");
-        drop(stream);
-        if (before !== undefined) {
-            assert.strictEqual(openFileCount(), before);
+        if (hasProcFs) {
+            assert.strictEqual(openHandleCount(path), 1);
         }
-        assert.isTrue(existsSync(join(directory, "file.txt")));
+        drop(stream);
+        if (hasProcFs) {
+            assert.strictEqual(openHandleCount(path), 0);
+        }
+        assert.isTrue(existsSync(path));
     });
 });
 
 /**
- * Count this process's open file descriptors, where the platform exposes them.
+ * Count this process's open file descriptors of one file.
  *
- * @returns the count, or undefined when it cannot be read
+ * The I/O worker shares the process and opens and closes its own descriptors
+ * in the background, so a count of all of them is not stable.
+ *
+ * @param path - the host path of the file
+ * @returns the number of descriptors open on the file
  */
-function openFileCount(): number | undefined {
-    try {
-        return execFileSync("ls", [`/proc/${process.pid}/fd`])
-            .toString()
-            .split("\n").length;
-    } catch {
-        return undefined;
-    }
+function openHandleCount(path: string): number {
+    const target = realpathSync(path);
+    return readdirSync("/proc/self/fd").filter((fd) => {
+        try {
+            return readlinkSync(`/proc/self/fd/${fd}`) === target;
+        } catch {
+            // Closed since the directory was listed.
+            return false;
+        }
+    }).length;
 }
 
 suite("Main-thread filesystem: splice", () => {
