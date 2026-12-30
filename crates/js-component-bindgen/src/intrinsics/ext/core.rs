@@ -62,7 +62,7 @@ pub(crate) enum CoreContextIntrinsic {
     /// Capabilities for `fetchCompile`, which loads and compiles a core Wasm module.
     FetchCompile,
     /// Capabilities for `fetchCompressedCompile`, which loads, decompresses, and
-    /// compiles a gzip-compressed core Wasm module.
+    /// compiles a gzip- or zstd-compressed core Wasm module.
     FetchCompressedCompile,
     /// The selected `WebAssembly` implementation passed to `instantiateCore`.
     InstantiateCore,

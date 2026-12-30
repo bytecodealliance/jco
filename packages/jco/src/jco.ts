@@ -198,7 +198,8 @@ program
     )
     .option(
         "--core-compression-cutoff <bytes>",
-        "gzip-compress core Wasm binaries at or above this size when fetched as separate files " +
+        "gzip-compress core Wasm binaries at or above this size when fetched as separate files; " +
+            "the loader also decodes zstd-compressed files " +
             "(0 disables; requires Node 18+ or browsers with DecompressionStream support)",
         myParseInt,
     )

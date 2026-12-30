@@ -132,8 +132,10 @@ world js-component-bindgen {
 
     /// Gzip-compress core Wasm modules at or above this byte size when writing
     /// them as separate fetched files, and generate loader code that
-    /// decompresses them before compilation. Does not affect base64-inlined
-    /// modules (unset, the default, disables compression entirely).
+    /// decompresses them before compilation. The loader also decodes
+    /// zstd-compressed modules, for hosts that recompress the written files.
+    /// Does not affect base64-inlined modules (unset, the default, disables
+    /// compression entirely).
     core-compression-cutoff: option<u32>,
 
     /// Enables compatibility for JS environments without top-level await support

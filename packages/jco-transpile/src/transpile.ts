@@ -111,8 +111,10 @@ export interface TranspilationOptions {
     /**
      * Gzip-compress core Wasm modules at or above this byte size when writing
      * them as separate fetched files, and generate loader code that
-     * decompresses them before compilation. Does not affect base64-inlined
-     * modules. Unset (the default) disables compression entirely.
+     * decompresses them before compilation. The loader also decodes
+     * zstd-compressed modules, for hosts that recompress the written files.
+     * Does not affect base64-inlined modules. Unset (the default) disables
+     * compression entirely.
      */
     coreCompressionCutoff?: number;
 

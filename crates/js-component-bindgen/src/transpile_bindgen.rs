@@ -101,8 +101,10 @@ pub struct TranspileOpts {
     pub base64_cutoff: usize,
     /// Gzip-compress core Wasm modules at or above this byte size when writing
     /// them as separate fetched files, and generate loader code that
-    /// decompresses them before compilation. Does not affect base64-inlined
-    /// modules. 0 (the default) disables compression entirely.
+    /// decompresses them before compilation. The loader also decodes
+    /// zstd-compressed modules, for hosts that recompress the written files.
+    /// Does not affect base64-inlined modules. 0 (the default) disables
+    /// compression entirely.
     #[builder(default)]
     pub core_compression_cutoff: usize,
     /// Enables compatibility for JS environments without top-level await support
