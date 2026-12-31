@@ -2861,6 +2861,12 @@ impl Bindgen for FunctionBindgen<'_> {
                     "throw err;"
                 };
 
+                // A guest can cancel a host import while the host is still working on it. The
+                // subtask has then resolved without a value, and the memory the result would
+                // go to is the guest's again.
+                let discards_late_result =
+                    task_managed && is_async && self.for_import == Some(true);
+
                 // Build the JS expression that calls the callee
                 let (call_prefix, call_wrapper, call_err_cleanup) = if is_async
                     || self.requires_async_porcelain
@@ -2904,6 +2910,19 @@ impl Bindgen for FunctionBindgen<'_> {
                             "#
                         ),
                     )
+                };
+
+                // A host commonly rejects a call that it aborted. Once the subtask has resolved,
+                // only a trap still matters.
+                let call_err_cleanup = if discards_late_result {
+                    let runtime_error_class = self.intrinsic(Intrinsic::WebAssemblyRuntimeError);
+                    format!(
+                        "if (!subtask?.isResolved() || err instanceof {runtime_error_class}) {{
+                            {call_err_cleanup}
+                        }}"
+                    )
+                } else {
+                    call_err_cleanup
                 };
 
                 let call = if task_managed && is_async {
@@ -3066,6 +3085,12 @@ impl Bindgen for FunctionBindgen<'_> {
                         let trap_check = component_state.as_ref().map(|component_state| {
                             format!("if ({component_state}.markTrapped(e)) {{ throw e; }}")
                         });
+                        // (see `call_err_cleanup`: the error of a cancelled call has no taker)
+                        let skip_late_error = if discards_late_result {
+                            "if (!subtask?.isResolved()) "
+                        } else {
+                            ""
+                        };
                         uwriteln!(
                             self.src,
                             r#"
@@ -3076,7 +3101,7 @@ impl Bindgen for FunctionBindgen<'_> {
                                     : {{ tag: 'ok', val: {host_ret} }};
                             }} catch (e) {{
                                 {trap_check}
-                                ret = {{ tag: 'err', val: {err_payload}e) }};
+                                {skip_late_error}ret = {{ tag: 'err', val: {err_payload}e) }};
                             }}
                             "#,
                             trap_check = trap_check.as_deref().unwrap_or_default(),
@@ -3159,6 +3184,20 @@ impl Bindgen for FunctionBindgen<'_> {
                         }
                     }
                     self.clear_resource_borrows = false;
+                }
+
+                // Lower nothing for a cancelled call: not the result, not what it allocates with
+                // `realloc`, and no handles. Resolving the host task only completes the task,
+                // as its subtask ignores the value.
+                if discards_late_result {
+                    uwriteln!(
+                        self.src,
+                        "if (subtask?.isResolved()) {{
+                            task.resolve([undefined]);
+                            task.exit();
+                            return;
+                        }}"
+                    );
                 }
             }
 
