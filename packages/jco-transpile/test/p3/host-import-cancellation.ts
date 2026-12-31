@@ -1,11 +1,11 @@
 import { join } from 'node:path';
 
-import { suite, test, assert, vi } from 'vitest';
+import { suite, test, assert, vi, expect } from 'vitest';
 
 import { WASIShim } from '@bytecodealliance/preview2-shim/instantiation';
 
 import { setupAsyncTest, composeCallerCallee } from '../helpers.js';
-import { LOCAL_TEST_COMPONENTS_DIR } from '../common.js';
+import { LOCAL_TEST_COMPONENTS_DIR, P3_COMPONENT_FIXTURES_DIR } from '../common.js';
 import {
     collectUnhandledRejections,
     disposablePending,
@@ -247,6 +247,86 @@ suite('host import cancellation notification', () => {
             assert.equal(pending!.disposeCount(), 1);
             await new Promise((resolve) => setTimeout(resolve, 20));
             assert.equal(delivered!.disposeCount(), 0, 'delivered host results must not be disposed');
+        } finally {
+            await cleanup();
+        }
+    });
+});
+
+// The guest cancels a call and uses the memory of its result again. It is still running when
+// the host settles the call, so whatever Jco does with the late answer would reach it.
+suite('host import settled after its cancellation', () => {
+    class Res {}
+
+    /** Late answers by import, in the order of the guest's `kind` */
+    const ANSWERS = {
+        numbers: [1111, 2, 3, 4, 5],
+        fallible: { tag: 'ok', val: [1111, 2, 3, 4, 5] },
+        text: ['late', 2, 3, 4],
+        handle: [new Res(), 2, 3, 4, 5],
+    };
+    const IMPORTS = Object.keys(ANSWERS) as Array<keyof typeof ANSWERS>;
+
+    /** Instantiate the guest; `settle` runs while it waits, after it cancelled its call */
+    async function setupLateHostImport(settle: (call: PromiseWithResolvers<unknown>) => void) {
+        let call: PromiseWithResolvers<unknown> | undefined;
+        const pending = () => (call = Promise.withResolvers<unknown>()).promise;
+        return setupAsyncTest({
+            asyncMode: 'jspi',
+            component: {
+                name: 'cancelled-host-import',
+                path: join(P3_COMPONENT_FIXTURES_DIR, 'cancelled-host-import.wat'),
+                imports: {
+                    host: {
+                        Res,
+                        ...Object.fromEntries(IMPORTS.map((name) => [name, pending])),
+                        get: () => new Res(),
+                        wait: async () => {
+                            settle(call!);
+                            await new Promise((resolve) => setTimeout(resolve, 20));
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    test.concurrent.each(IMPORTS)('a late result of %s changes nothing in the guest', async (name) => {
+        const { instance, cleanup } = await setupLateHostImport((call) => call.resolve(ANSWERS[name]));
+        try {
+            const freeHandle = instance.freeHandle();
+            for (let i = 0; i < 3; i++) {
+                assert.strictEqual(await instance.run(IMPORTS.indexOf(name)), 7, "the memory is the guest's");
+            }
+            assert.strictEqual(instance.reallocs(), 0, 'nothing is allocated for the result');
+            assert.strictEqual(instance.freeHandle(), freeHandle, 'the guest gets no handles');
+        } finally {
+            await cleanup();
+        }
+    });
+
+    test.concurrent.each(IMPORTS)('a late trap in %s still fails the guest', async (name) => {
+        const { instance, cleanup } = await setupLateHostImport((call) =>
+            call.reject(new WebAssembly.RuntimeError('unreachable')),
+        );
+        try {
+            await expect(instance.run(IMPORTS.indexOf(name))).rejects.toThrow(WebAssembly.RuntimeError);
+        } finally {
+            await cleanup();
+        }
+    });
+
+    test.concurrent.each(IMPORTS)('a late rejection of %s is ignored', async (name) => {
+        const { instance, cleanup } = await setupLateHostImport((call) =>
+            call.reject(new DOMException('guest cancelled the call', 'AbortError')),
+        );
+        try {
+            const unhandled = await collectUnhandledRejections(async () => {
+                for (let i = 0; i < 3; i++) {
+                    assert.strictEqual(await instance.run(IMPORTS.indexOf(name)), 7);
+                }
+            });
+            assert.deepEqual(unhandled, []);
         } finally {
             await cleanup();
         }
