@@ -19,7 +19,8 @@ Router()
   .op("server-next", handleNext)
   .op("server-response", handleResponse)
   .op("server-close", handleHttpServerClose)
-  .op("client-request", handleRequest);
+  .op("client-request", handleRequest)
+  .op("client-cancel", handleCancel);
 
 class Queue {
   _items = [];
@@ -144,6 +145,14 @@ async function handleResponse({ serverId, requestId, statusCode, headers, traile
   return null;
 }
 
+// Requests whose response has not begun, by the number that the client gave them
+const requests = new Map();
+
+// The guest gets no response of this request any more.
+function handleCancel({ clientRequestId }) {
+  requests.get(clientRequestId)?.emit("phase-timeout", "connection-terminated");
+}
+
 async function handleRequest(args) {
   const transmit = transmitReporter(args.transmit);
 
@@ -155,7 +164,10 @@ async function handleRequest(args) {
   }
 }
 
-async function doHandleRequest({ url, method, headers, trailers, body, timeouts }, transmit) {
+async function doHandleRequest(
+  { url, method, headers, trailers, body, timeouts, clientRequestId },
+  transmit,
+) {
   const parsed = new URL(url);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new HttpError("HTTP-protocol-error");
@@ -178,6 +190,7 @@ async function doHandleRequest({ url, method, headers, trailers, body, timeouts 
   };
 
   const req = request(reqOpts);
+  requests.set(clientRequestId, req);
 
   // The connect timeout bounds connecting, including the TLS handshake for
   // https; the first-byte timeout then bounds the wait for the response head.
@@ -230,6 +243,7 @@ async function doHandleRequest({ url, method, headers, trailers, body, timeouts 
 
     const cleanup = () => {
       stopPhaseTimer();
+      requests.delete(clientRequestId);
       req.off("response", onResponse);
       req.off("connect", onConnect);
       req.off("error", onError);

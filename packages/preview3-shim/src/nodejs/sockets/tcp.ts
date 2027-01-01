@@ -194,8 +194,28 @@ export class TcpSocket {
    * @throws {SocketError} with payload.tag 'invalid-state' if socket is CONNECTING, CONNECTED, or LISTENING
    * @throws {SocketError} with payload.tag 'invalid-argument' if ~remoteAddress~ is invalid or port == 0
    * @throws {SocketError} for other errors, payload.tag maps the system error
+   *
+   * The promise is disposed when a guest cancels the call. The socket then stops connecting.
    */
-  async connect(remoteAddress) {
+  connect(remoteAddress) {
+    const connected = this.#connect(remoteAddress);
+    if (this.#state === STATE.CONNECTING) {
+      connected[symbolDispose] = () => this.#cancelConnect();
+    }
+    return connected;
+  }
+
+  #cancelConnect() {
+    if (this.#socketId !== null) {
+      this.#state = STATE.CLOSED;
+      worker().runSync({
+        op: "tcp-cancel-connect",
+        socketId: this.#socketId,
+      });
+    }
+  }
+
+  async #connect(remoteAddress) {
     if (
       this.#state === STATE.CONNECTING ||
       this.#state === STATE.CONNECTED ||
@@ -217,7 +237,9 @@ export class TcpSocket {
         socketId: this.#socketId,
       });
 
-      this.#state = STATE.CONNECTED;
+      if (this.#state === STATE.CONNECTING) {
+        this.#state = STATE.CONNECTED;
+      }
     } catch (error) {
       this.#state = STATE.CLOSED;
       throw SocketError.from(error);
