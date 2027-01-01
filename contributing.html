@@ -40,7 +40,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "searchindex-e880a93c.js";
+            window.path_to_searchindex_js = "searchindex-a57bc2e3.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-ac470f22.js"></script>
@@ -327,6 +327,15 @@ following scopes can be used as well:</p>
 </code></pre>
 <pre><code>feat(ci): add commitlint to actions workflows
 </code></pre>
+<p>Mark a breaking change with a <code>!</code> before the colon of the title, a <code>BREAKING CHANGE:</code> footer, or both:</p>
+<pre><code>feat(jco)!: remove the X option
+
+BREAKING CHANGE: the X option is gone, use Y instead.
+</code></pre>
+<p>Either form lists the commit under “Breaking Changes” at the top of the release notes. The text of
+the footer is shown there too, so use it to explain what breaks and how to migrate.</p>
+<p>CI rejects breaking changes that the release notes would ignore, such as a footer that is empty or
+misspelled, or a commit without a project scope.</p>
 
                     </main>
 
