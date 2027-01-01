@@ -2894,6 +2894,7 @@ export interface StreamPayloadEnd {
     readonly setHostCancelFn: (fn: () => boolean) => void;
     readonly hasHostInject: () => boolean;
     readonly getElemMeta: () => StreamElementMetadata;
+    readonly nextReadCount: () => number;
     readonly isReadable: () => boolean;
     readonly isWritable: () => boolean;
     readonly isDoneState: () => boolean;
@@ -2995,6 +2996,8 @@ export interface ExternalStreamOptions {
     readonly isWritable: boolean;
     readonly writeFn?: (value: unknown) => unknown;
     readonly readFn?: (options?: number | StreamReadOptions) => unknown;
+    /** The count `next()` reads, one when not given. */
+    readonly nextReadCount?: number;
     readonly dropFn?: () => unknown;
 }
 export interface ExternalStream {

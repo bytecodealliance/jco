@@ -99,6 +99,7 @@ function defineHostStream() {
                 readFn: async (opts?: number | StreamReadOptions) => {
                     return await (streamEnd as StreamReadableEnd).read(opts);
                 },
+                nextReadCount: streamEnd.nextReadCount(),
                 writeFn: async (v: unknown) => {
                     await (streamEnd as StreamWritableEnd).write(v);
                 },

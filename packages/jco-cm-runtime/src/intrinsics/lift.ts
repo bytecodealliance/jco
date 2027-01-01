@@ -1345,6 +1345,7 @@ export function liftFlatStream(
             readFn: (opts) => {
                 return (streamEnd as StreamReadableEnd).read(opts);
             },
+            nextReadCount: streamEnd.nextReadCount(),
             // A host can dispose an in-flight read after its event has
             // been published but before its polling continuation consumes
             // it. Detach the endpoint without discarding that completion.

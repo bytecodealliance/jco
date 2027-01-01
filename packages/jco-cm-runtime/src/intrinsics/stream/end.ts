@@ -22,6 +22,9 @@ import { getCurrentTask } from '../async-task/task-operations.js';
 import { asyncBlockedCode } from '../async-task.js';
 import { waitSynchronously } from '../sync-waiter.js';
 
+/** The most bytes one step of iterating a stream of bytes reads. */
+const NEXT_READ_COUNT = 65536;
+
 /**
  * Everything both ends of a stream share: table identity, copy state, the buffer
  * pending for the peer, and the copy, cancel and drop protocol.
@@ -173,6 +176,11 @@ export function initializeStreamEndClass(_context: StreamEndClassContext): Strea
 
         getElemMeta() {
             return { ...this.#elemMeta };
+        }
+
+        /** The count one step of iterating the stream reads: more than one only for bytes, which a read gives as one chunk. */
+        nextReadCount() {
+            return this.#elemMeta.typedArray === Uint8Array ? NEXT_READ_COUNT : 1;
         }
 
         /** The length rejected by the last copy, cleared by reading it. */
