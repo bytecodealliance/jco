@@ -1544,10 +1544,33 @@ mod tests {
         let source = generated_javascript(&transpiled);
 
         // The view spans the list alone, and its copy does not alias guest memory.
-        let lift = source.find("new Uint32Array(memory0.buffer, ptr").unwrap();
+        let lift = source
+            .find("= new Uint32Array(memory0.buffer, ptr")
+            .unwrap();
         let statement = source[lift..].lines().next().unwrap();
         assert!(statement.trim_end().ends_with(").slice();"), "{statement}");
         assert!(!source.contains("new Uint32Array(memory0.buffer.slice("));
+    }
+
+    #[cfg(feature = "transpile-bindgen")]
+    #[test]
+    fn typed_list_is_lowered_by_a_copy_from_a_typed_array_of_its_kind() {
+        let component = wat::parse_str(TWO_MEMORIES).unwrap();
+        let transpiled = transpile(
+            &component,
+            TranspileOpts::builder().name("lists".into()).build(),
+        )
+        .unwrap();
+        let source = generated_javascript(&transpiled);
+
+        // Only a typed array of the matching kind is copied, into a view of its own kind that
+        // spans the allocation. No byte count is derived from the length of the value.
+        let check = source.find(" instanceof Uint32Array;").unwrap();
+        let copy = source[check..].find("new Uint32Array(memory").unwrap();
+        let statement = source[check + copy..].lines().next().unwrap();
+        assert!(statement.contains(".buffer, ptr"), "{statement}");
+        assert!(statement.contains(").set(val"), "{statement}");
+        assert!(!source.contains(".byteOffset"));
     }
 
     #[cfg(feature = "transpile-bindgen")]
