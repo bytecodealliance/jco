@@ -40,7 +40,7 @@ trim = true
 commit_parsers = [
     { message = '^feat\(node-fs\)', group = '<!-- 0 -->🚀 Features' },
     { message = '^fix\(node-fs\)', group = '<!-- 1 -->🐛 Bug Fixes' },
-    { message = '^doc\(node-fs\)', group = '<!-- 2 -->📚 Documentation' },
+    { message = '^docs\(node-fs\)', group = '<!-- 2 -->📚 Documentation' },
     { message = '^perf\(node-fs\)', group = '<!-- 3 -->⚡ Performance' },
     { message = '^refactor\(node-fs\)', group = '<!-- 4 -->🚜 Refactor' },
     { message = '^test\(node-fs\)', group = '<!-- 5 -->🧪 Testing' },

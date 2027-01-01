@@ -7,6 +7,7 @@ const ACCEPTED = [
     'feat(jco): add x',
     'feat: change without a scope',
     'feat(jco)!: drop x',
+    'docs(jco)!: drop x',
     'feat(jco)!: drop x\n\nBREAKING CHANGE: x is gone',
     'feat(jco): drop x\n\nbody\n\nBREAKING-CHANGE: x is gone\nuse y',
     'feat(jco): drop x\n\nRefs: #1\nBREAKING CHANGE: x is gone',
