@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.5
-// generated from commit 0283f6ece18468322f64ae472664aae0dbd7644e
+// generated from commit a5cad7e7a89173d50909b322ad63a5d045de0355
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -8,6 +8,15 @@ const CM_RUNTIME_API_VERSION = 1;
 //#region runtime/intrinsics/resource-entry.js
 const RESOURCE_TABLE_FLAG = 1 << 30;
 const RESOURCE_TABLE_OWN = 2 ** 32;
+const BORROW_LEND = 2 ** 32;
+/**
+* Get what one lend of a live entry adds to its scope slot.
+*
+* @param value - the value slot of the entry, which tells owned and borrowed handles apart
+*/
+function lendUnit(value) {
+	return value < RESOURCE_TABLE_OWN ? BORROW_LEND : 1;
+}
 /** Read a live entry from this table. A hole can belong to another handle kind. */
 function checkedEntryValue(context, table, handle, scope) {
 	const value = table[handle * 2 + 1];
@@ -1863,7 +1872,7 @@ const tableCreateOwn = (spaces, table, rep, trackRep = true) => {
 	return handle;
 };
 const tableEnsureBorrowDrop = (table, handle, scope) => {
-	if (table[handle * 2] === scope) throw new TypeError("Resource borrow was not dropped at end of call");
+	if ((table[handle * 2] | 0) === scope) throw new TypeError("Resource borrow was not dropped at end of call");
 };
 const tableRemove = (context, table, handle, requireOwn = false) => {
 	const scope = table[handle * 2];
@@ -1872,6 +1881,7 @@ const tableRemove = (context, table, handle, requireOwn = false) => {
 	const rep = own ? value - RESOURCE_TABLE_OWN : value;
 	if (requireOwn && !own) throw new context.RuntimeError("cannot lift a borrow handle as own");
 	if (own && scope !== 0) throw new context.RuntimeError("cannot remove owned resource while borrowed");
+	if (!own && scope >= BORROW_LEND) throw new context.RuntimeError("cannot remove borrow handle while lent");
 	const borrowTask = own ? void 0 : context.scopeTasks.get(scope);
 	table[handle * 2] = RESOURCE_TABLE_FLAG;
 	table[handle * 2 + 1] = 0;
@@ -1894,13 +1904,13 @@ function getOrCreateTable(tables, tid) {
 }
 const transferBorrow = (context, handle, fromTid, toTid) => {
 	const fromTable = context.tables[fromTid];
-	const { rep, own } = tableGet(context, fromTable, handle);
+	const { rep } = tableGet(context, fromTable, handle);
 	const toTable = getOrCreateTable(context.tables, toTid);
 	const componentIdx = toTable._componentIdx;
 	const meta = componentIdx === void 0 ? void 0 : readTaskRegister(context.taskLookup.registers, componentIdx);
 	const borrowTask = meta ? getCurrentTask(context.taskLookup, componentIdx, meta.taskID)?.task : void 0;
-	if (borrowTask && own) {
-		fromTable[handle * 2]++;
+	if (borrowTask) {
+		fromTable[handle * 2] += lendUnit(fromTable[handle * 2 + 1]);
 		borrowTask.addResourceLender(fromTable, handle);
 	}
 	if (toTable._createdReps.has(rep)) return rep;
@@ -5429,9 +5439,10 @@ function defineAsyncTask() {
 			if (this.#resourceBorrowCount !== 0) throw new this.#context.RuntimeError("borrow handles still remain at the end of the call");
 			for (const { table, handle } of this.#resourceLenders ?? NONE$1) {
 				const idx = handle * 2;
-				const lendCount = table[idx];
-				if (!Number.isInteger(lendCount) || lendCount <= 0 || lendCount >= 2 ** 30) throw new Error("invalid resource lender state at scope exit");
-				table[idx] = lendCount - 1;
+				const unit = lendUnit(table[idx + 1]);
+				const lends = table[idx];
+				if (!Number.isInteger(lends) || lends < unit || (lends & 1073741824) !== 0) throw new Error("invalid resource lender state at scope exit");
+				table[idx] = lends - unit;
 			}
 			this.#resourceLenders = null;
 			this.#resourceScopeExited = true;
@@ -6528,8 +6539,7 @@ function defineAsyncSubtask() {
 		addLender(table, handle) {
 			DEBUG: debugLog("[AsyncSubtask#addLender()] args", { handle });
 			if (this.#lenders === null || this.isResolved()) throw new Error("subtask has no lenders or has already been resolved");
-			if (table[handle * 2 + 1] < RESOURCE_TABLE_OWN) return;
-			table[handle * 2]++;
+			table[handle * 2] += lendUnit(table[handle * 2 + 1]);
 			this.#lenders.push({
 				table,
 				handle
@@ -6545,7 +6555,7 @@ function defineAsyncSubtask() {
 				resolveDelivered: this.resolveDelivered()
 			});
 			if (this.resolveDelivered() || !this.isResolved()) throw new Error("subtask cannot deliver resolution twice, and the subtask must be resolved");
-			for (const { table, handle } of this.#lenders) table[handle * 2]--;
+			for (const { table, handle } of this.#lenders) table[handle * 2] -= lendUnit(table[handle * 2 + 1]);
 			this.#lenders = null;
 		}
 		resolveDelivered() {
