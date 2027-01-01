@@ -621,7 +621,8 @@ test.concurrent('subtask resolution accounts for lenders exactly once and uses t
         sub.addLender(table, 1);
         sub.addLender(table, 2);
         expect(table[2]).toBe(2);
-        expect(table[4]).toBe(5);
+        // The lend of a borrow handle is counted above its task scope.
+        expect(table[4]).toBe(5 + 2 ** 32);
         sub.onStart();
         sub.onResolve(42);
         expect(sub.getResult()).toBe(42);

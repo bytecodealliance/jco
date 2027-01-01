@@ -300,19 +300,19 @@ test.concurrent.each([false, true])('task borrow accounting and lender tracking 
     const transferred = resource.transferBorrow(handle, 0, 1);
     expect(resource.tableGet(to, transferred)).toEqual({ rep: 42, scope: 17, own: false });
     expect(borrows).toBe(1);
-    expect(lenders).toEqual(borrowed ? [] : [{ table: from, handle }]);
-    expect(from[handle << 1]).toBe(borrowed ? 3 : 1);
+    expect(lenders).toEqual([{ table: from, handle }]);
+    // A borrow handle counts its lends above its own task scope.
+    const unit = borrowed ? 2 ** 32 : 1;
+    expect(from[handle * 2]).toBe(borrowed ? 3 + unit : unit);
     expect(resource.state.callBorrows).toEqual([]);
     resource.tableRemove(to, transferred);
     expect(borrows).toBe(0);
-    if (!borrowed) {
-        // The task's scope exit releases lenders after validating borrow count.
-        expect(() => resource.tableRemove(from, handle)).toThrow('while borrowed');
-        for (const { table, handle } of lenders) {
-            table[handle << 1]--;
-        }
-        resource.tableRemove(from, handle);
+    // The task's scope exit releases lenders after validating borrow count.
+    expect(() => resource.tableRemove(from, handle)).toThrow(borrowed ? 'while lent' : 'while borrowed');
+    for (const { table, handle } of lenders) {
+        table[handle * 2] -= unit;
     }
+    resource.tableRemove(from, handle);
 });
 
 test.concurrent('a borrow returning to its defining table yields the rep and retains its lender', () => {

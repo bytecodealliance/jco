@@ -24,6 +24,7 @@ import { debugLog } from '../core/debug.js';
 import { coinFlip as _coinFlip } from '../core.js';
 import { clearCurrentThread, TASK_ALREADY_RESOLVED } from './task-operations.js';
 import { syncContextSlots } from './context.js';
+import { lendUnit, RESOURCE_TABLE_FLAG } from '../resource-entry.js';
 
 // A synchronous leaf cannot produce futures or subtasks. Omitting their
 // constructors lets a bundler drop the channel and scheduler implementations.
@@ -241,11 +242,14 @@ function defineAsyncTask() {
             }
             for (const { table, handle } of this.#resourceLenders ?? NONE) {
                 const idx = handle * 2;
-                const lendCount = table[idx];
-                if (!Number.isInteger(lendCount) || lendCount <= 0 || lendCount >= 2 ** 30) {
+                const unit = lendUnit(table[idx + 1]);
+                const lends = table[idx];
+                // The low 32 bits are the task scope of a borrow handle, or the lends of an
+                // own handle. Bit 30 marks a freed entry in either.
+                if (!Number.isInteger(lends) || lends < unit || (lends & RESOURCE_TABLE_FLAG) !== 0) {
                     throw new Error('invalid resource lender state at scope exit');
                 }
-                table[idx] = lendCount - 1;
+                table[idx] = lends - unit;
             }
             this.#resourceLenders = null;
             this.#resourceScopeExited = true;

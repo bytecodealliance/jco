@@ -1,4 +1,4 @@
-import { checkedEntryValue, RESOURCE_TABLE_FLAG, RESOURCE_TABLE_OWN } from './resource-entry.js';
+import { BORROW_LEND, checkedEntryValue, lendUnit, RESOURCE_TABLE_FLAG, RESOURCE_TABLE_OWN } from './resource-entry.js';
 import { readTaskRegister, withCurrentTaskMeta } from './task-context.js';
 import { getCurrentTask, createNewCurrentImplicitThread } from './async-task/task-operations.js';
 import type { ResourceModule, ResourceHandleTables, ResourceTable } from '../runtime.js';
@@ -75,7 +75,8 @@ export const tableCreateOwn: ResourceModule['tableCreateOwn'] = (spaces, table, 
     return handle;
 };
 export const tableEnsureBorrowDrop: ResourceModule['tableEnsureBorrowDrop'] = (table, handle, scope) => {
-    if (table[handle * 2] === scope) {
+    // Compare the task scope alone, without the lends counted above it.
+    if ((table[handle * 2] | 0) === scope) {
         throw new TypeError('Resource borrow was not dropped at end of call');
     }
 };
@@ -89,6 +90,9 @@ export const tableRemove: ResourceModule['tableRemove'] = (context, table, handl
     }
     if (own && scope !== 0) {
         throw new context.RuntimeError('cannot remove owned resource while borrowed');
+    }
+    if (!own && scope >= BORROW_LEND) {
+        throw new context.RuntimeError('cannot remove borrow handle while lent');
     }
     const borrowTask = own ? undefined : context.scopeTasks.get(scope);
     table[handle * 2] = RESOURCE_TABLE_FLAG;
@@ -111,13 +115,13 @@ function getOrCreateTable(tables: ResourceHandleTables, tid: number): ResourceTa
 }
 export const transferBorrow: ResourceModule['transferBorrow'] = (context, handle, fromTid, toTid) => {
     const fromTable = context.tables[fromTid];
-    const { rep, own } = tableGet(context, fromTable, handle);
+    const { rep } = tableGet(context, fromTable, handle);
     const toTable = getOrCreateTable(context.tables, toTid);
     const componentIdx = toTable._componentIdx;
     const meta = componentIdx === undefined ? undefined : readTaskRegister(context.taskLookup.registers, componentIdx);
     const borrowTask = meta ? getCurrentTask(context.taskLookup, componentIdx!, meta.taskID)?.task : undefined;
-    if (borrowTask && own) {
-        fromTable[handle * 2]++;
+    if (borrowTask) {
+        fromTable[handle * 2] += lendUnit(fromTable[handle * 2 + 1]);
         borrowTask.addResourceLender(fromTable, handle);
     }
     if (toTable._createdReps.has(rep)) {
