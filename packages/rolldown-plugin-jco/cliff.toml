@@ -40,7 +40,7 @@ trim = true
 commit_parsers = [
     { message = '^feat\(rolldown-plugin-jco\)', group = '<!-- 0 -->🚀 Features' },
     { message = '^fix\(rolldown-plugin-jco\)', group = '<!-- 1 -->🐛 Bug Fixes' },
-    { message = '^doc\(rolldown-plugin-jco\)', group = '<!-- 2 -->📚 Documentation' },
+    { message = '^docs\(rolldown-plugin-jco\)', group = '<!-- 2 -->📚 Documentation' },
     { message = '^perf\(rolldown-plugin-jco\)', group = '<!-- 3 -->⚡ Performance' },
     { message = '^refactor\(rolldown-plugin-jco\)', group = '<!-- 4 -->🚜 Refactor' },
     { message = '^test\(rolldown-plugin-jco\)', group = '<!-- 5 -->🧪 Testing' },

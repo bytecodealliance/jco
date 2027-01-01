@@ -66,7 +66,7 @@ trim = true
 commit_parsers = [
     { message = '^feat\(transpile\)', group = '<!-- 0 -->🚀 Features' },
     { message = '^fix\(transpile\)', group = '<!-- 1 -->🐛 Bug Fixes' },
-    { message = '^doc\(transpile\)', group = '<!-- 3 -->📚 Documentation' },
+    { message = '^docs\(transpile\)', group = '<!-- 3 -->📚 Documentation' },
     { message = '^perf\(transpile\)', group = '<!-- 4 -->⚡ Performance' },
     { message = '^refactor\(transpile\)', group = '<!-- 2 -->🚜 Refactor' },
     { message = '^style\(transpile\)', group = '<!-- 5 -->🎨 Styling' },
