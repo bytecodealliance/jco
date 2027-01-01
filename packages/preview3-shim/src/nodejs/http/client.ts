@@ -153,18 +153,20 @@ const responseFromParts = (parts, onContents) => {
   const { headers, body, trailers, statusCode } = parts;
 
   // Create a promise that resolves when the worker sends a message with trailers
+  let fail;
   const promise = new Promise((resolve, reject) => {
+    fail = reject;
     trailers.once("message", ({ val, err }) => {
       trailers.close();
       if (err) {
-        reject(err);
+        reject(HttpError.from(err));
       } else {
         resolve(val);
       }
     });
   });
 
-  const future = new TrailerFutureReader(promise.then(_trailerResultFromEntries), trailers);
+  const future = new TrailerFutureReader(promise.then(_trailerResultFromEntries), trailers, fail);
   // A guest that drops the body, or the call before it got the response, ends the transfer.
   const contents = new StreamReader(body, { preventCancel: false });
   onContents(contents);
@@ -177,15 +179,20 @@ const responseFromParts = (parts, onContents) => {
 
 class TrailerFutureReader extends FutureReader {
   #trailers;
+  #fail;
 
-  constructor(promise, trailers) {
+  constructor(promise, trailers, fail) {
     super(promise);
     this.#trailers = trailers;
+    this.#fail = fail;
   }
 
+  // A body that is dropped before its end gets no trailers. Without an error the future would
+  // never resolve, because nothing arrives on a closed port.
   close() {
     this.#trailers?.close();
     this.#trailers = null;
+    this.#fail(new HttpError("connection-terminated"));
     super.close();
   }
 }

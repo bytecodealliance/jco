@@ -198,8 +198,10 @@ export class TcpSocket {
    * The promise is disposed when a guest cancels the call. The socket then stops connecting.
    */
   connect(remoteAddress) {
+    // A call that is refused because another connect is going on must not end that connect.
+    const isConnecting = this.#state === STATE.CONNECTING;
     const connected = this.#connect(remoteAddress);
-    if (this.#state === STATE.CONNECTING) {
+    if (!isConnecting && this.#state === STATE.CONNECTING) {
       connected[symbolDispose] = () => this.#cancelConnect();
     }
     return connected;
