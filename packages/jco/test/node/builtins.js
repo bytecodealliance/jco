@@ -77,6 +77,7 @@ describe.concurrent("Node builtin adapters", () => {
             "jco:node/v8@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/v8/host",
             "jco:node/tty@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/tty/host",
             "jco:node/wasi@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/wasi/host",
+            "jco:wintertc/crypto@0.1.0": "@bytecodealliance/jco-std/wintertc/host/node/crypto",
         });
         expect(
             withDefaultNodeCapabilityMap({
@@ -111,6 +112,7 @@ describe.concurrent("Node builtin adapters", () => {
             "jco:node/v8@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/v8/host",
             "jco:node/tty@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/tty/host",
             "jco:node/wasi@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/wasi/host",
+            "jco:wintertc/crypto@0.1.0": "@bytecodealliance/jco-std/wintertc/host/node/crypto",
         });
     });
 
