@@ -6,6 +6,7 @@ import { setupAsyncTest } from '../helpers.js';
 import {
     AsyncFunction,
     LOCAL_TEST_COMPONENTS_DIR,
+    checkStreamTypedValues,
     checkStreamValues,
     toTypedArrayChunks,
     toTypedArrays,
@@ -85,12 +86,7 @@ suite.each(['stream-tx', 'high-stream-tx'])('stream<T> lifts (%s)', (name) => {
 
         let vals = [0, 1, 255];
         let stream = await instance['jco:test-components/get-stream-async'].getStreamU8(vals);
-        await checkStreamValues({
-            stream,
-            expectedValues: toTypedArrayChunks(Uint8Array, vals),
-            typeName: 'u8',
-            assertEqFn: assert.deepEqual,
-        });
+        await checkStreamTypedValues({ stream, expected: new Uint8Array(vals), typeName: 'u8' });
 
         let invalidVals = [-1, 256];
         for (const invalid of invalidVals) {
@@ -150,6 +146,21 @@ suite.each(['stream-tx', 'high-stream-tx'])('stream<T> lifts (%s)', (name) => {
         }
         assert.strictEqual(total, vals.length);
         assert.isAtLeast(chunks[0].length, 1000, 'first read returned a small chunk despite count=4096');
+        assert.deepEqual(new Uint8Array(chunks.flatMap((c) => [...c])), new Uint8Array(vals));
+    });
+
+    // Iterating a stream of bytes must read many per step, like a read with a count
+    test.concurrent('iterating u8 gives chunks', async () => {
+        const instance = await getInstance();
+        const vals = Array.from({ length: 5000 }, (_, i) => i % 256);
+        const stream = await instance['jco:test-components/get-stream-async'].getStreamU8(vals);
+
+        const chunks = [];
+        for await (const chunk of stream) {
+            assert.instanceOf(chunk, Uint8Array);
+            chunks.push(chunk);
+            assert.isBelow(chunks.length, 10, 'too many steps: iteration is not reading in chunks');
+        }
         assert.deepEqual(new Uint8Array(chunks.flatMap((c) => [...c])), new Uint8Array(vals));
     });
 

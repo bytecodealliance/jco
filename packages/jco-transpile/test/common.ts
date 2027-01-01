@@ -96,6 +96,23 @@ export async function checkStreamValues(args) {
     assert.isTrue(iteratorRes.done);
 }
 
+/** Check that iterating a stream of bytes gives chunks which together hold the expected ones */
+export async function checkStreamTypedValues(args) {
+    const { expected, stream, typeName } = args;
+    const values = [];
+    for (;;) {
+        const { value, done } = await stream.next();
+        if (done) {
+            assert.isUndefined(value);
+            break;
+        }
+        assert.instanceOf(value, expected.constructor, `${typeName} read is not a typed array`);
+        assert.isAbove(value.length, 0);
+        values.push(...value);
+    }
+    assert.deepEqual(new expected.constructor(values), expected, `${typeName} values are incorrect`);
+}
+
 export function createReadableStreamFromValues(vals) {
     return new ReadableStream({
         start(ctrl) {
