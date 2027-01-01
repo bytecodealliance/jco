@@ -28,7 +28,9 @@
   at 100 characters; body line length is a warning, footer line length is an error.
 - Mark breaking changes with a `!` before the colon of the commit title, a
   `BREAKING CHANGE:` footer, or both. Prefer to include the footer: release notes
-  show its text, so use it to say what breaks and how to migrate.
+  show its text, so use it to say what breaks and how to migrate. CI rejects
+  breaking changes that release notes would ignore: an empty or misspelled footer,
+  no blank line before it, or a type and scope that no `cliff.toml` includes.
 - Never invent scopes such as a platform or OS name (e.g. `ci(windows): ...` fails
   `scope-enum`). If no listed scope fits, omit the scope (e.g. `ci: ...`).
 - Before pushing, check every commit on the branch with

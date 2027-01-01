@@ -30,9 +30,9 @@ async function main() {
     console.error(`checking commit msg\n---\n${msg}\n---\n`);
     const title = msg.split("\n")[0];
     const { valid, errors, warnings } = await lint(
-      title,
+      msg,
       opts.rules,
-      opts.parserPreset ? { parserOpts: opts.parserPreset.parserOpts } : {},
+      { parserOpts: opts.parserPreset?.parserOpts ?? {}, plugins: opts.plugins ?? {} },
     );
     if (!valid) {
       invalidCommits.push({

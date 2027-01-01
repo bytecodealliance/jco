@@ -206,5 +206,8 @@ BREAKING CHANGE: the X option is gone, use Y instead.
 Either form lists the commit under "Breaking Changes" at the top of the release notes. The text of
 the footer is shown there too, so use it to explain what breaks and how to migrate.
 
+CI rejects breaking changes that the release notes would ignore, such as a footer that is empty or
+misspelled, or a commit without a project scope.
+
 [!NOTE]: #
 [!WARNING]: #

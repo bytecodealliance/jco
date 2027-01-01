@@ -43,6 +43,10 @@ jobs:
         run: |
           pnpm install -D
 
+      - name: Test the breaking change rule
+        run: |
+          node --test scripts/ci/breaking-change-rule.test.mjs
+
       - name: Validate PR commits with commitlint
         id: cc
         env:
