@@ -48,7 +48,10 @@ export function breakingChangeInReleaseNotes({ raw }) {
         breaking = true;
     }
     if (breaking && !readReleaseNotePatterns().some((pattern) => pattern.test(header))) {
-        return [false, 'a breaking change must have a type and project scope that release notes include (see cliff.toml)'];
+        return [
+            false,
+            'a breaking change must have a type and project scope that release notes include (see cliff.toml)',
+        ];
     }
     return [true];
 }
