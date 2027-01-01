@@ -136,6 +136,11 @@ export interface RunOptions {
   timeout?: number;
   /** Receives the component's output as it arrives. */
   onOutput?: (target: "stdout" | "stderr", text: string) => void;
+  /**
+   * Leave the `jco:wintertc` interfaces the component needs from its host to jco's default map,
+   * instead of mapping them to this package's sources.
+   */
+  defaultHostMap?: boolean;
 }
 
 /**
@@ -558,7 +563,8 @@ export async function runTestComponent(
       options.onOutput,
     );
   } else {
-    const [command, args] = nodeHostCommand(built.composed, built.hosted) as [string, string[]];
+    const mapped = options.defaultHostMap ? [] : built.hosted;
+    const [command, args] = nodeHostCommand(built.composed, mapped) as [string, string[]];
     result = await runProcess(command, args, timeout, options.onOutput, {
       ...process.env,
       ...options.env,
