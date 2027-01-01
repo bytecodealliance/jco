@@ -1,6 +1,18 @@
+import { breakingChangeInReleaseNotes } from './scripts/ci/breaking-change-rule.mjs';
+
 const config = {
     extends: ['@commitlint/config-conventional'],
-    parserPreset: 'conventional-changelog-conventionalcommits',
+    // Set the options here rather than name a preset: commitlint 19, which the CI action uses, silently
+    // ignores the installed preset and then rejects the `!` of a breaking change.
+    parserPreset: {
+        parserOpts: {
+            headerPattern: /^(\w*)(?:\((.*)\))?!?: (.*)$/,
+            breakingHeaderPattern: /^(\w*)(?:\((.*)\))?!: (.*)$/,
+            headerCorrespondence: ['type', 'scope', 'subject'],
+            noteKeywords: ['BREAKING CHANGE', 'BREAKING-CHANGE'],
+        },
+    },
+    plugins: [{ rules: { 'breaking-change-in-release-notes': breakingChangeInReleaseNotes } }],
     rules: {
         'type-enum': [
             2,
@@ -50,6 +62,7 @@ const config = {
                 'std',
             ],
         ],
+        'breaking-change-in-release-notes': [2, 'always'],
         'scope-case': [2, 'always', 'lower-case'],
         'body-max-line-length': [1, 'always', 100],
     },
