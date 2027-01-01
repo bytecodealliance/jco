@@ -1,5 +1,8 @@
 ;; Cancels a call of a host import, uses the memory of its result again, and keeps
 ;; running while the host settles the call.
+;;
+;; The results of `word` and `owned` flatten to few enough core values that the
+;; subtask stores them. The others are stored by the import's own trampoline.
 (component
   (import "host" (instance $host
     (export "res" (type $res (sub resource)))
@@ -9,6 +12,8 @@
     (export "fallible" (func async (result (result (tuple u32 u32 u32 u32 u32) (error $failure)))))
     (export "text" (func async (result (tuple string u32 u32 u32))))
     (export "handle" (func async (result (tuple (own $res) u32 u32 u32 u32))))
+    (export "word" (func async (result string)))
+    (export "owned" (func async (result (own $res))))
     (export "get" (func (result (own $res))))
     (export "wait" (func async))))
   (alias export $host "res" (type $res))
@@ -26,6 +31,8 @@
   (core func $fallible (canon lower (func $host "fallible") async (memory $mem)))
   (core func $text (canon lower (func $host "text") async (memory $mem) (realloc $realloc)))
   (core func $handle (canon lower (func $host "handle") async (memory $mem)))
+  (core func $word (canon lower (func $host "word") async (memory $mem) (realloc $realloc)))
+  (core func $owned (canon lower (func $host "owned") async (memory $mem)))
   (core func $get (canon lower (func $host "get")))
   (core func $wait (canon lower (func $host "wait")))
   (core func $drop-res (canon resource.drop $res))
@@ -38,13 +45,15 @@
     (import "" "fallible" (func $fallible (param i32) (result i32)))
     (import "" "text" (func $text (param i32) (result i32)))
     (import "" "handle" (func $handle (param i32) (result i32)))
+    (import "" "word" (func $word (param i32) (result i32)))
+    (import "" "owned" (func $owned (param i32) (result i32)))
     (import "" "get" (func $get (result i32)))
     (import "" "wait" (func $wait))
     (import "" "drop-res" (func $drop-res (param i32)))
     (import "" "cancel" (func $cancel (param i32) (result i32)))
     (import "" "drop" (func $drop (param i32)))
     (type $call (func (param i32) (result i32)))
-    (table funcref (elem $numbers $fallible $text $handle))
+    (table funcref (elem $numbers $fallible $text $handle $word $owned))
 
     ;; Returns what the memory of the result holds in the end.
     (func (export "run") (param $kind i32) (result i32)
@@ -71,6 +80,8 @@
     (export "fallible" (func $fallible))
     (export "text" (func $text))
     (export "handle" (func $handle))
+    (export "word" (func $word))
+    (export "owned" (func $owned))
     (export "get" (func $get))
     (export "wait" (func $wait))
     (export "drop-res" (func $drop-res))

@@ -264,6 +264,9 @@ suite('host import settled after its cancellation', () => {
         fallible: { tag: 'ok', val: [1111, 2, 3, 4, 5] },
         text: ['late', 2, 3, 4],
         handle: [new Res(), 2, 3, 4, 5],
+        // (few enough core values for the subtask to store them, unlike those above)
+        word: 'late',
+        owned: new Res(),
     };
     const IMPORTS = Object.keys(ANSWERS) as Array<keyof typeof ANSWERS>;
 
