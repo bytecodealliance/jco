@@ -2049,20 +2049,55 @@ impl Bindgen for FunctionBindgen<'_> {
                 let memory = self.memory.as_ref().unwrap().to_string();
                 let realloc = self.realloc.unwrap();
 
-                // Alias the list to a local variable
-                uwriteln!(self.src, "var val{tmp} = {};", operands[0]);
-                if matches!(element, Type::U8) {
-                    uwriteln!(
-                        self.src,
-                        "var len{tmp} = Array.isArray(val{tmp}) ? val{tmp}.length : val{tmp}.byteLength;"
-                    );
-                } else {
-                    uwriteln!(self.src, "var len{tmp} = val{tmp}.length;");
-                }
-
                 // Gather metadata about list element
                 let size = self.sizes.size(element).size_wasm32();
                 let align = self.sizes.align(element).align_wasm32();
+                let array_ty = js_array_ty(resolve, element);
+
+                // Alias the list to a local variable
+                uwriteln!(self.src, "var val{tmp} = {};", operands[0]);
+
+                // Only a typed array of the kind that matches the element type is copied as
+                // bytes: its length counts elements of the list. Any other typed array or an
+                // array is lowered element by element, and every other value is rejected.
+                //
+                // A list of bytes also takes the bytes of any other view or of an `ArrayBuffer`,
+                // limited to the extent of that view or buffer.
+                match array_ty {
+                    Some("Uint8Array") => {
+                        uwriteln!(
+                            self.src,
+                            "if (!(val{tmp} instanceof Uint8Array) && !Array.isArray(val{tmp})) {{
+                                if (ArrayBuffer.isView(val{tmp})) {{
+                                    val{tmp} = new Uint8Array(val{tmp}.buffer, val{tmp}.byteOffset, val{tmp}.byteLength);
+                                }} else if (/^\\[object (Shared)?ArrayBuffer\\]$/.test(Object.prototype.toString.call(val{tmp}))) {{
+                                    val{tmp} = new Uint8Array(val{tmp});
+                                }} else {{
+                                    throw new TypeError('expected an array, a typed array or an ArrayBuffer for a list of bytes');
+                                }}
+                            }}"
+                        );
+                        uwriteln!(
+                            self.src,
+                            "const direct{tmp} = val{tmp} instanceof Uint8Array;"
+                        );
+                    }
+                    Some(array_ty) => uwriteln!(
+                        self.src,
+                        "const direct{tmp} = val{tmp} instanceof {array_ty};
+                        if (!direct{tmp} && !Array.isArray(val{tmp}) && !(ArrayBuffer.isView(val{tmp}) && typeof val{tmp}.length === 'number')) {{
+                            throw new TypeError('expected an array or a typed array for a list of numbers');
+                        }}"
+                    ),
+                    None => uwriteln!(
+                        self.src,
+                        "const direct{tmp} = false;
+                        if (!Array.isArray(val{tmp}) && !(ArrayBuffer.isView(val{tmp}) && typeof val{tmp}.length === 'number')) {{
+                            throw new TypeError('expected an array or a typed array for a list of numbers');
+                        }}"
+                    ),
+                }
+                uwriteln!(self.src, "var len{tmp} = val{tmp}.length;");
 
                 // Allocate space for the type in question
                 uwriteln!(
@@ -2080,28 +2115,27 @@ impl Bindgen for FunctionBindgen<'_> {
                 let (dataview_set_method, check_call_prefix) =
                     gen_dataview_set_and_check_fn_js_for_numeric_type(resolve, element);
 
-                // Detect whether we're dealing with a regular array
+                // The copy is between two typed arrays of one kind, so it reads the elements the
+                // source holds, and fails when they are more than were allocated. The checks
+                // above keep the destination in bounds and aligned to the element size.
+                //
+                // The other branch writes as many elements as were allocated, whatever the
+                // source yields when iterated.
                 uwriteln!(
                     self.src,
                     r#"
-                        let valData{tmp};
-                        const valLenBytes{tmp} = len{tmp} * {size};
-                        if (Array.isArray(val{tmp})) {{
-                            // Regular array likely containing numbers, write values to memory
-                            let offset = 0;
-                            const dv{tmp} = new DataView({memory}.buffer);
-                            for (const v of val{tmp}) {{
-                                {check_call_prefix}v);
-                                dv{tmp}.{dataview_set_method}(ptr{tmp} + offset, v, true);
-                                offset += {size};
-                            }}
+                        if (direct{tmp}) {{
+                            new {array_ty}({memory}.buffer, ptr{tmp}, len{tmp}).set(val{tmp});
                         }} else {{
-                            // TypedArray / ArrayBuffer-like, direct copy
-                            valData{tmp} = new Uint8Array(val{tmp}.buffer || val{tmp}, val{tmp}.byteOffset, valLenBytes{tmp});
-                            const out{tmp} = new Uint8Array({memory}.buffer, ptr{tmp}, valLenBytes{tmp});
-                            out{tmp}.set(valData{tmp});
+                            const dv{tmp} = new DataView({memory}.buffer);
+                            for (let i = 0; i < len{tmp}; i++) {{
+                                const v = val{tmp}[i];
+                                {check_call_prefix}v);
+                                dv{tmp}.{dataview_set_method}(ptr{tmp} + i * {size}, v, true);
+                            }}
                         }}
                     "#,
+                    array_ty = array_ty.unwrap_or("Uint8Array"), // TODO: this is the wrong endianness
                 );
 
                 results.push(format!("ptr{tmp}"));
