@@ -1465,7 +1465,7 @@ export interface AsyncSubtaskOptions extends CreateSubtaskOptions {
     target?: unknown;
 }
 
-/** An own handle that is lent to a subtask until the subtask's resolution is delivered. */
+/** A handle that is lent to a subtask until the subtask's resolution is delivered. */
 export interface SubtaskLender {
     table: ResourceTable;
     handle: number;

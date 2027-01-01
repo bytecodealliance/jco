@@ -17,7 +17,7 @@ import { debugLog } from '../core/debug.js';
 import { isPromiseLike } from '../core/promises.js';
 import { disposeHostValue, lookupMemories } from '../core.js';
 import { getOrCreateAsyncState } from '../component.js';
-import { RESOURCE_TABLE_OWN } from '../resource-entry.js';
+import { lendUnit } from '../resource-entry.js';
 
 // Canonical subtask state codes are fixed across stores and providers.
 const STARTING = 0;
@@ -416,17 +416,13 @@ function defineAsyncSubtask() {
             // Every terminal state follows STARTING and STARTED in the state enum.
             return this.#state >= RETURNED;
         }
-        // Keep an own handle alive until the resolution of the subtask is delivered.
+        // Keep a handle alive until the resolution of the subtask is delivered.
         addLender(table: ResourceTable, handle: number) {
             DEBUG: debugLog('[AsyncSubtask#addLender()] args', { handle });
             if (this.#lenders === null || this.isResolved()) {
                 throw new Error('subtask has no lenders or has already been resolved');
             }
-            // The scope slot of a borrow handle holds its task scope, not a lend count.
-            if (table[handle * 2 + 1] < RESOURCE_TABLE_OWN) {
-                return;
-            }
-            table[handle * 2]++;
+            table[handle * 2] += lendUnit(table[handle * 2 + 1]);
             this.#lenders!.push({ table, handle });
         }
         deliverResolve() {
@@ -443,7 +439,7 @@ function defineAsyncSubtask() {
                 throw new Error('subtask cannot deliver resolution twice, and the subtask must be resolved');
             }
             for (const { table, handle } of this.#lenders!) {
-                table[handle * 2]--;
+                table[handle * 2] -= lendUnit(table[handle * 2 + 1]);
             }
             this.#lenders = null;
         }
