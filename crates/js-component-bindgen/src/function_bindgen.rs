@@ -476,7 +476,7 @@ impl FunctionBindgen<'_> {
         !self.skip_fn_call_task_management && !self.sync_fast_path && !self.direct_sync_import
     }
 
-    /// Whether an import records the own handles it borrows as lenders of its subtask.
+    /// Whether an import records the handles it borrows as lenders of its subtask.
     ///
     /// Only an import that can suspend lets the guest run, and drop a handle, during the call.
     fn lends_to_subtask(&self) -> bool {
@@ -1121,7 +1121,7 @@ impl FunctionBindgen<'_> {
                   {scope_id}--;
                   for (const {{ rid, handle }} of {resource_borrows}) {{
                       const storedScopeId = {handle_tables}[rid][handle * 2]
-                      if (storedScopeId === {scope_id}) {{
+                      if ((storedScopeId | 0) === {scope_id}) {{
                           throw new TypeError('borrows not dropped for resource call');
                       }}
                   }}
