@@ -467,6 +467,96 @@ suite("Node filesystem symlink paths", () => {
         );
     });
 
+    /**
+     * Paths that name the directory of the descriptor they are resolved from.
+     * Node.js hands the host path to the kernel, so the shim has to refuse them.
+     */
+    const OWN_DIRECTORY_PATHS = ["", ".", "./.", "./", "a/..", "a/../", ".\\.", "a\\..\\"];
+
+    /** What `unlinkFileAt` answers for a directory, which differs by host. */
+    const UNLINK_DIRECTORY_ERROR =
+        process.platform === "win32"
+            ? "access"
+            : process.platform === "darwin"
+              ? "not-permitted"
+              : "is-directory";
+
+    /**
+     * Assert that no operation on `descriptor` removes, moves or replaces its own directory.
+     *
+     * @param descriptor - the directory, which has to be empty
+     * @param directory - its host path
+     */
+    function assertOwnDirectoryKept(descriptor: Descriptor, directory: string) {
+        const inode = statSync(directory).ino;
+        const code = (operation: () => unknown, expected: string) =>
+            throws(operation, (error) => error === expected);
+        mkdirSync(join(testDir, "replacement"));
+
+        for (const path of OWN_DIRECTORY_PATHS) {
+            code(() => descriptor.removeDirectoryAt(path), "invalid");
+            code(() => descriptor.renameAt(path, root, "moved"), "invalid");
+            code(() => root.renameAt("replacement", descriptor, path), "invalid");
+            code(() => root.renameAt("target.txt", descriptor, path), "invalid");
+            code(() => descriptor.symlinkAt(`../${basename(outsideDir)}`, path), "exist");
+            code(() => descriptor.createDirectoryAt(path), "exist");
+            code(() => root.linkAt({}, "target.txt", descriptor, path), "exist");
+            code(() => descriptor.unlinkFileAt(path), UNLINK_DIRECTORY_ERROR);
+        }
+
+        assert.strictEqual(lstatSync(directory).isDirectory(), true);
+        assert.strictEqual(statSync(directory).ino, inode);
+        assert.strictEqual(existsSync(join(testDir, "moved")), false);
+        assert.strictEqual(existsSync(join(testDir, "replacement")), true);
+        assert.strictEqual(readFileSync(join(testDir, "target.txt"), "utf8"), "target contents");
+    }
+
+    test("no path removes, moves or replaces the directory of a preopen", () => {
+        const emptyDir = join(outsideDir, "empty");
+        const shim = new WASIShim({ sandbox: { preopens: { "/empty": emptyDir } } });
+        const [empty] = shim.getImportObject()["wasi:filesystem/preopens"].getDirectories()[0];
+
+        assertOwnDirectoryKept(empty, emptyDir);
+
+        // The preopen is still the directory it was.
+        empty.createDirectoryAt("created-dir");
+        assert.strictEqual(statSync(join(emptyDir, "created-dir")).isDirectory(), true);
+    });
+
+    test("no path removes, moves or replaces the directory of an opened descriptor", () => {
+        mkdirSync(join(testDir, "held"));
+        const held = open("held", {}, { directory: true });
+
+        assertOwnDirectoryKept(held, join(testDir, "held"));
+
+        // The parent names the directory as an entry, and may remove it.
+        root.removeDirectoryAt("held");
+        assert.strictEqual(existsSync(join(testDir, "held")), false);
+    });
+
+    test("a symlink to the directory of a preopen does not remove or move it", () => {
+        const emptyDir = join(outsideDir, "empty");
+        const shim = new WASIShim({ sandbox: { preopens: { "/empty": emptyDir } } });
+        const [empty] = shim.getImportObject()["wasi:filesystem/preopens"].getDirectories()[0];
+        empty.symlinkAt(".", "self");
+
+        // A trailing slash makes the operation act on what the symlink leads to.
+        throws(
+            () => empty.removeDirectoryAt("self/"),
+            (error) => error === "invalid",
+        );
+        throws(
+            () => empty.renameAt("self/", root, "moved"),
+            (error) => error === "invalid",
+        );
+        assert.strictEqual(lstatSync(emptyDir).isDirectory(), true);
+        assert.strictEqual(existsSync(join(testDir, "moved")), false);
+
+        // Without one it acts on the symlink.
+        empty.renameAt("self", empty, "renamed");
+        assert.strictEqual(lstatSync(join(emptyDir, "renamed")).isSymbolicLink(), true);
+    });
+
     test("descriptors below a preopen reached through a host symlink keep working", () => {
         mkdirSync(join(testDir, "nested"));
         writeFileSync(join(testDir, "nested", "child.txt"), "child contents");

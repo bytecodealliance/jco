@@ -33,6 +33,15 @@ const symbolDispose = Symbol.dispose || Symbol.for("dispose");
 
 const isWindows = platform === "win32";
 const isMac = platform === "darwin";
+
+/** Error code of `unlink-file-at` for a directory, which differs by host. */
+const UNLINK_DIRECTORY_ERROR = isWindows ? "access" : isMac ? "not-permitted" : "is-directory";
+
+/**
+ * Error code for a path that names the directory of the descriptor it is
+ * resolved from, in an operation that may not act on that directory.
+ */
+type OwnDirectoryError = "exist" | "invalid" | typeof UNLINK_DIRECTORY_ERROR;
 const hostPath = isWindows ? win32 : posix;
 const MAX_SYMLINKS = 40;
 
@@ -361,7 +370,7 @@ class Descriptor extends WasiResource implements IDescriptor {
     }
 
     createDirectoryAt(path) {
-        const fullPath = this.#getFullPath(path, false);
+        const fullPath = this.#getFullPath(path, false, "exist");
         this.#assertCanMutateDirectory();
         try {
             mkdirSync(fullPath);
@@ -446,7 +455,7 @@ class Descriptor extends WasiResource implements IDescriptor {
 
     linkAt(oldPathFlags, oldPath, newDescriptor, newPath) {
         const oldFullPath = this.#getFullPath(oldPath, oldPathFlags.symlinkFollow);
-        const newFullPath = newDescriptor.#getFullPath(newPath, false);
+        const newFullPath = newDescriptor.#getFullPath(newPath, false, "exist");
         this.#assertCanMutateDirectory();
         newDescriptor.#assertCanMutateDirectory();
         // Windows doesn't automatically fail on trailing slashes
@@ -622,7 +631,7 @@ class Descriptor extends WasiResource implements IDescriptor {
     }
 
     removeDirectoryAt(path) {
-        const fullPath = this.#getFullPath(path, false);
+        const fullPath = this.#getFullPath(path, false, "invalid");
         this.#assertCanMutateDirectory();
         try {
             rmdirSync(fullPath);
@@ -635,8 +644,8 @@ class Descriptor extends WasiResource implements IDescriptor {
     }
 
     renameAt(oldPath, newDescriptor, newPath) {
-        const oldFullPath = this.#getFullPath(oldPath, false);
-        const newFullPath = newDescriptor.#getFullPath(newPath, false);
+        const oldFullPath = this.#getFullPath(oldPath, false, "invalid");
+        const newFullPath = newDescriptor.#getFullPath(newPath, false, "invalid");
         this.#assertCanMutateDirectory();
         newDescriptor.#assertCanMutateDirectory();
         try {
@@ -650,7 +659,7 @@ class Descriptor extends WasiResource implements IDescriptor {
     }
 
     symlinkAt(target, path) {
-        const fullPath = this.#getFullPath(path, false);
+        const fullPath = this.#getFullPath(path, false, "exist");
         this.#assertCanMutateDirectory();
         if (target.startsWith("/")) {
             throw "not-permitted";
@@ -679,7 +688,7 @@ class Descriptor extends WasiResource implements IDescriptor {
     }
 
     unlinkFileAt(path) {
-        const fullPath = this.#getFullPath(path, false);
+        const fullPath = this.#getFullPath(path, false, UNLINK_DIRECTORY_ERROR);
         this.#assertCanMutateDirectory();
         try {
             if (fullPath.endsWith("/")) {
@@ -689,13 +698,7 @@ class Descriptor extends WasiResource implements IDescriptor {
                 } catch {
                     //
                 }
-                throw isDir
-                    ? isWindows
-                        ? "access"
-                        : isMac
-                          ? "not-permitted"
-                          : "is-directory"
-                    : "not-directory";
+                throw isDir ? UNLINK_DIRECTORY_ERROR : "not-directory";
             }
             unlinkSync(fullPath);
         } catch (e: any) {
@@ -744,12 +747,24 @@ class Descriptor extends WasiResource implements IDescriptor {
      * and symlink targets may not climb above it, absolute symlink targets are
      * rejected, and so is a descriptor whose own path now passes through a symlink.
      *
+     * An operation that removes, moves or creates the entry it names passes
+     * `ownDirectoryError`. No path may make such an operation act on the directory
+     * of this descriptor itself, ex: `./.`, `a/..` or a symlink to `.` followed by
+     * a slash. A preopen that is removed or moved away leaves its host path free
+     * for something else to take its place.
+     *
      * @param subpath - Guest path, relative to this descriptor
      * @param followFinalSymlink - Whether a symlink in the final component is resolved
+     * @param ownDirectoryError - WASI error code to throw if the path resolves to
+     *   the directory of this descriptor, which is otherwise a valid result
      * @returns The host path to operate on
      * @throws A WASI error code, `not-permitted` for paths leaving the descriptor
      */
-    #getFullPath(subpath: string, followFinalSymlink: boolean): string {
+    #getFullPath(
+        subpath: string,
+        followFinalSymlink: boolean,
+        ownDirectoryError?: OwnDirectoryError,
+    ): string {
         subpath = subpath.replace(/\\/g, "/").replace(/\/\/+/g, "/");
         if (subpath.startsWith("/")) {
             throw "not-permitted";
@@ -776,6 +791,9 @@ class Descriptor extends WasiResource implements IDescriptor {
         // UNC share, so there is no narrower host boundary to enforce.
         if (isWindows && this.#hostPreopen === "//") {
             const normalized = segments.join("/");
+            if (ownDirectoryError && !normalized) {
+                throw ownDirectoryError;
+            }
             const fullPath = /^[a-zA-Z]:\//.test(normalized)
                 ? `//?/${normalized}`
                 : `//${normalized}`;
@@ -868,7 +886,13 @@ class Descriptor extends WasiResource implements IDescriptor {
             current = baseResolved;
         }
 
-        return trailingSlash && current !== baseResolved ? `${current}/` : current;
+        if (current === baseResolved) {
+            if (ownDirectoryError) {
+                throw ownDirectoryError;
+            }
+            return current;
+        }
+        return trailingSlash ? `${current}/` : current;
     }
 }
 const descriptorCreatePreopen = Descriptor._createPreopen;
