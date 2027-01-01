@@ -530,7 +530,7 @@ class Descriptor {
    * @throws {FSError} `payload.tag` contains mapped WASI error code.
    */
   async createDirectoryAt(path) {
-    const full = await this.#resolveSandboxedPath(path, false);
+    const full = await this.#resolveSandboxedPath(path, false, "exist");
     try {
       await fs.mkdir(full);
     } catch (e) {
@@ -658,7 +658,7 @@ class Descriptor {
     // Linux links the symlink itself unless asked to follow it
     const followsOldPath = Boolean(oldFlags.symlinkFollow) || process.platform !== "linux";
     const src = await this.#resolveSandboxedPath(oldPath, followsOldPath);
-    const dst = await newDesc.#resolveSandboxedPath(newPath, false);
+    const dst = await newDesc.#resolveSandboxedPath(newPath, false, "exist");
 
     // On Windows, a trailing '/' means the path is treated as a
     // directory and hard links to directory are not supported
@@ -835,10 +835,7 @@ class Descriptor {
    * @throws {FSError} `payload.tag` contains mapped WASI error code.
    */
   async removeDirectoryAt(path) {
-    if (path === ".") {
-      throw new FSError("invalid");
-    }
-    const full = await this.#resolveSandboxedPath(path, false);
+    const full = await this.#resolveSandboxedPath(path, false, "invalid");
     try {
       await fs.rmdir(full);
     } catch (e) {
@@ -864,8 +861,8 @@ class Descriptor {
    * @throws {FSError} `payload.tag` contains mapped WASI error code.
    */
   async renameAt(oldPath, newDesc, newPath) {
-    const src = await this.#resolveSandboxedPath(oldPath, false);
-    const dst = await newDesc.#resolveSandboxedPath(newPath, false);
+    const src = await this.#resolveSandboxedPath(oldPath, false, "invalid");
+    const dst = await newDesc.#resolveSandboxedPath(newPath, false, "invalid");
     try {
       await fs.rename(src, dst);
     } catch (e) {
@@ -893,7 +890,7 @@ class Descriptor {
     if (target.startsWith("/")) {
       throw new FSError("not-permitted");
     }
-    const full = await this.#resolveSandboxedPath(path, false);
+    const full = await this.#resolveSandboxedPath(path, false, "exist");
 
     try {
       await fs.symlink(target, full);
@@ -928,17 +925,11 @@ class Descriptor {
    * @throws {FSError} `payload.tag` contains mapped WASI error code.
    */
   async unlinkFileAt(path) {
-    const full = await this.#resolveSandboxedPath(path, false);
+    const full = await this.#resolveSandboxedPath(path, false, UNLINK_DIRECTORY_ERROR);
     if (full.endsWith("/")) {
       const isDir = (await fs.stat(full)).isDirectory();
       if (isDir) {
-        if (process.platform === "win32") {
-          throw new FSError("access");
-        } else if (process.platform === "darwin") {
-          throw new FSError("not-permitted");
-        } else {
-          throw new FSError("is-directory");
-        }
+        throw new FSError(UNLINK_DIRECTORY_ERROR);
       }
     }
 
@@ -1177,7 +1168,17 @@ class Descriptor {
   //
   // Returns the host path for the filesystem operation: the normalized subpath
   // below this descriptor's directory, see `#resolveBase`
-  async #resolveSandboxedPath(subpath, followFinal: boolean): Promise<string> {
+  //
+  // An operation that removes, moves or creates the entry it names passes
+  // `ownDirectoryError`, the WASI error code to fail with if the path names
+  // the directory of this descriptor itself, ex: `./.` or `a/..`. A preopen
+  // that is removed or moved away would leave its host path free for something
+  // else to take its place
+  async #resolveSandboxedPath(
+    subpath,
+    followFinal: boolean,
+    ownDirectoryError?: "exist" | "invalid" | typeof UNLINK_DIRECTORY_ERROR,
+  ): Promise<string> {
     if (!this.#isDirectory) {
       throw new FSError("not-directory");
     }
@@ -1186,6 +1187,9 @@ class Descriptor {
     // Otherwise an ENOENT segment followed by `..` can stop validation before a
     // surviving symlink that the returned path later exposes.
     const segments = this.#normalizeSubpath(subpath);
+    if (ownDirectoryError && segments.length === 0) {
+      throw new FSError(ownDirectoryError);
+    }
     const checkedSegments = followFinal ? segments : segments.slice(0, -1);
 
     const base = await this.#resolveBase();
@@ -1309,6 +1313,14 @@ function nsToDateTime(ns) {
 function timestampToSec({ seconds, nanoseconds }) {
   return Number(seconds) + nanoseconds / 1e9;
 }
+
+/** Error code of `unlink-file-at` for a directory, which differs by host */
+const UNLINK_DIRECTORY_ERROR =
+  process.platform === "win32"
+    ? "access"
+    : process.platform === "darwin"
+      ? "not-permitted"
+      : "is-directory";
 
 /** Host path of the Windows preopen that exposes every drive */
 const UNBOUNDED_PREOPEN = "//";

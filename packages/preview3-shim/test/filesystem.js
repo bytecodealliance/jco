@@ -1625,3 +1625,157 @@ describe("Directory descriptors whose path is rearranged after they are opened",
     },
   );
 });
+
+describe("Paths that name the directory of the descriptor itself", () => {
+  // Node.js hands the host path to the kernel, so the shim has to refuse these
+  const OWN_DIRECTORY_PATHS = [".", "./.", "./", "a/..", "a/../", ".\\.", "a\\..\\"];
+
+  // What `unlinkFileAt` answers for a directory, which differs by host
+  const UNLINK_DIRECTORY_ERROR =
+    process.platform === "win32"
+      ? "access"
+      : process.platform === "darwin"
+        ? "not-permitted"
+        : "is-directory";
+
+  // Each test gets a preopen for the empty directory `pre`, and a second preopen for `other`
+  const ownDirectoryTest = preopenTest.extend({
+    preopens: async ({ tmpDir }, use) => {
+      const { createFilesystem } = await import("@bytecodealliance/preview3-shim/filesystem");
+      await fs.mkdir(path.join(tmpDir, "pre"));
+      await fs.mkdir(path.join(tmpDir, "other/replacement"), { recursive: true });
+      await fs.mkdir(path.join(tmpDir, "outside"));
+      await fs.writeFile(path.join(tmpDir, "other/file.txt"), "contents");
+
+      const host = createFilesystem({
+        "/pre": path.join(tmpDir, "pre"),
+        "/other": path.join(tmpDir, "other"),
+      });
+      const [[pre], [other]] = host.preopens.getDirectories();
+
+      await use({ pre, other });
+
+      host.dispose();
+    },
+  });
+
+  /**
+   * Assert that no operation on a descriptor removes, moves or replaces its own directory
+   *
+   * @param {object} desc The directory's descriptor, the directory has to be empty
+   * @param {string} dir Host path of the directory
+   * @param {object} other A working descriptor that contains `replacement` and `file.txt`
+   * @param {string} otherDir Host path of the directory of `other`
+   * @returns {Promise<void>}
+   */
+  async function expectOwnDirectoryKept(desc, dir, other, otherDir) {
+    const inode = (await fs.stat(dir)).ino;
+    const code = (operation, tag) => expect(operation).rejects.toMatchObject({ payload: { tag } });
+
+    for (const ownPath of OWN_DIRECTORY_PATHS) {
+      await code(desc.removeDirectoryAt(ownPath), "invalid");
+      await code(desc.renameAt(ownPath, other, "moved"), "invalid");
+      await code(other.renameAt("replacement", desc, ownPath), "invalid");
+      await code(other.renameAt("file.txt", desc, ownPath), "invalid");
+      await code(desc.symlinkAt("../outside", ownPath), "exist");
+      await code(desc.createDirectoryAt(ownPath), "exist");
+      await code(other.linkAt({}, "file.txt", desc, ownPath), "exist");
+      await code(desc.unlinkFileAt(ownPath), UNLINK_DIRECTORY_ERROR);
+    }
+
+    // An empty path names nothing
+    await code(desc.removeDirectoryAt(""), "no-entry");
+    await code(desc.renameAt("", other, "moved"), "no-entry");
+    await code(other.renameAt("replacement", desc, ""), "no-entry");
+    await code(desc.symlinkAt("../outside", ""), "no-entry");
+    await code(desc.unlinkFileAt(""), "no-entry");
+
+    expect((await fs.lstat(dir)).isDirectory()).toBe(true);
+    expect((await fs.stat(dir)).ino).toBe(inode);
+    expect((await fs.readdir(otherDir)).sort()).toEqual(["file.txt", "replacement"]);
+  }
+
+  ownDirectoryTest.concurrent(
+    "no path removes, moves or replaces the directory of a preopen",
+    async ({ tmpDir, preopens: { pre, other } }) => {
+      await expectOwnDirectoryKept(
+        pre,
+        path.join(tmpDir, "pre"),
+        other,
+        path.join(tmpDir, "other"),
+      );
+
+      // The preopen is still the directory it was
+      await pre.createDirectoryAt("created-dir");
+      expect((await fs.stat(path.join(tmpDir, "pre/created-dir"))).isDirectory()).toBe(true);
+    },
+  );
+
+  ownDirectoryTest.concurrent(
+    "no path removes, moves or replaces the directory of an opened descriptor",
+    async ({ tmpDir, preopens: { pre, other } }) => {
+      await pre.createDirectoryAt("held");
+      const held = await pre.openAt(
+        {},
+        "held",
+        { directory: true },
+        { read: true, mutateDirectory: true },
+      );
+
+      await expectOwnDirectoryKept(
+        held,
+        path.join(tmpDir, "pre/held"),
+        other,
+        path.join(tmpDir, "other"),
+      );
+
+      // The parent names the directory as an entry, and may remove it
+      await pre.removeDirectoryAt("held");
+      await expect(fs.stat(path.join(tmpDir, "pre/held"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+      held[Symbol.dispose]();
+    },
+  );
+
+  ownDirectoryTest.concurrent(
+    "a symlink to the directory of a preopen does not remove or move it",
+    async ({ tmpDir, preopens: { pre, other } }) => {
+      await pre.symlinkAt(".", "self");
+
+      for (const selfPath of ["self", "self/", "self/."]) {
+        await expect(pre.removeDirectoryAt(selfPath)).rejects.toMatchObject({
+          payload: { tag: "not-directory" },
+        });
+      }
+
+      // The operation acts on the symlink, with or without a trailing slash
+      await pre.renameAt("self/", other, "moved");
+      expect((await fs.lstat(path.join(tmpDir, "other/moved"))).isSymbolicLink()).toBe(true);
+      expect((await fs.lstat(path.join(tmpDir, "pre"))).isDirectory()).toBe(true);
+    },
+  );
+
+  ownDirectoryTest
+    .skipIf(process.platform === "win32")
+    .concurrent(
+      "a preopen whose directory was replaced by a symlink is rejected",
+      async ({ tmpDir, preopens: { pre } }) => {
+        await fs.writeFile(path.join(tmpDir, "outside/secret.txt"), "outside contents");
+        expect((await pre.statAt({}, ".")).type).toEqual({ tag: "directory" });
+
+        // Nothing in the shim allows this swap, another process could still make it
+        await fs.rmdir(path.join(tmpDir, "pre"));
+        await fs.symlink("outside", path.join(tmpDir, "pre"));
+
+        const denied = (operation) =>
+          expect(operation).rejects.toMatchObject({ payload: { tag: "not-permitted" } });
+        await denied(pre.openAt({}, "secret.txt", {}, { read: true }));
+        await denied(pre.openAt({}, "created.txt", { create: true }, { write: true }));
+        await denied(pre.statAt({}, "secret.txt"));
+        await denied(pre.createDirectoryAt("created-dir"));
+        await denied(pre.unlinkFileAt("secret.txt"));
+        expect(await fs.readdir(path.join(tmpDir, "outside"))).toEqual(["secret.txt"]);
+      },
+    );
+});
