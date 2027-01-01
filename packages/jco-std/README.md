@@ -32,7 +32,7 @@ Below is a list of adapters provided by `@bytecodealliance/jco-std`:
 
 The WinterTC Minimum Common API for WASI 0.3 components lives in `src/wintertc/`. Some APIs (so
 far, non-UTF-8 `TextDecoder`) are backed by Rust components in `wasm/` that you compose with your
-component; see
+component, and Web Crypto is provided by the host; see
 [WinterTC APIs](https://bytecodealliance.github.io/jco/wasi/wintertc.html) in the jco book.
 
 ## NodeJS API (experimental)

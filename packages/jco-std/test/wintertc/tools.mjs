@@ -8,13 +8,23 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The jco-std package directory. */
-const PACKAGE_DIR = fileURLToPath(new URL("../..", import.meta.url));
+export const PACKAGE_DIR = fileURLToPath(new URL("../..", import.meta.url));
 
 /** The repository root. */
 const REPO_DIR = join(PACKAGE_DIR, "..", "..");
 
 /** The built Rust components. */
 export const WASM_DIR = join(PACKAGE_DIR, "wasm");
+
+/**
+ * The jco CLI built from this repository.
+ *
+ * @returns {string | null} Path to `jco.js`, or `null` if it isn't built.
+ */
+export function workspaceJco() {
+  const workspace = join(REPO_DIR, "packages", "jco", "dist", "jco.js");
+  return existsSync(workspace) ? workspace : null;
+}
 
 /**
  * Find a jco CLI that has the componentize-qjs backend: `$JCO_BIN`, the workspace build, or the
@@ -26,8 +36,8 @@ export function findJco() {
   if (process.env.JCO_BIN) {
     return process.env.JCO_BIN;
   }
-  const workspace = join(REPO_DIR, "packages", "jco", "dist", "jco.js");
-  if (existsSync(workspace)) {
+  const workspace = workspaceJco();
+  if (workspace !== null) {
     return workspace;
   }
   const store = join(REPO_DIR, "node_modules", ".pnpm");
@@ -70,4 +80,47 @@ export function hasCommand(command) {
   } catch {
     return false;
   }
+}
+
+/**
+ * The `jco:wintertc` interfaces that a host provides, rather than a Rust component, with jco-std's
+ * Node.js implementations of them.
+ *
+ * @type {Record<string, string>}
+ */
+export const HOST_MODULES = {
+  crypto: join(PACKAGE_DIR, "src", "wintertc", "host", "node", "crypto.ts"),
+};
+
+/**
+ * The command that runs a component in Node.js with `jco run`, with jco-std's implementations of
+ * the `jco:wintertc` interfaces it needs from its host. `jco run` gives the component this
+ * process's environment.
+ *
+ * @param {string} component - The component file.
+ * @param {string[]} hosted - The interfaces (keys of `HOST_MODULES`) to map to those
+ *   implementations; jco's default map has to provide any other.
+ * @param {string[]} [args] - Arguments for the component.
+ * @param {string} [dir] - Where `jco run` keeps what it transpiles the component to, so that
+ *   `nodeHostRerunCommand` can run it again; by default a temporary directory it removes.
+ * @returns {[string, string[]]} The program and its arguments.
+ */
+export function nodeHostCommand(component, hosted, args = [], dir = undefined) {
+  const maps = hosted.map((name) => `jco:wintertc/${name}@0.1.0=${HOST_MODULES[name]}`);
+  const keep = dir === undefined ? [] : ["--jco-dir", dir];
+  const mapped = maps.length === 0 ? [] : ["--jco-map", ...maps];
+  return [process.execPath, [findJco(), "run", component, ...args, ...keep, ...mapped]];
+}
+
+/**
+ * The command that runs a component again from the directory `nodeHostCommand` had `jco run` keep,
+ * without transpiling it again.
+ *
+ * @param {string} dir - The directory.
+ * @param {string[]} [args] - Arguments for the component.
+ * @returns {[string, string[]]} The program and its arguments.
+ */
+export function nodeHostRerunCommand(dir, args = []) {
+  // The entry module `jco run` writes next to the transpiled component.
+  return [process.execPath, [join(dir, "_run.js"), ...args]];
 }

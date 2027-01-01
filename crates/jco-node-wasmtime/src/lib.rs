@@ -1,4 +1,5 @@
-//! `jco:node@0.1.0`, the contract behind Jco's Node.js builtin support, for Wasmtime embeddings.
+//! `jco:node@0.1.0`, the contract behind Jco's Node.js builtin support, for Wasmtime embeddings,
+//! and `jco:wintertc/crypto@0.1.0`, the Web Crypto that jco-std's WinterTC APIs leave to the host.
 //!
 //! Like `wasmtime-wasi`, this is a library for an existing embedding, not a runtime of its own:
 //! keep a [`NodeCtx`] in the store, implement [`NodeView`], and call [`add_to_linker`].
@@ -24,6 +25,9 @@ pub mod bindings {
         path: "wit",
         world: "imports",
         imports: { default: async | trappable },
-        with: { "jco:node/zlib.engine": crate::hosts::zlib::ZlibEngine },
+        with: {
+            "jco:node/zlib.engine": crate::hosts::zlib::ZlibEngine,
+            "jco:wintertc/crypto.key": crate::hosts::web_crypto::Key,
+        },
     });
 }

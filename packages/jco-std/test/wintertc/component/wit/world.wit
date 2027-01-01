@@ -1,10 +1,16 @@
-/// World of the unit test components. `driver.ts` copies the dependencies (`wasi:*@0.3.0` and
+/// Worlds of the unit test components. `driver.ts` copies the dependencies (`wasi:*@0.3.0` and
 /// `jco:wintertc`) next to this file. componentize-qjs keeps every import of the world, so every
-/// test component is composed with all the `jco:wintertc` Rust components.
+/// test component is composed with the `jco:wintertc` Rust components of its world.
 package jco-test:wintertc-unit;
 
 world unit {
   include wasi:cli/imports@0.3.0;
   import jco:wintertc/encoding@0.1.0;
   export wasi:cli/run@0.3.0;
+}
+
+/// For the tests of `crypto`, whose component needs a host that provides `jco:wintertc/crypto`.
+world unit-crypto {
+  include unit;
+  import jco:wintertc/crypto@0.1.0;
 }

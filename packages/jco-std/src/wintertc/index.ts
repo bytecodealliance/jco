@@ -42,3 +42,33 @@ export { Performance, performance } from "./performance.js";
 export type { PerformanceJSON } from "./performance.js";
 export { console, flushOutput } from "./console.js";
 export type { Console } from "./console.js";
+export { Crypto, crypto } from "./crypto.js";
+export type { IntegerTypedArray } from "./crypto.js";
+export { CryptoKey, SubtleCrypto, disposeCryptoKey } from "./subtle-crypto.js";
+export type {
+  AesDerivedKeyParams,
+  AesGcmParams,
+  AesKeyAlgorithm,
+  AesKeyGenParams,
+  Algorithm,
+  AlgorithmIdentifier,
+  BufferSource,
+  CryptoKeyPair,
+  EcKeyAlgorithm,
+  EcKeyGenParams,
+  EcKeyImportParams,
+  EcdhKeyDeriveParams,
+  EcdsaParams,
+  HashAlgorithmIdentifier,
+  HkdfParams,
+  HmacImportParams,
+  HmacKeyAlgorithm,
+  HmacKeyGenParams,
+  JsonWebKey,
+  KeyAlgorithm,
+  KeyFormat,
+  KeyType,
+  KeyUsage,
+  Pbkdf2Params,
+  RsaOtherPrimesInfo,
+} from "./subtle-crypto.js";

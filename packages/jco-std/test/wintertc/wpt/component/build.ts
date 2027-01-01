@@ -8,10 +8,16 @@
  *    resources its tests may `fetch` by relative URL (see {@link collectResources});
  * 2. write `entry.js`, which imports the WinterTC module namespace (`src/wintertc/index.ts`, or
  *    the module named by `WPT_ADAPTER`) and exports `run = createRunner(…)` from `runner.ts`;
- * 3. bundle it with Rolldown, keeping `wasi:*` and `jco:*` imports external;
- * 4. `jco componentize --backend quickjs` the bundle against `wit/world.wit`, and `wac plug` the
- *    Rust components (`wasm/wintertc-*.wasm`) for every `jco:wintertc` interface it imports;
+ * 3. bundle it with Rolldown, keeping `wasi:*` and `jco:*` imports external, except the
+ *    `jco:wintertc` interfaces that only a host provides (`crypto`) in the areas that don't ask
+ *    for them (`host` in `areas.ts`): there they become modules whose functions throw;
+ * 4. `jco componentize --backend quickjs` the bundle against a world of `wit/world.wit`, and
+ *    `wac plug` the Rust components (`wasm/wintertc-*.wasm`) for the `jco:wintertc` interfaces it
+ *    imports and a Rust component implements;
  * 5. run the component with no test indices, which prints the globals it installs.
+ *
+ * A component runs under wasmtime, unless its area asks for a host interface: then it runs in
+ * Node.js with `jco run`, with jco-std's Node.js implementation (`src/wintertc/host/node/`).
  *
  * Steps 4 and 5 are skipped when a component built from the same bundle and WIT already exists.
  * Output goes to `../.build/<area>/` (gitignored).
@@ -25,7 +31,14 @@ import { fileURLToPath } from "node:url";
 
 import { rolldown } from "rolldown";
 
-import { WASM_DIR, findJco, hasCommand } from "../../tools.mjs";
+import {
+  HOST_MODULES,
+  WASM_DIR,
+  findJco,
+  hasCommand,
+  nodeHostCommand,
+  nodeHostRerunCommand,
+} from "../../tools.mjs";
 import type { WptArea } from "../types.js";
 import { LINE_PREFIX } from "./protocol.js";
 import type { EmbeddedFiles, HelloEvent, ManifestEntry } from "./protocol.js";
@@ -77,6 +90,11 @@ export interface ComponentTest {
 export interface AreaComponent {
   /** The composed component to run. */
   component: string;
+  /**
+   * The `jco:wintertc` interfaces it needs from its host. If there are any, the component runs in
+   * Node.js, from the directory `jco run` transpiled it into (`<component>.node`).
+   */
+  hosted: string[];
   /** Global names it installs. */
   provided: Set<string>;
   /** The manifest it was built with; indices into it select tests. */
@@ -108,7 +126,12 @@ export function missingTools(): string | null {
   if (findJco() === null) {
     missing.push("jco 1.42+ (set JCO_BIN)");
   }
-  if (!existsSync(join(WASM_DIR, "wintertc-encoding.wasm"))) {
+  // Every `jco:wintertc` component the runner world may import has to be built.
+  const world = readFileSync(join(HERE, "wit", "world.wit"), "utf8");
+  const components = [...world.matchAll(/import jco:wintertc\/([a-z-]+)@0\.1\.0;/g)]
+    .filter((match) => !((match[1] ?? "") in HOST_MODULES))
+    .map((match) => `wintertc-${match[1]}.wasm`);
+  if (components.some((name) => !existsSync(join(WASM_DIR, name)))) {
     missing.push("the Rust components (node scripts/build-wintertc-components.mjs)");
   }
   return missing.length > 0 ? missing.join(", ") : null;
@@ -337,17 +360,47 @@ async function writeSources(
 }
 
 /**
+ * Write a module with the exports of a `jco:wintertc` interface, all of which throw: it stands in
+ * for an interface that the component's host won't provide.
+ *
+ * @param name - The interface, such as `crypto`.
+ * @param dir - Where to write the module.
+ * @returns The module's path.
+ */
+async function writeAbsentInterface(name: string, dir: string): Promise<string> {
+  const wit = readFileSync(join(PACKAGE_DIR, "wit", "wintertc-0.1.0", `${name}.wit`), "utf8");
+  const camel = (kebab: string): string =>
+    kebab.replace(/-([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
+  const message = JSON.stringify(`jco:wintertc/${name} is not provided to this component`);
+  const lines = [
+    ...[...wit.matchAll(/^\s+%?([a-z0-9-]+): func\(/gm)].map(
+      (match) => `export function ${camel(match[1] ?? "")}() { throw new Error(${message}); }`,
+    ),
+    ...[...wit.matchAll(/^\s+resource ([a-z0-9-]+)/gm)].map((match) => {
+      const pascal = camel(`-${match[1] ?? ""}`);
+      return `export class ${pascal} {}`;
+    }),
+  ];
+  const path = join(dir, `absent-${name}.js`);
+  await writeFile(path, `${lines.join("\n")}\n`);
+  return path;
+}
+
+/**
  * Bundle an entry and its imports into one ES module.
  *
  * @param entry - The entry file.
  * @param out - The bundle to write.
+ * @param absent - Modules to bundle in place of imports, by specifier.
  * @returns Resolves once written.
  */
-async function bundle(entry: string, out: string): Promise<void> {
+async function bundle(entry: string, out: string, absent: Record<string, string>): Promise<void> {
   const build = await rolldown({
     input: entry,
     platform: "neutral",
-    external: (id: string): boolean => /^(wasi|jco):/.test(id),
+    external: (id: string): boolean => /^(wasi|jco):/.test(id) && !(id in absent),
+    // A plugin, so that it comes before the `paths` of the package's tsconfig.
+    plugins: [{ name: "absent-interfaces", resolveId: (id: string) => absent[id] ?? null }],
     // The sources import `.ts` files by their `.js` names.
     resolve: { extensionAlias: { ".js": [".ts", ".js"] } },
     logLevel: "silent",
@@ -360,13 +413,36 @@ async function bundle(entry: string, out: string): Promise<void> {
 }
 
 /**
- * Run a component with no test indices and read the globals from its `hello` line.
+ * The command that runs an area's component: wasmtime, or Node.js if its host has to provide
+ * `jco:wintertc` interfaces.
  *
- * @param component - The component.
+ * @param area - The component.
+ * @param args - Arguments for the component.
+ * @returns The program and its arguments.
+ */
+export function componentCommand(
+  area: Pick<AreaComponent, "component" | "hosted">,
+  args: string[] = [],
+): [string, string[]] {
+  return area.hosted.length === 0
+    ? ["wasmtime", ["run", ...WASMTIME_FLAGS, area.component, ...args]]
+    : (nodeHostRerunCommand(`${area.component}.node`, args) as [string, string[]]);
+}
+
+/**
+ * Run a component with no test indices and read the globals from its `hello` line. A component
+ * that runs in Node.js is transpiled here, for the later runs.
+ *
+ * @param area - The component.
  * @returns The globals it installs.
  */
-async function readHello(component: string): Promise<Set<string>> {
-  const stdout = await runCommand("wasmtime", ["run", ...WASMTIME_FLAGS, component]);
+async function readHello(area: Pick<AreaComponent, "component" | "hosted">): Promise<Set<string>> {
+  const { component, hosted } = area;
+  const command =
+    hosted.length === 0
+      ? componentCommand(area)
+      : (nodeHostCommand(component, hosted, [], `${component}.node`) as [string, string[]]);
+  const stdout = await runCommand(...command);
   for (const line of stdout.split("\n")) {
     if (line.startsWith(LINE_PREFIX)) {
       const event = JSON.parse(line.slice(LINE_PREFIX.length)) as HelloEvent;
@@ -395,18 +471,27 @@ export async function buildArea(
   await mkdir(dir, { recursive: true });
   const wit = await prepareWit();
   const { manifest, entry } = await writeSources(wptRoot, area, tests, dir);
+  const hosted = (area.host ?? []).slice().sort();
+  const world = hosted.length === 0 ? "wpt" : `wpt-${hosted.join("-")}`;
+  const absent: Record<string, string> = {};
+  for (const name of Object.keys(HOST_MODULES as Record<string, string>)) {
+    if (hosted.indexOf(name) < 0) {
+      absent[`jco:wintertc/${name}@0.1.0`] = await writeAbsentInterface(name, dir);
+    }
+  }
   const bundled = join(dir, "bundle.js");
-  await bundle(entry, bundled);
+  await bundle(entry, bundled, absent);
 
   const hash = createHash("sha256")
     .update(readFileSync(bundled))
+    .update(world)
     .update(readFileSync(join(wit, "world.wit")))
     .digest("hex")
     .slice(0, 16);
   const composed = join(dir, `${area.name}-${hash}.wasm`);
   if (!existsSync(composed)) {
-    for (const stale of readdirSync(dir).filter((name) => name.endsWith(".wasm"))) {
-      await rm(join(dir, stale), { force: true });
+    for (const stale of readdirSync(dir).filter((name) => /\.wasm(\.node)?$/.test(name))) {
+      await rm(join(dir, stale), { recursive: true, force: true });
     }
     const component = join(dir, "unplugged.wasm");
     await runCommand(process.execPath, [
@@ -418,19 +503,20 @@ export async function buildArea(
       "-w",
       wit,
       "-n",
-      "wpt",
+      world,
       "-o",
       component,
     ]);
     const witText = await runCommand("wasm-tools", ["component", "wit", component]);
-    const plugs = [...witText.matchAll(/import jco:wintertc\/([a-z-]+)@0\.1\.0;/g)].flatMap(
-      (match) => ["--plug", join(WASM_DIR, `wintertc-${match[1]}.wasm`)],
-    );
+    const plugs = [...witText.matchAll(/import jco:wintertc\/([a-z-]+)@0\.1\.0;/g)]
+      .filter((match) => hosted.indexOf(match[1] ?? "") < 0)
+      .flatMap((match) => ["--plug", join(WASM_DIR, `wintertc-${match[1]}.wasm`)]);
     const partial = `${composed}.partial`;
     await runCommand("wac", ["plug", component, ...plugs, "-o", partial]);
     await cp(partial, composed);
     await rm(partial, { force: true });
     await rm(component, { force: true });
   }
-  return { component: composed, provided: await readHello(composed), manifest };
+  const built = { component: composed, hosted };
+  return { ...built, provided: await readHello(built), manifest };
 }

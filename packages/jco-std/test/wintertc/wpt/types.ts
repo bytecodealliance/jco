@@ -41,6 +41,12 @@ export interface WptArea {
    * area's files {@link NOT_IMPLEMENTED}.
    */
   requires: string[];
+  /**
+   * The `jco:wintertc` interfaces the area needs from its host, such as `crypto`. Its component
+   * then runs in Node.js with `jco run` instead of under wasmtime. In the other areas, calls to
+   * these interfaces throw.
+   */
+  host?: string[];
   /** The area's expectations. */
   expectations: AreaExpectations;
 }

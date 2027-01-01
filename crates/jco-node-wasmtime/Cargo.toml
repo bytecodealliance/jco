@@ -3,7 +3,7 @@ name = "jco-node-wasmtime"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.98"
-description = "jco:node@0.1.0 for Wasmtime embeddings, for running components that use Node.js builtins."
+description = "jco:node@0.1.0 and jco:wintertc/crypto@0.1.0 for Wasmtime embeddings, for running components that use Node.js builtins or Web Crypto."
 license = "Apache-2.0 WITH LLVM-exception"
 repository = "https://github.com/bytecodealliance/jco"
 
@@ -19,10 +19,17 @@ path = "tests/test-jco-node-run/main.rs"
 harness = false
 
 [dependencies]
+# `hazmat` adds the 32- and 64-bit tags Web Crypto allows.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "hazmat", "zeroize"] }
+base64ct = { version = "1.8", features = ["alloc"] }
 brotli = "9"
 bytes = "1"
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
+getrandom = "0.4"
 hkdf = "0.13"
-hmac = "0.13"
+hmac = { version = "0.13", features = ["zeroize"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "arithmetic", "getrandom"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "arithmetic", "getrandom"] }
 pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 scrypt = { version = "0.12", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -33,6 +40,8 @@ sha3 = "0.12"
 tokio = { version = "1", features = ["rt", "sync"] }
 wasmtime = { version = "51.0.2", default-features = false, features = ["component-model", "async"] }
 wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
+zeroize = "1.8"
 zlib-rs = { version = "0.6", default-features = false, features = ["std"] }
 zstd-safe = "8"
 

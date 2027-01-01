@@ -42,6 +42,7 @@ export default defineConfig({
   test: {
     include: [
       "test/wintertc/unit/**/*.ts",
+      "test/wintertc/host/*.ts",
       "test/wintertc/wpt/index.ts",
       "test/wintertc/wpt/tests/**/*.ts",
     ],

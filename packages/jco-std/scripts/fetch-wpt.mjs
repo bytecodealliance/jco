@@ -37,6 +37,7 @@ export const WPT_PATHS = [
   "html/webappapis/timers",
   "webmessaging",
   "hr-time",
+  "WebCryptoAPI",
 ];
 
 const WPT_REPOSITORY = "https://github.com/web-platform-tests/wpt.git";

@@ -23,4 +23,5 @@ export const DEFAULT_NODE_CAPABILITY_MAP = {
     "jco:node/http@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/http/host",
     "jco:node/inspector@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/inspector/host",
     "jco:node/http2@0.1.0": "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/http2/host",
+    "jco:wintertc/crypto@0.1.0": "@bytecodealliance/jco-std/wintertc/host/node/crypto",
 };

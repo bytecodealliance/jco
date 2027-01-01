@@ -7,6 +7,7 @@
  * Spec deviations:
  * - `Symbol.toStringTag` is an accessor on the prototype, not a data property.
  */
+import { asciiLowercase } from "./internal/ascii.js";
 import { ComponentDecoder } from "./internal/legacy-decoder.js";
 import { Utf8Decoder, utf8Encode, utf8EncodeInto } from "./internal/utf8.js";
 import { toDictionary, toDOMString } from "./internal/webidl.js";
@@ -114,21 +115,6 @@ function trimAsciiWhitespace(input: string): string {
  */
 function isAsciiWhitespace(unit: number): boolean {
   return unit === 0x09 || unit === 0x0a || unit === 0x0c || unit === 0x0d || unit === 0x20;
-}
-
-/**
- * Lowercase ASCII letters only.
- *
- * @param input - The string.
- * @returns The string with A-Z mapped to a-z.
- */
-function asciiLowercase(input: string): string {
-  let out = "";
-  for (let i = 0; i < input.length; i++) {
-    const unit = input.charCodeAt(i);
-    out += unit >= 0x41 && unit <= 0x5a ? String.fromCodePoint(unit + 0x20) : input.charAt(i);
-  }
-  return out;
 }
 
 /** The result of `TextEncoder.encodeInto()`. */

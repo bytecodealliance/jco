@@ -7,4 +7,5 @@ world wintertc-v0m3p0 {
     import wasi:clocks/system-clock@0.3.0;
     import wasi:cli/stdout@0.3.0;
     import wasi:cli/stderr@0.3.0;
+    import wasi:random/random@0.3.0;
 }

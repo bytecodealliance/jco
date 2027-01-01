@@ -934,9 +934,24 @@ jobs:
       - name: Install node modules
         run: pnpm install --frozen-lockfile
 
-      # The tests build components with the workspace CLI (`jco componentize --backend quickjs`).
+      # The tests build components with the workspace CLI (`jco componentize --backend quickjs`),
+      # and run those that use Web Crypto with it (`jco run`), on the workspace's shims.
       - name: Restore workspace CLI and transpiler
         uses: $/.github/actions/restore-jco
+      - name: Restore Component Model runtime build output
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jco-cm-runtime-dist
+          path: packages/jco-cm-runtime/dist
+      - name: Restore preview2-shim build output
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-preview2-shim
+          path: packages/preview2-shim/dist
+      - name: Build workspace jco-std
+        run: pnpm --filter '@bytecodealliance/jco-std' --fail-if-no-match run build:ts
+      - name: Build workspace Preview 3 shim
+        run: pnpm --filter '@bytecodealliance/preview3-shim' --fail-if-no-match run build
 
       - name: Build the WinterTC components
         run: pnpm --filter '@bytecodealliance/jco-std' --fail-if-no-match run build:wintertc:components

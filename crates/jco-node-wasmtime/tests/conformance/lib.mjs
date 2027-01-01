@@ -143,12 +143,17 @@ function cached(name, build, scratchRoot = tmpdir()) {
  * @param {object} [options]
  * @param {string} [options.fixtures] - where to find it (default: Jco's componentize fixtures)
  * @param {string[]} [options.args] - more arguments for `jco componentize`
+ * @param {Record<string, string>} [options.deps] - WIT packages the fixture's world uses: the
+ *   directory of each, by its name under `wit/deps`
  */
-export function component(fixture, { fixtures = FIXTURES, args = [] } = {}) {
+export function component(fixture, { fixtures = FIXTURES, args = [], deps = {} } = {}) {
     return cached(fixture, async (scratch) => {
         // Componentizing can augment the fixture's WIT with Node imports.
         const app = join(scratch, "app");
         await cp(join(fixtures, fixture), app, { recursive: true });
+        for (const [name, directory] of Object.entries(deps)) {
+            await cp(directory, join(app, "wit/deps", name), { recursive: true });
+        }
         const built = join(scratch, "component.wasm");
         const result = await run(
             process.execPath,

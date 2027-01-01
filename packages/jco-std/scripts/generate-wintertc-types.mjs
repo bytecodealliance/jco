@@ -7,8 +7,8 @@
  * - `src/wintertc/generated/types/`: the WASI 0.3 imports and exports, from
  *   `wit/wintertc-v0m3p0/` and jco's WASI packages (ambient `declare module 'wasi:…'` files, mapped by the tsconfig
  *   `paths`).
- * - `src/wintertc/imports/`: the `jco:wintertc/*` imports of the Rust components, from
- *   `wit/wintertc-0.1.0/`, one plain module per interface.
+ * - `src/wintertc/imports/`: the `jco:wintertc/*` imports, from `wit/wintertc-0.1.0/`, one plain
+ *   module per interface.
  *
  * Uses the workspace's `packages/jco-transpile` when it has been built
  * (`pnpm run setup:jco-transpile:build`), else the `@bytecodealliance/jco-transpile` dependency.
@@ -41,13 +41,13 @@ const WASI_WIT_DIR = join(PACKAGE_DIR, "..", "jco", "lib", "wit", "builtin", "0.
 /** Where the WASI declarations go. */
 const WASI_TYPES_DIR = join(PACKAGE_DIR, "src", "wintertc", "generated", "types");
 
-/** WIT of the Rust components. */
+/** WIT of the `jco:wintertc` interfaces. */
 const COMPONENTS_WIT_DIR = join(PACKAGE_DIR, "wit", "wintertc-0.1.0");
 
 /** Where the `jco:wintertc/*` declarations go. */
 const IMPORT_TYPES_DIR = join(PACKAGE_DIR, "src", "wintertc", "imports");
 
-/** The Rust components' WIT package and version. */
+/** The interfaces' WIT package and version. */
 const WIT_PACKAGE = "jco:wintertc";
 const WIT_VERSION = "0.1.0";
 
@@ -82,16 +82,14 @@ async function generateWasiTypes() {
 }
 
 /**
- * The Rust components, by name (`encoding` for `crates/jco-wintertc-encoding` at the repository
- * root).
+ * The `jco:wintertc` interfaces, by name (`encoding` for `wit/wintertc-0.1.0/encoding.wit`).
  *
  * @returns {Promise<string[]>} The names.
  */
-async function componentNames() {
-  const entries = await readdir(join(PACKAGE_DIR, "..", "..", "crates"), { withFileTypes: true });
-  return entries
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith("jco-wintertc-"))
-    .map((entry) => entry.name.slice("jco-wintertc-".length))
+async function interfaceNames() {
+  return (await readdir(COMPONENTS_WIT_DIR))
+    .filter((name) => name.endsWith(".wit") && name !== "world.wit")
+    .map((name) => basename(name, ".wit"))
     .sort();
 }
 
@@ -107,7 +105,7 @@ async function generateImportTypes() {
   });
   const decoder = new TextDecoder();
   const output = {};
-  for (const name of await componentNames()) {
+  for (const name of await interfaceNames()) {
     const file = Object.keys(files).find((path) =>
       path.endsWith(`/interfaces/jco-wintertc-${name}.d.ts`),
     );

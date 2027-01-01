@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 
-import { WASMTIME_FLAGS, type AreaComponent } from "./component/build.js";
+import { componentCommand, type AreaComponent } from "./component/build.js";
 import { LINE_PREFIX, type RunnerEvent } from "./component/protocol.js";
 import {
   HARNESS_STATUS,
@@ -303,11 +303,9 @@ function runProcess(
   onResult: (index: number, result: Omit<FileResult, "key">) => void,
 ): Promise<ProcessOutcome> {
   return new Promise((resolvePromise) => {
-    const child = spawn(
-      "wasmtime",
-      ["run", ...WASMTIME_FLAGS, component.component, ...indices.map(String)],
-      { stdio: ["ignore", "pipe", "pipe"] },
-    );
+    const child = spawn(...componentCommand(component, indices.map(String)), {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     const outcome: ProcessOutcome = {
       finished: new Set(),
       running: null,
@@ -342,6 +340,12 @@ function runProcess(
           `WPT ${component.manifest[event.index]!.key} changed the realm in ways that could not ` +
             `be undone; continuing in a fresh instance:\n  ${event.leaks.join("\n  ")}\n`,
         );
+      }
+      // In Node.js the process outlives the component's `run` for as long as a test's timers are
+      // pending, so end it once the component has nothing left to report.
+      const done = outcome.leaked || outcome.finished.size === indices.length;
+      if (done && component.hosted.length > 0) {
+        child.kill();
       }
     };
 

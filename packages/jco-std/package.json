@@ -744,6 +744,10 @@
       "types": "./dist/wintertc/console.d.ts",
       "default": "./dist/wintertc/console.js"
     },
+    "./wintertc/crypto": {
+      "types": "./dist/wintertc/crypto.d.ts",
+      "default": "./dist/wintertc/crypto.js"
+    },
     "./wintertc/dom-exception": {
       "types": "./dist/wintertc/dom-exception.d.ts",
       "default": "./dist/wintertc/dom-exception.js"
@@ -755,6 +759,10 @@
     "./wintertc/events": {
       "types": "./dist/wintertc/events.d.ts",
       "default": "./dist/wintertc/events.js"
+    },
+    "./wintertc/host/node/crypto": {
+      "types": "./dist/wintertc/host/node/crypto.d.ts",
+      "default": "./dist/wintertc/host/node/crypto.js"
     },
     "./wintertc/messaging": {
       "types": "./dist/wintertc/messaging.d.ts",
@@ -772,9 +780,17 @@
       "types": "./dist/wintertc/performance.d.ts",
       "default": "./dist/wintertc/performance.js"
     },
+    "./wintertc/random": {
+      "types": "./dist/wintertc/random.d.ts",
+      "default": "./dist/wintertc/random.js"
+    },
     "./wintertc/report-error": {
       "types": "./dist/wintertc/report-error.d.ts",
       "default": "./dist/wintertc/report-error.js"
+    },
+    "./wintertc/subtle-crypto": {
+      "types": "./dist/wintertc/subtle-crypto.d.ts",
+      "default": "./dist/wintertc/subtle-crypto.js"
     },
     "./wintertc/timers": {
       "types": "./dist/wintertc/timers.d.ts",
