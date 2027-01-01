@@ -30,6 +30,8 @@ Router()
   .op("udp-disconnect", handleDisconnect)
   .op("udp-send", handleSend)
   .op("udp-receive", handleReceive)
+  .op("udp-cancel-receive", handleCancelReceive)
+  .op("udp-return-datagram", handleReturnDatagram)
   .op("udp-get-local-address", handleGetLocal)
   .op("udp-set-unicast-hop-limit", handleSetHop)
   .op("udp-recv-buffer-size", handleRecvBuffer)
@@ -43,6 +45,8 @@ function handleCreate({ family }) {
     connected: null,
     localAddress: null,
     receiveQueue: [],
+    // Receives that wait for a datagram, oldest first
+    receivers: [],
   };
   socket.udp = createSocket(socket);
   sockets.set(socketId, socket);
@@ -60,8 +64,19 @@ function createSocket(socket) {
     lookup: noLookup,
   });
 
-  udp.on("message", (msg, rinfo) => socket.receiveQueue.push({ msg, rinfo }));
-  udp.on("error", () => {});
+  udp.on("message", (msg, rinfo) => {
+    const datagram = {
+      data: msg,
+      remoteAddress: makeIpAddress(socket.family, rinfo.address, rinfo.port),
+    };
+    const receiver = socket.receivers.shift();
+    if (receiver) {
+      receiver.resolve(datagram);
+    } else {
+      socket.receiveQueue.push(datagram);
+    }
+  });
+  udp.on("error", (err) => rejectReceivers(socket, err));
   return udp;
 }
 
@@ -148,22 +163,63 @@ async function handleSend({ socketId, data, remoteAddress }) {
   socket.localAddress = makeIpAddress(socket.family, boundAddr.address, boundAddr.port);
 }
 
-async function handleReceive({ socketId }) {
+/**
+ * Hands out the oldest queued datagram, or waits for the next one.
+ *
+ * @param {object} message - The socket's ID, and the ID that cancels this receive
+ * @returns The datagram, or a promise of it
+ */
+function handleReceive({ socketId, receiveId }) {
   const socket = sockets.get(socketId);
-  if (socket.receiveQueue.length === 0) {
-    await Promise.race([
-      once(socket.udp, "message"),
-      once(socket.udp, "error").then(([err]) => {
-        throw err;
-      }),
-    ]);
-  }
+  const datagram = socket.receiveQueue.shift();
+  return (
+    datagram ??
+    new Promise((resolve, reject) => {
+      socket.receivers.push({ receiveId, resolve, reject });
+    })
+  );
+}
 
-  const { msg, rinfo } = socket.receiveQueue.shift();
-  return {
-    data: msg,
-    remoteAddress: makeIpAddress(socket.family, rinfo.address, rinfo.port),
-  };
+/**
+ * Ends a receive that the guest cancelled, so that it takes no datagram.
+ *
+ * @param {object} message - The socket's ID and the receive's ID
+ */
+function handleCancelReceive({ socketId, receiveId }) {
+  const { receivers } = sockets.get(socketId);
+  const index = receivers.findIndex((receiver) => receiver.receiveId === receiveId);
+  if (index !== -1) {
+    const [receiver] = receivers.splice(index, 1);
+    receiver.reject(new Error("receive cancelled"));
+  }
+}
+
+/**
+ * Takes back the datagram of a receive that finished before its cancellation arrived. It was the
+ * oldest one, so the next receive gets it.
+ *
+ * @param {object} message - The socket's ID and the datagram
+ */
+function handleReturnDatagram({ socketId, datagram }) {
+  const socket = sockets.get(socketId);
+  const receiver = socket.receivers.shift();
+  if (receiver) {
+    receiver.resolve(datagram);
+  } else {
+    socket.receiveQueue.unshift(datagram);
+  }
+}
+
+/**
+ * Fails every receive that waits on a socket.
+ *
+ * @param {object} socket - The worker's socket
+ * @param {Error} err - The reason
+ */
+function rejectReceivers(socket, err) {
+  for (const receiver of socket.receivers.splice(0)) {
+    receiver.reject(err);
+  }
 }
 
 function handleGetLocal({ socketId }) {
@@ -191,4 +247,5 @@ function handleDispose({ socketId }) {
   const socket = sockets.get(socketId);
   socket.udp.close();
   sockets.delete(socketId);
+  rejectReceivers(socket, new Error("socket closed"));
 }

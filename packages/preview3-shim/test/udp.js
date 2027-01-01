@@ -175,6 +175,78 @@ describe("UDP Send/Receive without connect", () => {
     client[Symbol.dispose]();
   });
 
+  // What a guest's cancellation of the call does to the promise
+  const cancel = (receive) => receive[Symbol.dispose]();
+  const text = ([data]) => new TextDecoder().decode(data);
+
+  async function createPair() {
+    const receiver = createIpv4Socket();
+    receiver.bind(ipv4LocalAddress);
+    const sender = createIpv4Socket();
+    sender.bind(ipv4LocalAddress);
+    return {
+      receiver,
+      send: (message) => sender.send(new TextEncoder().encode(message), receiver.getLocalAddress()),
+      [Symbol.dispose]() {
+        receiver[Symbol.dispose]();
+        sender[Symbol.dispose]();
+      },
+    };
+  }
+
+  test("a cancelled receive takes no datagram", async () => {
+    const pair = await createPair();
+    const cancelled = pair.receiver.receive();
+    cancel(cancelled);
+    await expect(cancelled).rejects.toThrow();
+
+    await pair.send("first");
+    expect(text(await pair.receiver.receive())).toBe("first");
+    pair[Symbol.dispose]();
+  });
+
+  test("a receive behind a cancelled one gets the next datagram", async () => {
+    const pair = await createPair();
+    const cancelled = pair.receiver.receive();
+    cancelled.catch(() => {});
+    const next = pair.receiver.receive();
+    cancel(cancelled);
+
+    await pair.send("first");
+    expect(text(await next)).toBe("first");
+    pair[Symbol.dispose]();
+  });
+
+  test("a datagram that came before the cancellation is received next", async () => {
+    const pair = await createPair();
+    const cancelled = pair.receiver.receive();
+    await pair.send("first");
+    await cancelled;
+    await pair.send("second");
+    cancel(cancelled);
+    await cancelled;
+
+    expect(text(await pair.receiver.receive())).toBe("first");
+    expect(text(await pair.receiver.receive())).toBe("second");
+    pair[Symbol.dispose]();
+  });
+
+  test("each of several receives gets a datagram of its own", async () => {
+    const pair = await createPair();
+    const receives = [pair.receiver.receive(), pair.receiver.receive()];
+    await pair.send("first");
+    await pair.send("second");
+    expect((await Promise.all(receives)).map(text)).toStrictEqual(["first", "second"]);
+    pair[Symbol.dispose]();
+  });
+
+  test("closing the socket ends a receive", async () => {
+    const pair = await createPair();
+    const waiting = pair.receiver.receive();
+    pair[Symbol.dispose]();
+    await expect(waiting).rejects.toThrow();
+  });
+
   test("disconnect allows send with explicit address", async () => {
     const sock = createIpv4Socket();
     sock.bind(makeIpAddress("ipv4", "127.0.0.1", 0));
