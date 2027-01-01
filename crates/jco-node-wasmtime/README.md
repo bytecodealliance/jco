@@ -7,6 +7,7 @@ Like `wasmtime-wasi`, it is a library for an existing embedding, not a runtime o
 | --- | --- | --- |
 | `console` | Routes writes to the guest's WASI stdout and stderr. Reports terminal status and color depth using the guest's streams and environment. | Traps with `ERR_JCO_CONSOLE_ADAPTER_REQUIRED`. |
 | `crypto-kdf` | Provides PBKDF2, HKDF, and scrypt. | Returns a coded `ERR_JCO_UNSUPPORTED_NODE_API` error. |
+| `os` | Reports the host's name, kernel, CPUs, memory, load, network interfaces, and user. Serves Node's Linux constants. | Returns a coded `ERR_JCO_OS_ADAPTER_REQUIRED` error, except for the constants. |
 | `zlib` | Provides the zlib, gzip, Brotli, and Zstandard codecs, one-shot and streaming, and CRC-32. | Returns a coded `ERR_JCO_ZLIB_ADAPTER_REQUIRED` error. |
 
 Grants are checked on each host call.
@@ -19,6 +20,12 @@ Compression enforces Node argument ranges and the limits in `Limits::zlib`, whic
 It runs on Tokio's blocking threads, and a call that has started runs to completion.
 Compressed bytes can differ from Node's, but each side decompresses the other's output.
 `params` on an open deflate stream applies the new level but not the strategy, which only affects how well data compresses.
+
+The `os` grant shows a guest the machine the host runs on, including its hostname, network addresses, and user name.
+`os.homedir()` and `os.tmpdir()` follow the guest's WASI environment, and the home directory falls back to the host user's when `HOME` is unset.
+`os.setPriority()` records a number for the instance that `os.getPriority()` reads back, and the host's scheduling never changes.
+Only process 0, the guest itself, has a priority, and every other process reads as absent.
+`os.constants` holds Node 24's Linux values on every host.
 
 ## Add to an embedding
 
@@ -57,6 +64,7 @@ Other imports are the embedder's to link: components built by Jco also need WASI
 ## Build and test
 
 Use Rust 1.98 or newer, Node.js 24, pnpm, and a C compiler.
+The crate builds for Unix hosts and is tested on Linux.
 The conformance harness uses Unix file descriptors for guest sessions.
 From the Jco repository root, install and build the JavaScript tooling.
 
@@ -69,6 +77,6 @@ cargo test --locked
 ```
 
 `test-jco-node-run` is the Cargo integration-test target for the conformance harness.
-It starts Vitest, which componentizes the `node:console`, `node:crypto`, and `node:zlib` fixtures and calls their exports in subprocesses with and without grants.
+It starts Vitest, which componentizes the `node:console`, `node:crypto`, `node:os`, and `node:zlib` fixtures and calls their exports in subprocesses with and without grants.
 Run the harness on its own with `cargo test --locked --test test-jco-node-run`.
 Set `JCO_DIR` to use a different built Jco checkout.
