@@ -50,6 +50,7 @@ async function readResponseText(response) {
 describe("HttpClient Integration", () => {
   let server;
   let authority;
+  const unanswered = [];
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
@@ -64,6 +65,18 @@ describe("HttpClient Integration", () => {
           res.writeHead(200, { "Content-Type": "text/plain" });
           res.end("ok");
         }, 200);
+        return;
+      }
+
+      if (req.url === "/never") {
+        unanswered.push(req);
+        return;
+      }
+
+      if (req.url === "/endless-body") {
+        res.writeHead(200, { "Content-Type": "text/plain" });
+        res.write("first");
+        unanswered.push(req);
         return;
       }
 
@@ -116,6 +129,42 @@ describe("HttpClient Integration", () => {
 
   afterAll(async () => {
     await new Promise((resolve) => server.close(resolve));
+  });
+
+  const closes = (request) =>
+    withTimeout(new Promise((resolve) => request.socket.once("close", resolve)), 2000);
+
+  async function untilAsked() {
+    while (unanswered.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    return unanswered.pop();
+  }
+
+  function get(path) {
+    const { tx, rx } = future();
+    const [req] = Request.new(new Fields(), null, rx);
+    req.setMethod("GET");
+    req.setAuthority(authority);
+    req.setPathWithQuery(path);
+    tx.write(null);
+    return client.send(req);
+  }
+
+  test("a cancelled request closes its connection", async () => {
+    const sent = get("/never");
+    const closed = closes(await untilAsked());
+    sent[Symbol.dispose]();
+    await expect(sent).rejects.toThrow();
+    await closed;
+  });
+
+  test("a request cancelled after its response began closes its connection", async () => {
+    const sent = get("/endless-body");
+    const closed = closes(await untilAsked());
+    await sent;
+    sent[Symbol.dispose]();
+    await closed;
   });
 
   test("makes a GET request", async () => {

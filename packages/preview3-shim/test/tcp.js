@@ -296,6 +296,35 @@ describe("Integration: bound TCP Socket Connect", () => {
   });
 });
 
+describe("Integration: cancelled TCP Socket Connect", () => {
+  // An address that nobody answers at, or that the system refuses at once
+  const silentAddress = makeIpAddress("ipv4", "192.0.2.1", 81);
+
+  test("a cancelled connect ends", async () => {
+    const client = createIpv4Socket();
+    const connected = client.connect(silentAddress);
+    connected[Symbol.dispose]();
+    await expect(connected).rejects.toThrow();
+    client[Symbol.dispose]();
+  });
+
+  test("a cancelled connect of a bound socket ends", async () => {
+    const client = createIpv4Socket();
+    client.bind(ipv4LocalAddress);
+    const connected = client.connect(silentAddress);
+    connected[Symbol.dispose]();
+    await expect(connected).rejects.toThrow();
+    client[Symbol.dispose]();
+  });
+
+  test("closing the socket ends a connect", async () => {
+    const client = createIpv4Socket();
+    const connected = client.connect(silentAddress);
+    client[Symbol.dispose]();
+    await expect(connected).rejects.toThrow();
+  });
+});
+
 describe("Integration: TCP Socket Errors", () => {
   test("a reset after connect does not terminate the socket worker", async () => {
     let resetPeer;

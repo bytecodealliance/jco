@@ -26,6 +26,7 @@ Router()
   .op("tcp-create", handleTcpCreate)
   .op("tcp-bind", handleTcpBind)
   .op("tcp-connect", handleTcpConnect)
+  .op("tcp-cancel-connect", handleTcpCancelConnect)
   .op("tcp-listen", handleTcpListen)
   .op("tcp-send", handleTcpSend)
   .op("tcp-receive", handleTcpReceive)
@@ -120,6 +121,10 @@ async function handleTcpConnect({ socketId, remoteAddress }) {
   const { bound, localAddress } = socket;
   socket.bound = null;
   await closeTcpServer(socket);
+  if (socket.isConnectCancelled || socket.disposed) {
+    bound?.close();
+    throw new Error("connect cancelled");
+  }
 
   // An adopted bound handle already owns the local endpoint, so the connect
   // must not name it again. Without one, the reservation server released the
@@ -143,6 +148,18 @@ async function handleTcpConnect({ socketId, remoteAddress }) {
   // would remain attached after a successful connect and could later reject
   // unobserved when an established connection is reset.
   await onConnect;
+}
+
+// The guest gets no result of this connect, so the socket stops trying and can only be closed.
+function handleTcpCancelConnect({ socketId }) {
+  const socket = sockets.get(socketId);
+  socket.isConnectCancelled = true;
+  destroyTcp(socket);
+}
+
+// Without an error a connect that is still waiting would wait forever.
+function destroyTcp({ tcp }) {
+  tcp?.destroy(tcp.connecting ? new Error("connect cancelled") : undefined);
 }
 
 async function handleTcpListen({ socketId, stream }) {
@@ -359,9 +376,7 @@ function cleanupDisposedSocket(socketId, socket) {
     socket.server.close();
   }
 
-  if (socket.tcp) {
-    socket.tcp.destroy();
-  }
+  destroyTcp(socket);
   sockets.delete(socketId);
 }
 
