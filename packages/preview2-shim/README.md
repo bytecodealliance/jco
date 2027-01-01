@@ -258,6 +258,11 @@ requests fail with `unsupported`, and omitting that flag on a child directory
 does not make it read-only. Some guests, including adapted Preview 1 components,
 depend on that behavior. See the earlier [implementation discussion](https://github.com/bytecodealliance/jco/pull/1303).
 
+> [!NOTE]
+> This is a known gap: `wasi:filesystem` requires mutations through a directory
+> opened without `mutate-directory` to fail with `read-only`, and by default they
+> succeed. Enforcement is left opt-in for compatibility with those guests.
+
 Opt in to `mutate-directory` support for guests that use its permission semantics:
 
 ```js
