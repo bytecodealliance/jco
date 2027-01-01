@@ -12,6 +12,19 @@ body = """
 {% else %}\
     ## [unreleased]
 {% endif %}\
+{% set breaking_commits = commits | filter(attribute="breaking", value=true) %}\
+{% if breaking_commits | length > 0 %}
+    ### ⚠️ Breaking Changes
+    {% for commit in breaking_commits %}
+        - {% if commit.scope %}_({{ commit.scope }})_ {% endif %}\
+          **{{ commit.message | split(pat="\n") | first | trim }}**\
+          {% if commit.remote.username %} by @{{ commit.remote.username }}{%- endif %}\
+          {% if commit.remote.pr_number %} in #{{ commit.remote.pr_number }}{%- endif %}\
+          {% if commit.breaking_description and commit.breaking_description != commit.message %}: \
+            {{ commit.breaking_description | split(pat="\n") | join(sep=" ") | trim }}\
+          {% endif %}
+    {% endfor %}
+{% endif %}\
 {% for group, commits in commits | group_by(attribute="group") %}
     ### {{ group | striptags | trim | upper_first }}
     {% for commit in commits %}
