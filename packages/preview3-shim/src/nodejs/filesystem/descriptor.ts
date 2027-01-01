@@ -14,6 +14,29 @@ import { wasiTypeFromDirent } from "./utils.js";
 
 const symbolDispose = Symbol.dispose || Symbol.for("dispose");
 
+/** Options of the Node.js filesystem, given where its preopens are created */
+export interface NodeFilesystemOptions {
+  /**
+   * Enforce the `mutate-directory` descriptor flag
+   *
+   * When enabled, a directory opened without `mutate-directory` is read-only:
+   * operations through it that create, rename, delete or modify filesystem
+   * objects, or that open a handle which could, fail with `read-only`.
+   *
+   * Defaults to false for compatibility with guests that open a directory
+   * without the flag and then modify its contents, as POSIX allows.
+   */
+  enableMutateDirectory?: boolean;
+}
+
+/**
+ * Whether preopens created without `enableMutateDirectory` enforce
+ * `mutate-directory`. Enforcing it by default breaks guests that omit the flag on
+ * directories they modify, ex: those opening a directory with `O_RDONLY` before
+ * calling `mkdirat` or `unlinkat` on it
+ */
+const DEFAULT_ENABLE_MUTATE_DIRECTORY = false;
+
 let WORKER = null;
 function worker() {
   return (WORKER ??= new ResourceWorker(
@@ -188,6 +211,11 @@ class Descriptor {
   /** Whether this descriptor refers to a directory. */
   #isDirectory = false;
   /**
+   * Whether `mutate-directory` is enforced, as chosen for the preopen this
+   * descriptor descends from
+   */
+  #enableMutateDirectory = DEFAULT_ENABLE_MUTATE_DIRECTORY;
+  /**
    * Device and inode of the object this descriptor was opened on, or null when
    * not known. Node has no `openat()`, so path operations go through the
    * remembered path, and this tells whether that path still leads to the
@@ -227,9 +255,14 @@ class Descriptor {
     return desc;
   }
 
-  static _createPreopen(hostPreopen, registry = preopenEntries) {
+  static _createPreopen(
+    hostPreopen,
+    registry = preopenEntries,
+    { enableMutateDirectory = DEFAULT_ENABLE_MUTATE_DIRECTORY }: NodeFilesystemOptions = {},
+  ) {
     const desc = new Descriptor();
     desc.#preopens = registry;
+    desc.#enableMutateDirectory = enableMutateDirectory;
     desc.#isDirectory = true;
     desc.#mode = {
       read: true,
@@ -395,7 +428,16 @@ class Descriptor {
    * @throws {FSError} `payload.tag` contains mapped WASI error code.
    */
   async getFlags() {
-    return this.#mode;
+    // A copy, so that changing the result cannot change what the descriptor permits
+    const flags = { ...this.#mode };
+
+    // Without enforcement every directory can be mutated, whichever flags it
+    // was opened with, and the flag has no meaning for a file
+    if (!this.#enableMutateDirectory) {
+      flags.mutateDirectory = this.#isDirectory;
+    }
+
+    return flags;
   }
 
   /**
@@ -468,6 +510,15 @@ class Descriptor {
     this.#ensureHandle();
     const sharedHandle = this.#sharedHandle;
 
+    // Timestamps are metadata, which a read-only descriptor must not modify
+    if (this.#enableMutateDirectory) {
+      if (this.#isDirectory) {
+        this.#assertCanMutateDirectory();
+      } else if (!this.#mode.write) {
+        throw new FSError("read-only");
+      }
+    }
+
     const { atime, mtime } = await this.#computeTimestamps(atimeDesc, mtimeDesc, () => this.stat());
 
     try {
@@ -531,6 +582,7 @@ class Descriptor {
    */
   async createDirectoryAt(path) {
     const full = await this.#resolveSandboxedPath(path, false, "exist");
+    this.#assertCanMutateDirectory();
     try {
       await fs.mkdir(full);
     } catch (e) {
@@ -612,6 +664,7 @@ class Descriptor {
    */
   async setTimesAt(flags, path, atimeDesc, mtimeDesc) {
     const full = await this.#resolveSandboxedPath(path, Boolean(flags.symlinkFollow));
+    this.#assertCanMutateDirectory();
 
     // The path was checked above, so it is not checked again for the lookup of
     // the current timestamps. Without symlink-follow, an unchanged timestamp
@@ -660,6 +713,11 @@ class Descriptor {
     const src = await this.#resolveSandboxedPath(oldPath, followsOldPath);
     const dst = await newDesc.#resolveSandboxedPath(newPath, false, "exist");
 
+    // A link adds an entry to the new directory and changes the link count of
+    // an object in the old one
+    this.#assertCanMutateDirectory();
+    newDesc.#assertCanMutateDirectory();
+
     // On Windows, a trailing '/' means the path is treated as a
     // directory and hard links to directory are not supported
     if (process.platform === "win32" && dst.endsWith("/")) {
@@ -704,6 +762,13 @@ class Descriptor {
     const followsFinal = Boolean(pf.symlinkFollow) || process.platform === "win32";
     const fullPath = await this.#resolveSandboxedPath(path, followsFinal);
     const target = stripTrailingSlash(fullPath);
+
+    // Checked against the request as given, before any flag is implied below.
+    // A request for `mutate-directory` through a directory that lacks it fails
+    // even when it turns out to open a file, so no handle gains the flag
+    if (df.write || df.mutateDirectory || of.create || of.truncate) {
+      this.#assertCanMutateDirectory();
+    }
 
     const mode = {
       ...df,
@@ -778,8 +843,16 @@ class Descriptor {
       const handle = await fs.open(target, fsFlags);
       const stats = await handle.stat({ bigint: true });
       const isDir = stats.isDirectory();
-      const desc = descriptorCreate(handle, mode, fullPath, isDir, fileIdentity(stats));
+      // Some toolchains request `mutate-directory` along with `write` on any
+      // open, including that of a file. With enforcement the flag is kept on
+      // directories only, so a file never carries it. The request has passed
+      // this directory's check above, and writing the file still takes `write`
+      const childMode = this.#enableMutateDirectory
+        ? { ...mode, mutateDirectory: isDir && Boolean(df.mutateDirectory) }
+        : mode;
+      const desc = descriptorCreate(handle, childMode, fullPath, isDir, fileIdentity(stats));
       desc.#preopens = this.#preopens;
+      desc.#enableMutateDirectory = this.#enableMutateDirectory;
 
       if (fullPath.endsWith("/") && !isDir) {
         desc[symbolDispose]();
@@ -836,6 +909,7 @@ class Descriptor {
    */
   async removeDirectoryAt(path) {
     const full = await this.#resolveSandboxedPath(path, false, "invalid");
+    this.#assertCanMutateDirectory();
     try {
       await fs.rmdir(full);
     } catch (e) {
@@ -863,6 +937,11 @@ class Descriptor {
   async renameAt(oldPath, newDesc, newPath) {
     const src = await this.#resolveSandboxedPath(oldPath, false, "invalid");
     const dst = await newDesc.#resolveSandboxedPath(newPath, false, "invalid");
+
+    // A rename removes an entry from the old directory and adds one to the new
+    this.#assertCanMutateDirectory();
+    newDesc.#assertCanMutateDirectory();
+
     try {
       await fs.rename(src, dst);
     } catch (e) {
@@ -891,6 +970,7 @@ class Descriptor {
       throw new FSError("not-permitted");
     }
     const full = await this.#resolveSandboxedPath(path, false, "exist");
+    this.#assertCanMutateDirectory();
 
     try {
       await fs.symlink(target, full);
@@ -926,6 +1006,8 @@ class Descriptor {
    */
   async unlinkFileAt(path) {
     const full = await this.#resolveSandboxedPath(path, false, UNLINK_DIRECTORY_ERROR);
+    this.#assertCanMutateDirectory();
+
     if (full.endsWith("/")) {
       const isDir = (await fs.stat(full)).isDirectory();
       if (isDir) {
@@ -1264,6 +1346,29 @@ class Descriptor {
     return fullPath;
   }
 
+  /**
+   * Check that this descriptor may be used to change the contents of its directory
+   *
+   * Does nothing unless the preopen this descriptor descends from was created
+   * with `enableMutateDirectory`, see `DEFAULT_ENABLE_MUTATE_DIRECTORY`
+   *
+   * @throws {FSError} `not-directory` if this is not a directory, `read-only` if it
+   *   was opened without `mutate-directory`
+   */
+  #assertCanMutateDirectory() {
+    if (!this.#enableMutateDirectory) {
+      return;
+    }
+
+    if (!this.#isDirectory) {
+      throw new FSError("not-directory");
+    }
+
+    if (!this.#mode.mutateDirectory) {
+      throw new FSError("read-only");
+    }
+  }
+
   #ensureHandle() {
     if (!this.#sharedHandle) {
       throw new FSError("bad-descriptor");
@@ -1370,11 +1475,13 @@ export const types = {
  * Set the preopen table.
  *
  * @param {Record<string, string>} entries
+ * @param {NodeFilesystemOptions} [options] Options of the new preopens and of
+ *   every descriptor opened through them
  */
-export function _setPreopens(entries) {
+export function _setPreopens(entries, options: NodeFilesystemOptions = {}) {
   preopenEntries.length = 0;
   Object.entries(entries).forEach(([virtualPath, hostPreopen]) =>
-    _addPreopen(virtualPath, hostPreopen),
+    _addPreopen(virtualPath, hostPreopen, options),
   );
 }
 
@@ -1383,16 +1490,24 @@ export function _setPreopens(entries) {
  *
  * @param {string} virtualPath
  * @param {string} hostPreopen
+ * @param {NodeFilesystemOptions} [options] Options of the new preopen and of
+ *   every descriptor opened through it
  */
-export function _addPreopen(virtualPath, hostPreopen) {
-  preopenEntries.push([descriptorCreatePreopen(hostPreopen), virtualPath]);
+export function _addPreopen(virtualPath, hostPreopen, options: NodeFilesystemOptions = {}) {
+  preopenEntries.push([descriptorCreatePreopen(hostPreopen, preopenEntries, options), virtualPath]);
 }
 
-/** Create a preopen registry owned by one host. Child descriptors retain that registry. */
-export function createFilesystem(entries: Readonly<Record<string, string>>) {
+/**
+ * Create a preopen registry owned by one host. Child descriptors retain that
+ * registry and the options its preopens were created with.
+ */
+export function createFilesystem(
+  entries: Readonly<Record<string, string>>,
+  options: NodeFilesystemOptions = {},
+) {
   const registry: [Descriptor, string][] = [];
   for (const [guest, host] of Object.entries(entries)) {
-    registry.push([descriptorCreatePreopen(host, registry), guest]);
+    registry.push([descriptorCreatePreopen(host, registry, options), guest]);
   }
   return {
     types,

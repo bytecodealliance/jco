@@ -2,9 +2,11 @@ import process from "node:process";
 import { Readable, type Writable } from "node:stream";
 import { InstanceShim, type ShimConfig } from "../common/instantiation.js";
 import { createInput, createOutput } from "./cli.js";
-import { createFilesystem } from "./filesystem.js";
+import { createFilesystem, type NodeFilesystemOptions } from "./filesystem.js";
 
 export interface WASIShimConfig extends ShimConfig<string> {
+  /** Options of the filesystem that serves `sandbox.preopens`. */
+  nodeFilesystem?: NodeFilesystemOptions;
   stdin?: Readable;
   stdout?: Writable;
   stderr?: Writable;
@@ -23,7 +25,7 @@ export class WASIShim extends InstanceShim<
       createInput(() => stdin),
       createOutput("stdout", () => stdout),
       createOutput("stderr", () => stderr),
-      createFilesystem(config.sandbox?.preopens ?? {}),
+      createFilesystem(config.sandbox?.preopens ?? {}, config.nodeFilesystem),
     );
   }
 }

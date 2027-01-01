@@ -96,6 +96,50 @@ owns the output destinations. Transpiled bindings look up imports without a
 versioned names, call `getImportObject({ asVersion: "0.3.0" })`. For mixed Preview 2 and Preview 3
 components, give overlapping interfaces distinct module mappings.
 
+### Directory mutation (Node.js)
+
+By default the Node filesystem does not enforce the `mutate-directory`
+descriptor flag: a directory opened without it can still be modified, and
+`get-flags` reports the flag on every directory. Guests commonly open a
+directory read-only and then create, rename or remove entries through it, as
+POSIX allows, and enforcing the flag makes those calls fail.
+
+Do not rely on a directory descriptor opened without `mutate-directory` being
+read-only, ex: when one component hands it to another, unless enforcement is
+enabled:
+
+```js
+import { WASIShim } from "@bytecodealliance/preview3-shim/instantiation";
+
+const shim = new WASIShim({
+  sandbox: { preopens: { "/data": "/tmp/guest-data" } },
+  nodeFilesystem: { enableMutateDirectory: true },
+});
+```
+
+With this option, preopens have `read` and `mutate-directory`, subject to host
+permissions. Through a directory opened without `mutateDirectory: true`,
+`create-directory-at`, `remove-directory-at`, `unlink-file-at`, `rename-at`,
+`link-at`, `symlink-at`, `set-times`, `set-times-at`, and `open-at` with
+`create`, `truncate`, `write` or `mutate-directory` fail with `read-only`.
+`rename-at` and `link-at` check both directories. Everything opened through a
+read-only directory is read-only too. On a file, `set-times` requires `write`.
+
+Some toolchains request `mutate-directory` together with `write` when opening a
+regular file. The request is checked against the parent directory like any
+other, and the flag is then dropped from the file's descriptor, as it only
+applies to directories.
+
+For components using the global filesystem imports, pass the option as
+`filesystem._setPreopens({ "/data": "/tmp/guest-data" }, { enableMutateDirectory: true })`.
+`_addPreopen` takes the same options as its third argument and
+`createFilesystem` as its second. The option is captured by each new preopen
+and inherited by every descriptor opened through it. It does not change
+existing descriptors or other filesystem instances.
+
+These rules apply to the Node filesystem. In browsers, the filesystem adapter
+passed as `browserFilesystem` defines its own behavior.
+
 ### Contribution
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
