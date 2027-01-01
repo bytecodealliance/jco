@@ -8,6 +8,11 @@ Each keeps its own license.
   copied unchanged from `packages/jco/lib/wit/builtin/jco-node-0.1.0/` in this repository.
   CI checks that the two match.
   Apache-2.0 WITH LLVM-exception, the Jco project's license.
+- `jco-wintertc-0.1.0/`:
+  the `jco:wintertc@0.1.0` contract, of which this crate implements `crypto`,
+  copied unchanged from `packages/jco-std/wit/wintertc-0.1.0/` in this repository.
+  CI checks that the two match.
+  Apache-2.0 WITH LLVM-exception, the Jco project's license.
 - `wasi-io-0.2.12/`:
   `wasi:io@0.2.12`, from Jco's `builtin/0.2.12` snapshot of
   [WebAssembly/WASI](https://github.com/WebAssembly/WASI) tag `v0.2.12`.

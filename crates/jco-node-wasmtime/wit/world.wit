@@ -1,8 +1,9 @@
 package jco:node-wasmtime@0.1.0;
 
-/// The `jco:node@0.1.0` interfaces this crate implements.
+/// The `jco:node@0.1.0` interfaces this crate implements, and `jco:wintertc/crypto@0.1.0`.
 world imports {
     import jco:node/console@0.1.0;
     import jco:node/crypto-kdf@0.1.0;
     import jco:node/zlib@0.1.0;
+    import jco:wintertc/crypto@0.1.0;
 }

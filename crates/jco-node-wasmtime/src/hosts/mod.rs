@@ -1,9 +1,10 @@
-//! Host implementations of the Node interfaces.
+//! Host implementations of the interfaces.
 
 mod color;
 pub mod console;
 pub mod crypto_kdf;
 mod number;
+pub mod web_crypto;
 pub mod zlib;
 
 /// Refuse a host function's call unless `capability` was granted, with the error Jco's default

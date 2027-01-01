@@ -11,7 +11,8 @@ pub(crate) const USAGE: &str = "\
 Usage: test-jco-node-run --run-component <component.wasm> [options]
 
 Options:
-  --grant <list>        jco:node interfaces to grant, comma separated, or `all`
+  --grant <list>        interfaces to grant (`crypto` is jco:wintertc/crypto), comma separated,
+                        or `all`
                         (default: none; ungranted interfaces refuse every call)
   --invoke <export>     call one export, print its result as JSON, and exit
   --args <json>         arguments for --invoke, as a JSON array (default: [])
@@ -69,7 +70,7 @@ fn grants(names: &[String]) -> anyhow::Result<Vec<Capability>> {
             grants = Capability::ALL.to_vec();
         } else {
             grants.push(
-                Capability::from_interface(name).with_context(|| format!("jco:node has no interface named {name}"))?,
+                Capability::from_interface(name).with_context(|| format!("this host has no interface named {name}"))?,
             );
         }
     }

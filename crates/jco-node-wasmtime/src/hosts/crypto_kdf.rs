@@ -47,7 +47,10 @@ impl KdfPool {
     }
 
     /// Run one derivation on a blocking thread, once there is room for it.
-    async fn derive(&self, work: impl FnOnce() -> Result<Vec<u8>, Error> + Send + 'static) -> KdfResult {
+    pub(crate) async fn derive<E: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> Result<Vec<u8>, E> + Send + 'static,
+    ) -> wasmtime::Result<Result<Vec<u8>, E>> {
         let turn = self.0.clone().acquire_owned().await?;
         Ok(tokio::task::spawn_blocking(move || {
             // Held until the work ends, not until the guest stops waiting for it.
@@ -448,11 +451,11 @@ mod tests {
         let busy = KdfPool::new(1);
         let _turn = busy.0.acquire().await.unwrap();
         let waiting = busy.clone();
-        let mut waiting = std::pin::pin!(waiting.derive(|| Ok(vec![1])));
+        let mut waiting = std::pin::pin!(waiting.derive(|| Ok::<_, Error>(vec![1])));
         tokio::select! {
             biased;
             _ = &mut waiting => panic!("the pool has no room"),
-            key = async { KdfPool::new(1).derive(|| Ok(vec![2])).await } => assert_eq!(key.unwrap().unwrap(), [2]),
+            key = async { KdfPool::new(1).derive(|| Ok::<_, Error>(vec![2])).await } => assert_eq!(key.unwrap().unwrap(), [2]),
         }
     }
 

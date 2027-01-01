@@ -1,0 +1,125 @@
+package jco:wintertc@0.1.0;
+
+/// Web Crypto primitives, backing `SubtleCrypto` and `CryptoKey`.
+///
+/// The host implements this interface: no cryptography runs in the component, and key material
+/// is held by the host behind `key` resources. Material enters the component only through
+/// `export-raw` and `export-jwk`, which refuse keys created as non-extractable, and as the
+/// outputs of `hkdf-derive`, `pbkdf2-derive` and `x25519-derive`.
+///
+/// Hashes are named `SHA-1`, `SHA-256`, `SHA-384` and `SHA-512`; curves `P-256`, `P-384`,
+/// `Ed25519` and `X25519`. Algorithm parameters are checked by the caller as the Web Cryptography
+/// API specifies; the host checks the key material and the parameters that depend on it.
+interface crypto {
+    /// A failed operation.
+    record error {
+        /// The `DOMException` name to throw: `NotSupportedError`, `InvalidAccessError`,
+        /// `OperationError` or `DataError`.
+        name: string,
+        message: string,
+    }
+
+    /// A secret, private or public key, held by the host.
+    resource key;
+
+    /// The members of a JSON Web Key that carry key material, base64url-encoded without padding.
+    /// Members a key doesn't have are empty strings.
+    record jwk-material {
+        /// The bytes of a secret key.
+        k: string,
+        /// The x coordinate of an EC point, or the public key of an OKP key.
+        x: string,
+        /// The y coordinate of an EC point.
+        y: string,
+        /// The private scalar or seed.
+        d: string,
+    }
+
+    /// The digest of `data` with `hash`.
+    digest: func(hash: string, data: list<u8>) -> result<list<u8>, error>;
+
+    /// A secret key (HMAC, AES, HKDF or PBKDF2) holding the first `length-bits` bits of
+    /// `material`, or all of it if 0. Fails with `DataError` unless the length ends in the
+    /// last byte, whose unused bits are zeroed.
+    import-secret: func(material: list<u8>, length-bits: u32, extractable: bool) -> result<key, error>;
+
+    /// A random secret key of `length-bits` bits, which must not be 0. If it is not a multiple of
+    /// 8, the unused bits of the last byte are zero.
+    generate-secret: func(length-bits: u32, extractable: bool) -> result<key, error>;
+
+    /// A random private key on `curve`.
+    generate-private: func(curve: string, extractable: bool) -> result<key, error>;
+
+    /// A public key from its `raw` form: an uncompressed or compressed SEC1 point on P-256 and
+    /// P-384, 32 bytes on Ed25519 and X25519.
+    import-public-raw: func(curve: string, material: list<u8>) -> result<key, error>;
+
+    /// A key from JWK members. With an empty `curve`, a secret key from `k`, with `length-bits` as
+    /// in `import-secret` (it is ignored for other keys). Otherwise a public key from `x` (and `y`
+    /// on P-256 and P-384), or, when `private` is set, a private key from `d`, whose public key
+    /// must match `x` and `y`.
+    import-jwk: func(curve: string, material: jwk-material, %private: bool, length-bits: u32, extractable: bool) -> result<key, error>;
+
+    /// The public key of a private key.
+    public-key: func(key: borrow<key>) -> result<key, error>;
+
+    /// The length of a secret key in bits; 0 for an asymmetric key.
+    secret-length: func(key: borrow<key>) -> u32;
+
+    /// Give a key back to the host, which discards its material right away. A key that is only
+    /// dropped is discarded when the component's garbage collector gets to it.
+    dispose-key: func(key: key);
+
+    /// The `raw` export: a secret key's bytes, or a public key's point (uncompressed SEC1 on
+    /// P-256 and P-384). Fails for private keys and non-extractable keys.
+    export-raw: func(key: borrow<key>) -> result<list<u8>, error>;
+
+    /// The key-material members of the `jwk` export. Fails for non-extractable keys.
+    export-jwk: func(key: borrow<key>) -> result<jwk-material, error>;
+
+    /// HMAC of `data` with a secret key.
+    hmac-sign: func(key: borrow<key>, hash: string, data: list<u8>) -> result<list<u8>, error>;
+
+    /// Whether `signature` is the HMAC of `data`, compared in constant time.
+    hmac-verify: func(key: borrow<key>, hash: string, data: list<u8>, signature: list<u8>) -> result<bool, error>;
+
+    /// HKDF (RFC 5869) output of `length-bits` bits, a multiple of 8, from a secret key.
+    hkdf-derive: func(key: borrow<key>, hash: string, salt: list<u8>, info: list<u8>, length-bits: u32) -> result<list<u8>, error>;
+
+    /// PBKDF2 (RFC 8018) output of `length-bits` bits, a multiple of 8, from a secret key.
+    pbkdf2-derive: func(key: borrow<key>, hash: string, salt: list<u8>, iterations: u32, length-bits: u32) -> result<list<u8>, error>;
+
+    /// The X25519 shared secret of a private and a public key; with `truncate`, only its first
+    /// `length-bits` bits (at most 256). Fails with `OperationError` if the secret is all zeros.
+    x25519-derive: func(private-key: borrow<key>, public-key: borrow<key>, truncate: bool, length-bits: u32) -> result<list<u8>, error>;
+
+    /// As `hkdf-derive`, but the output becomes a secret key without entering the component.
+    hkdf-derive-key: func(key: borrow<key>, hash: string, salt: list<u8>, info: list<u8>, length-bits: u32, extractable: bool) -> result<key, error>;
+
+    /// As `pbkdf2-derive`, but the output becomes a secret key without entering the component.
+    pbkdf2-derive-key: func(key: borrow<key>, hash: string, salt: list<u8>, iterations: u32, length-bits: u32, extractable: bool) -> result<key, error>;
+
+    /// As `x25519-derive`, but the output becomes a secret key without entering the component.
+    x25519-derive-key: func(private-key: borrow<key>, public-key: borrow<key>, truncate: bool, length-bits: u32, extractable: bool) -> result<key, error>;
+
+    /// AES-GCM encryption with a 128, 192 or 256 bit secret key: the ciphertext followed by a tag
+    /// of `tag-length-bits` bits (32, 64, 96, 104, 112, 120 or 128). `iv` must not be empty.
+    aes-gcm-encrypt: func(key: borrow<key>, iv: list<u8>, additional-data: list<u8>, tag-length-bits: u32, plaintext: list<u8>) -> result<list<u8>, error>;
+
+    /// AES-GCM decryption of a ciphertext followed by its tag; fails with `OperationError` if the
+    /// tag does not match.
+    aes-gcm-decrypt: func(key: borrow<key>, iv: list<u8>, additional-data: list<u8>, tag-length-bits: u32, ciphertext: list<u8>) -> result<list<u8>, error>;
+
+    /// An ECDSA signature (`r` then `s`, each the size of the curve order) of the `hash` digest of
+    /// `data`, with a P-256 or P-384 private key.
+    ecdsa-sign: func(key: borrow<key>, hash: string, data: list<u8>) -> result<list<u8>, error>;
+
+    /// Whether `signature` is a valid ECDSA signature of `data` for a P-256 or P-384 public key.
+    ecdsa-verify: func(key: borrow<key>, hash: string, data: list<u8>, signature: list<u8>) -> result<bool, error>;
+
+    /// An Ed25519 signature of `data`.
+    ed25519-sign: func(key: borrow<key>, data: list<u8>) -> result<list<u8>, error>;
+
+    /// Whether `signature` is a valid Ed25519 signature of `data`.
+    ed25519-verify: func(key: borrow<key>, data: list<u8>, signature: list<u8>) -> result<bool, error>;
+}

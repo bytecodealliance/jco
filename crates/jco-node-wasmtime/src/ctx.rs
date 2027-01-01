@@ -3,9 +3,13 @@
 use wasmtime::component::{HasData, Linker, ResourceTable};
 use wasmtime_wasi::WasiCtx;
 
-use crate::{Grants, KdfPool, Limits, bindings::jco::node, hosts::zlib::OpenEngines};
+use crate::{
+    Grants, KdfPool, Limits,
+    bindings::jco::{node, wintertc},
+    hosts::zlib::OpenEngines,
+};
 
-/// Per-store state for `jco:node`.
+/// Per-store state for `jco:node` and `jco:wintertc/crypto`.
 ///
 /// The default grants nothing: every interface links, and refuses its calls.
 #[derive(Debug, Clone, Default)]
@@ -14,6 +18,8 @@ pub struct NodeCtx {
     pub limits: Limits,
     pub kdf_pool: KdfPool,
     pub(crate) zlib_engines: OpenEngines,
+    /// How many `jco:wintertc/crypto` keys the guest holds.
+    pub(crate) web_crypto_keys: usize,
 }
 
 impl NodeCtx {
@@ -61,7 +67,7 @@ impl NodeCtx {
 /// }
 /// ```
 pub trait NodeView: Send {
-    /// Borrow the state `jco:node` calls run against.
+    /// Borrow the state the interfaces' calls run against.
     fn node(&mut self) -> NodeCtxView<'_>;
 }
 
@@ -81,7 +87,7 @@ impl HasData for Node {
     type Data<'a> = NodeCtxView<'a>;
 }
 
-/// Add the supported `jco:node` interfaces to an embedder's linker.
+/// Add the supported `jco:node` interfaces, and `jco:wintertc/crypto`, to an embedder's linker.
 ///
 /// The functions are async, so instantiate and call components with Wasmtime's async methods.
 /// Other imports, WASI included, are the embedder's to link.
@@ -90,5 +96,6 @@ pub fn add_to_linker<T: NodeView + 'static>(linker: &mut Linker<T>) -> wasmtime:
     node::console::add_to_linker::<_, Node>(linker, T::node)?;
     node::crypto_kdf::add_to_linker::<_, Node>(linker, T::node)?;
     node::zlib::add_to_linker::<_, Node>(linker, T::node)?;
+    wintertc::crypto::add_to_linker::<_, Node>(linker, T::node)?;
     Ok(())
 }

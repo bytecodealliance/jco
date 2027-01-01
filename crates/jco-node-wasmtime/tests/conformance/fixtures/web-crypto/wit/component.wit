@@ -1,0 +1,12 @@
+package jco-node-wasmtime:web-crypto;
+
+world component {
+    import jco:wintertc/crypto@0.1.0;
+
+    /// Run every operation on fixed inputs and return what each gave, as JSON.
+    export run: func() -> string;
+    /// The name of the error PBKDF2 fails with, or an empty string if it derives a key.
+    export refusal: func(iterations: u32) -> string;
+    /// Import `count` keys without giving any back, and return how many the host took.
+    export hoard: func(count: u32) -> u32;
+}

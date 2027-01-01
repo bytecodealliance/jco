@@ -9,6 +9,8 @@ on:
     paths:
       - 'crates/jco-node-wasmtime/**'
       - 'packages/jco/lib/wit/builtin/jco-node-0.1.0/**'
+      - 'packages/jco-std/wit/wintertc-0.1.0/**'
+      - 'packages/jco-std/src/wintertc/host/node/**'
       - '.github/workflows/jco-node-wasmtime.yml'
   workflow_dispatch:
 
@@ -39,6 +41,7 @@ jobs:
         run: |
           cargo fmt --check
           diff -r ../../packages/jco/lib/wit/builtin/jco-node-0.1.0 wit/deps/jco-node-0.1.0
+          diff -r ../../packages/jco-std/wit/wintertc-0.1.0 wit/deps/jco-wintertc-0.1.0
 
       - name: Run Clippy
         run: cargo clippy --locked --all-targets -- -D warnings

@@ -56,12 +56,24 @@ limits! {
     }
 }
 
+limits! {
+    /// `jco:wintertc/crypto`. PBKDF2 there is held to the `kdf` limits.
+    WebCryptoLimits {
+        /// Keys an instance holds at once. Each stays in the host until the guest disposes of it
+        /// or drops it.
+        max_keys: usize = 4096,
+        /// The bytes of one secret key: an HMAC key, or the password PBKDF2 derives from.
+        max_secret_length: usize = 64 << 10,
+    }
+}
+
 /// Limits available to each instance.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Limits {
     pub kdf: KdfLimits,
+    pub web_crypto: WebCryptoLimits,
     pub zlib: ZlibLimits,
 }
 

@@ -90,8 +90,9 @@ jco run app.wasm
 jco transpile app.wasm -o out --map 'jco:wintertc/crypto@0.1.0=./my-crypto.js'
 ```
 
-Other hosts need their own implementation of `wit/wintertc-0.1.0/crypto.wit`; the `wasmtime`
-command has none. If you only need `crypto.getRandomValues()` or `crypto.randomUUID()`, import them
+A Wasmtime embedding gets the interface from the [`jco-node-wasmtime`][jco-node-wasmtime] crate,
+which adds it to a linker and gives the same results. Other hosts need their own implementation of
+`wit/wintertc-0.1.0/crypto.wit`; the `wasmtime` command has none. If you only need `crypto.getRandomValues()` or `crypto.randomUUID()`, import them
 as functions from `@bytecodealliance/jco-std/wintertc/random` instead, which needs only
 `wasi:random`.
 
@@ -203,6 +204,7 @@ The tests run inside real componentize-qjs components, composed with these compo
 under wasmtime, except those that use Web Crypto, which run in Node.js with `jco run` and the
 package's Node.js implementation of `jco:wintertc/crypto`.
 
+[jco-node-wasmtime]: https://github.com/bytecodealliance/jco/tree/main/crates/jco-node-wasmtime
 [ecma-429]: https://ecma-international.org/publications-and-standards/standards/ecma-429/
 [wasm-tools]: https://github.com/bytecodealliance/wasm-tools
 [rustup]: https://rustup.rs
