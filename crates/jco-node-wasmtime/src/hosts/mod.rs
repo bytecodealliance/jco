@@ -4,6 +4,7 @@ mod color;
 pub mod console;
 pub mod crypto_kdf;
 mod number;
+pub mod os;
 pub mod zlib;
 
 /// Refuse a host function's call unless `capability` was granted, with the error Jco's default

@@ -14,6 +14,9 @@ pub struct NodeCtx {
     pub limits: Limits,
     pub kdf_pool: KdfPool,
     pub(crate) zlib_engines: OpenEngines,
+    /// What `os.setPriority` last set: the guest reads it back, and the host's scheduling never
+    /// changes.
+    pub(crate) priority: i32,
 }
 
 impl NodeCtx {
@@ -68,7 +71,8 @@ pub trait NodeView: Send {
 /// The state returned from [`NodeView::node`].
 pub struct NodeCtxView<'a> {
     pub ctx: &'a mut NodeCtx,
-    /// The guest's WASI state, whose standard streams and environment `console` uses.
+    /// The guest's WASI state: `console` uses its standard streams and environment, and `os` its
+    /// environment.
     pub wasi: &'a mut WasiCtx,
     /// The table holding the guest's WASI resources.
     pub table: &'a mut ResourceTable,
@@ -89,6 +93,7 @@ impl HasData for Node {
 pub fn add_to_linker<T: NodeView + 'static>(linker: &mut Linker<T>) -> wasmtime::Result<()> {
     node::console::add_to_linker::<_, Node>(linker, T::node)?;
     node::crypto_kdf::add_to_linker::<_, Node>(linker, T::node)?;
+    node::os::add_to_linker::<_, Node>(linker, T::node)?;
     node::zlib::add_to_linker::<_, Node>(linker, T::node)?;
     Ok(())
 }
