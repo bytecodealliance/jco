@@ -122,6 +122,8 @@ class Descriptor extends WasiResource implements IDescriptor {
     #fullPathResolved = false;
     // The resolved #hostPreopen, kept only with cacheDirectoryPaths.
     #realBasePath: string | undefined;
+    // Device and inode of the directory that was found at #realBasePath.
+    #realBaseIdentity: { dev: bigint; ino: bigint } | undefined;
     #virtualDirectory = false;
     private _id = 0;
 
@@ -802,14 +804,14 @@ class Descriptor extends WasiResource implements IDescriptor {
 
         let baseResolved: string;
         try {
-            // A failed resolution is not kept: the directory may appear later.
             // A descriptor opened below a preopen resolves its path every time,
             // so that the check below sees a symlink put in that path since.
             if (this.#performanceOptions.cacheDirectoryPaths && !this.#fullPathResolved) {
-                baseResolved = this.#realBasePath ??= realHostPath(base);
+                baseResolved = this.#cachedBasePath(base);
             } else {
                 // Nothing kept from a time the option was on may be used later.
                 this.#realBasePath = undefined;
+                this.#realBaseIdentity = undefined;
                 baseResolved = realHostPath(base);
             }
         } catch (error) {
@@ -893,6 +895,41 @@ class Descriptor extends WasiResource implements IDescriptor {
             return current;
         }
         return trailingSlash ? `${current}/` : current;
+    }
+
+    /**
+     * Resolve the host path of a preopen once, for `cacheDirectoryPaths`.
+     *
+     * The kept path had no symlinks when it was resolved, and is used from then
+     * on without resolving it again. It is only accepted while the directory
+     * that was found there is still what it names, which one `lstat` tells. If
+     * that directory has been replaced, ex: by a symlink, the path may lead
+     * anywhere, including outside the preopen.
+     *
+     * @param base - Host path of the preopen
+     * @returns The resolved host path, containing no symlinks
+     * @throws `not-permitted` if the kept path no longer names the directory,
+     *   otherwise the error of the failed filesystem call
+     */
+    #cachedBasePath(base: string): string {
+        const kept = this.#realBasePath;
+        if (kept === undefined) {
+            // A failed resolution is not kept: the directory may appear later.
+            const resolved = realHostPath(base);
+            const { dev, ino } = lstatSync(resolved, { bigint: true });
+            this.#realBasePath = resolved;
+            this.#realBaseIdentity = { dev, ino };
+            return resolved;
+        }
+
+        // An inode number is free to be used again once its directory is gone,
+        // also by a symlink, so a symlink is refused whatever its number.
+        const stats = lstatSync(kept, { bigint: true });
+        const identity = this.#realBaseIdentity;
+        if (stats.isSymbolicLink() || stats.dev !== identity?.dev || stats.ino !== identity.ino) {
+            throw "not-permitted";
+        }
+        return kept;
     }
 }
 const descriptorCreatePreopen = Descriptor._createPreopen;

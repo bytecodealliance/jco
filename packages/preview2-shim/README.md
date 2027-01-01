@@ -424,9 +424,12 @@ For the host:
 Every path operation starts from the host path of a preopen or of an opened directory, and
 resolves that path on the host first. With `cacheDirectoryPaths` the path of a preopen is
 resolved once, and the result is used from then on: a later change to a symlink in that path is
-not seen. If a preopen does not exist yet, nothing is kept until it does. A directory opened
-through a preopen still resolves its path on every operation, so that a symlink put in that path
-after it was opened is rejected. The handling of the path that the guest passes is unchanged.
+not seen. Each operation still checks, with one `lstat`, that the kept path names the directory
+that was found there. If that directory has been replaced, by a symlink or by another directory,
+operations through the preopen fail with `not-permitted`. If a preopen does not exist yet,
+nothing is kept until it does. A directory opened through a preopen still resolves its path on
+every operation, so that a symlink put in that path after it was opened is rejected. The handling
+of the path that the guest passes is unchanged.
 
 Leave the option off when a preopen is, or sits below, a symlink that is switched while the
 component runs, such as a `current` link of a release directory.

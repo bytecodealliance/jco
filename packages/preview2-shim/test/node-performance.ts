@@ -1,12 +1,14 @@
 import { execFileSync, spawn } from "node:child_process";
 import {
     existsSync,
+    lstatSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
     readlinkSync,
     realpathSync,
+    renameSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -336,6 +338,126 @@ suite("Directory path caching", () => {
         assert.strictEqual(which(root), "second");
         filesystem._setPerformance({ cacheDirectoryPaths: true });
         assert.strictEqual(which(root), "second");
+    });
+
+    test.skipIf(isWindows)("a preopen cannot swap its own directory for a symlink", () => {
+        const base = createDirectory();
+        const directory = join(base, "preopen");
+        mkdirSync(directory);
+        const root = filesystem._createPreopenDescriptor(directory, {
+            ...CACHED,
+            enableMutateDirectory: true,
+        }) as unknown as Descriptor;
+
+        // `nested` would be the sibling of the preopen, if the symlink took its place.
+        assert.strictEqual(
+            thrownBy(() => root.removeDirectoryAt("./.")),
+            "invalid",
+        );
+        assert.strictEqual(
+            thrownBy(() => root.symlinkAt("nested", "./.")),
+            "exist",
+        );
+        assert.isTrue(lstatSync(directory).isDirectory());
+        assert.strictEqual(
+            thrownBy(() => root.statAt({}, "inner.txt")),
+            "no-entry",
+        );
+    });
+
+    /**
+     * Create a preopen with a cached path for a directory holding `file.txt`, and use it once.
+     *
+     * @returns the preopen and its host path
+     */
+    function createUsedPreopen(): [Descriptor, string] {
+        const directory = join(createDirectory(), "preopen");
+        mkdirSync(directory);
+        writeFileSync(join(directory, "file.txt"), CONTENTS);
+        const root = filesystem._createPreopenDescriptor(directory, {
+            ...CACHED,
+            enableMutateDirectory: true,
+        }) as unknown as Descriptor;
+        assert.strictEqual(root.statAt({}, "file.txt").type, "regular-file");
+        return [root, directory];
+    }
+
+    /**
+     * Assert that a preopen refuses to resolve paths, for reading or for writing.
+     *
+     * @param root - the preopen
+     */
+    function assertRefused(root: Descriptor) {
+        const denied = (call: () => unknown) => assert.strictEqual(thrownBy(call), "not-permitted");
+        denied(() => root.openAt({}, "file.txt", {}, { read: true }));
+        denied(() => root.openAt({}, "created.txt", { create: true }, { write: true }));
+        denied(() => root.statAt({}, "file.txt"));
+        denied(() => root.createDirectoryAt("created-dir"));
+        denied(() => root.removeDirectoryAt("nested"));
+        denied(() => root.unlinkFileAt("file.txt"));
+        denied(() => root.renameAt("file.txt", root, "renamed.txt"));
+        denied(() => root.linkAt({}, "file.txt", root, "linked.txt"));
+        denied(() => root.symlinkAt("file.txt", "new-link.txt"));
+    }
+
+    test.skipIf(isWindows)("a cached preopen path that became a symlink is refused", () => {
+        const outside = createDirectory();
+        const [root, directory] = createUsedPreopen();
+
+        // Nothing in the shim allows this swap, another process could still make it.
+        rmSync(directory, { recursive: true });
+        symlinkSync(outside, directory);
+
+        assertRefused(root);
+        assert.deepStrictEqual(readdirSync(outside).sort(), ["file.txt", "link.txt", "nested"]);
+    });
+
+    test("a cached preopen path that names another directory is refused", () => {
+        const [root, directory] = createUsedPreopen();
+
+        // The first directory lives on, so that its inode number is not used again.
+        const replacement = createDirectory();
+        renameSync(directory, join(replacement, "moved"));
+        renameSync(replacement, directory);
+
+        assertRefused(root);
+        assert.isTrue(existsSync(join(directory, "file.txt")));
+        assert.isFalse(existsSync(join(directory, "created.txt")));
+        assert.isFalse(existsSync(join(directory, "created-dir")));
+
+        // The first directory is the preopen again once it is back at the path.
+        renameSync(directory, `${directory}-second`);
+        renameSync(join(`${directory}-second`, "moved"), directory);
+        assert.strictEqual(root.statAt({}, "file.txt").size, BigInt(CONTENTS.length));
+    });
+
+    test.skipIf(isWindows)("a preopen swapped for a symlink through another is refused", () => {
+        const base = createDirectory();
+        mkdirSync(join(base, "outer", "inner"), { recursive: true });
+        const options = { ...CACHED, enableMutateDirectory: true };
+        const outer = filesystem._createPreopenDescriptor(
+            join(base, "outer"),
+            options,
+        ) as unknown as Descriptor;
+        const inner = filesystem._createPreopenDescriptor(
+            join(base, "outer", "inner"),
+            options,
+        ) as unknown as Descriptor;
+        assert.strictEqual(inner.statAt({}, ".").type, "directory");
+
+        // `nested` is a sibling of the outer preopen.
+        outer.removeDirectoryAt("inner");
+        outer.symlinkAt("../nested", "inner");
+
+        assert.strictEqual(
+            thrownBy(() => inner.openAt({}, "inner.txt", {}, { read: true })),
+            "not-permitted",
+        );
+        assert.strictEqual(
+            thrownBy(() => inner.createDirectoryAt("created-dir")),
+            "not-permitted",
+        );
+        assert.isFalse(existsSync(join(base, "nested", "created-dir")));
     });
 
     test("an opened directory resolves paths with the option of its preopen", () => {
