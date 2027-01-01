@@ -60,7 +60,13 @@ function filledBuffer(): ArrayBuffer {
 }
 
 describe.concurrent('lowering lists of numbers', () => {
-    let transpiled: Promise<{ instantiate: Function; load: (name: string) => Promise<WebAssembly.Module> }>;
+    /** Compiles one of the core modules that the transpiled component names. */
+    type Load = (name: string) => Promise<WebAssembly.Module>;
+
+    /** The `instantiate` export of the transpiled component. */
+    type Instantiate = (load: Load, imports: { words: { default: () => unknown } }) => Promise<Guest>;
+
+    let transpiled: Promise<{ instantiate: Instantiate; load: Load }>;
 
     async function transpile() {
         const { files } = await transpileBytes(await parse(COMPONENT), {
