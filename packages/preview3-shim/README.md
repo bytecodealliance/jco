@@ -104,6 +104,11 @@ descriptor flag: a directory opened without it can still be modified, and
 directory read-only and then create, rename or remove entries through it, as
 POSIX allows, and enforcing the flag makes those calls fail.
 
+> [!NOTE]
+> This is a known gap: `wasi:filesystem` requires such operations to fail with
+> `read-only`, and by default they succeed. Enforcement is left opt-in for
+> compatibility with those guests.
+
 Do not rely on a directory descriptor opened without `mutate-directory` being
 read-only, ex: when one component hands it to another, unless enforcement is
 enabled:
