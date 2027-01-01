@@ -26,8 +26,9 @@
   Use a nonempty, lowercase-starting imperative subject without a trailing period.
 - Separate bodies and footers from preceding text with a blank line. Wrap both
   at 100 characters; body line length is a warning, footer line length is an error.
-- Mark breaking changes only with a `BREAKING CHANGE:` footer; do not use `!`
-  in the commit title.
+- Mark breaking changes with a `!` before the colon of the commit title, a
+  `BREAKING CHANGE:` footer, or both. Prefer to include the footer: release notes
+  show its text, so use it to say what breaks and how to migrate.
 - Never invent scopes such as a platform or OS name (e.g. `ci(windows): ...` fails
   `scope-enum`). If no listed scope fits, omit the scope (e.g. `ci: ...`).
 - Before pushing, check every commit on the branch with

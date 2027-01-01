@@ -195,5 +195,16 @@ chore(jco): update componentize-js dependency to X.X.X
 feat(ci): add commitlint to actions workflows
 ```
 
+Mark a breaking change with a `!` before the colon of the title, a `BREAKING CHANGE:` footer, or both:
+
+```
+feat(jco)!: remove the X option
+
+BREAKING CHANGE: the X option is gone, use Y instead.
+```
+
+Either form lists the commit under "Breaking Changes" at the top of the release notes. The text of
+the footer is shown there too, so use it to explain what breaks and how to migrate.
+
 [!NOTE]: #
 [!WARNING]: #
