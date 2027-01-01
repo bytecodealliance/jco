@@ -1,5 +1,5 @@
 // @bytecodealliance/jco-cm-runtime@0.0.5
-// generated from commit 8933f7a43e3e86185cbbbca661f03d47292ea902
+// generated from commit 371f13a19a66632d157bda3b384dd536c1fdbe04
 //#region runtime/runtime.js
 /** Experimental JavaScript Component Model runtime contract, independent of package version. */
 const CM_RUNTIME_API_VERSION = 1;
@@ -8434,6 +8434,7 @@ function liftFlatStream(_context, meta) {
 			readFn: (opts) => {
 				return streamEnd.read(opts);
 			},
+			nextReadCount: streamEnd.nextReadCount(),
 			dropFn: () => {
 				return streamEnd.drop({ allowPendingEvent: true });
 			}
@@ -10332,6 +10333,8 @@ function initializeHostFutureClass(_context) {
 
 //#endregion
 //#region runtime/intrinsics/stream/end.js
+/** The most bytes one step of iterating a stream of bytes reads. */
+const NEXT_READ_COUNT = 65536;
 /**
 * Everything both ends of a stream share: table identity, copy state, the buffer
 * pending for the peer, and the copy, cancel and drop protocol.
@@ -10430,6 +10433,10 @@ function initializeStreamEndClass(_context) {
 		}
 		getElemMeta() {
 			return { ...this.#elemMeta };
+		}
+		/** The count one step of iterating the stream reads: more than one only for bytes, which a read gives as one chunk. */
+		nextReadCount() {
+			return this.#elemMeta.typedArray === Uint8Array ? NEXT_READ_COUNT : 1;
 		}
 		/** The length rejected by the last copy, cleared by reading it. */
 		takeRejectedLength() {
@@ -10803,6 +10810,7 @@ function defineBaseStream() {
 		#isWritable;
 		#writeFn;
 		#readFn;
+		#nextReadCount;
 		#dropFn;
 		constructor(context, args) {
 			DEBUG: debugLog("[Stream#constructor()] args", args);
@@ -10817,6 +10825,7 @@ function defineBaseStream() {
 			this.#writeFn = args.writeFn;
 			if (this.#isReadable && args.readFn === void 0) throw new TypeError("missing read fn");
 			this.#readFn = args.readFn;
+			this.#nextReadCount = args.nextReadCount;
 			this.#dropFn = args.dropFn;
 		}
 		async return() {
@@ -10825,7 +10834,7 @@ function defineBaseStream() {
 		}
 		async next() {
 			DEBUG: debugLog("[Stream#next()]");
-			return this.read();
+			return this.read(this.#nextReadCount);
 		}
 		async read(opts) {
 			DEBUG: debugLog("[Stream#read()]", { opts });
@@ -10917,6 +10926,7 @@ function defineHostStream() {
 				readFn: async (opts) => {
 					return await streamEnd.read(opts);
 				},
+				nextReadCount: streamEnd.nextReadCount(),
 				writeFn: async (v) => {
 					await streamEnd.write(v);
 				},

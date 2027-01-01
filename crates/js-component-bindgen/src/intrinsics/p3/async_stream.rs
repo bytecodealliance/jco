@@ -1572,6 +1572,10 @@ impl AsyncStreamIntrinsic {
 
                         getElemMeta() {{ return {{...this.#elemMeta}}; }}
 
+                        // The count one step of iterating the stream reads: more than one
+                        // only for bytes, which a read gives as one chunk.
+                        nextReadCount() {{ return this.#elemMeta.typedArray === Uint8Array ? 65536 : 1; }}
+
                         {type_getter_impl}
 
                         isDoneState() {{ return this.getCopyState() === {stream_end_class}.CopyState.DONE; }}
@@ -1841,6 +1845,7 @@ impl AsyncStreamIntrinsic {
                                 readFn: async (opts) => {{
                                     return await streamEnd.read(opts);
                                 }},
+                                nextReadCount: streamEnd.nextReadCount(),
                                 writeFn: async (v) => {{
                                     await streamEnd.write(v);
                                 }},
@@ -2001,6 +2006,7 @@ impl AsyncStreamIntrinsic {
                         #isWritable;
                         #writeFn;
                         #readFn;
+                        #nextReadCount;
                         #dropFn;
 
                         constructor(args) {{
@@ -2020,6 +2026,7 @@ impl AsyncStreamIntrinsic {
 
                             if (this.#isReadable && args.readFn === undefined) {{ throw new TypeError("missing read fn"); }}
                             this.#readFn = args.readFn;
+                            this.#nextReadCount = args.nextReadCount;
 
                             this.#dropFn = args.dropFn;
                         }}
@@ -2033,7 +2040,7 @@ impl AsyncStreamIntrinsic {
 
                         async next() {{
                             {debug_log_fn}('[{external_stream_class_name}#next()]');
-                            return this.read();
+                            return this.read(this.#nextReadCount);
                         }}
 
                         async read(opts) {{
