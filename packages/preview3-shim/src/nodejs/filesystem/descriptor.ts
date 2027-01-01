@@ -34,6 +34,10 @@ export interface NodeFilesystemOptions {
  * `mutate-directory`. Enforcing it by default breaks guests that omit the flag on
  * directories they modify, ex: those opening a directory with `O_RDONLY` before
  * calling `mkdirat` or `unlinkat` on it
+ *
+ * NOTE: this is a known gap. `wasi:filesystem` requires these operations to fail
+ * with `read-only` on a directory opened without the flag, and by default they
+ * succeed here. Enforcement is left opt-in for compatibility with such guests
  */
 const DEFAULT_ENABLE_MUTATE_DIRECTORY = false;
 
