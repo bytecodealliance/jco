@@ -3214,7 +3214,7 @@ mod tests {
         assert!(!source.contains("function rscTableRemove(table, handle)"));
         assert!(source.contains("const { rep, own } = rscTableGet(fromTable, handle);"));
         assert!(!source.contains("if (!own) rscTableRemove(fromTable, handle);"));
-        assert!(source.contains("fromTable[handle * 2]++;"));
+        assert!(source.contains("fromTable[handle * 2] += own ? 1 : 2 ** 32;"));
         assert!(source.contains("borrowTask.addResourceLender(fromTable, handle);"));
         assert!(source.contains("borrowTask?.resourceScopeId() ?? SCOPE_ID"));
         assert!(source.contains("borrowTask.addBorrowedHandle();"));
@@ -3233,6 +3233,9 @@ mod tests {
         assert!(source.contains(
             "throw new WebAssemblyRuntimeError('cannot remove owned resource while borrowed');"
         ));
+        assert!(source.contains(
+            "throw new WebAssemblyRuntimeError('cannot remove borrow handle while lent');"
+        ));
     }
 
     #[test]
@@ -3248,7 +3251,7 @@ mod tests {
         assert!(source.contains(
             "throw new WebAssemblyRuntimeError('borrow handles still remain at the end of the call');"
         ));
-        assert!(source.contains("table[idx] = lendCount - 1;"));
+        assert!(source.contains("table[idx] = lends - unit;"));
         assert!(source.contains("RESOURCE_SCOPE_TASKS.delete(this.#resourceScopeId);"));
     }
 

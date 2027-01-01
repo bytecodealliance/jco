@@ -1581,6 +1581,11 @@ impl AsyncTaskIntrinsic {
                 ));
                 let resource_scope_tasks = render_args
                     .require_intrinsic(Intrinsic::Resource(ResourceIntrinsic::ResourceScopeTasks));
+                let own_flag = render_args.require_intrinsic(Intrinsic::Resource(
+                    ResourceIntrinsic::ResourceTableOwnFlag,
+                ));
+                let table_flag = render_args
+                    .require_intrinsic(Intrinsic::Resource(ResourceIntrinsic::ResourceTableFlag));
                 let runtime_error_class =
                     render_args.require_intrinsic(Intrinsic::WebAssemblyRuntimeError);
 
@@ -1813,11 +1818,14 @@ impl AsyncTaskIntrinsic {
                             }}
                             for (const {{ table, handle }} of this.#resourceLenders) {{
                                 const idx = handle * 2;
-                                const lendCount = table[idx];
-                                if (!Number.isInteger(lendCount) || lendCount <= 0 || lendCount >= 2**30) {{
+                                const unit = table[idx + 1] < {own_flag} ? 2 ** 32 : 1;
+                                const lends = table[idx];
+                                // The low 32 bits are the task scope of a borrow handle, or the lends of an
+                                // own handle. Bit 30 marks a freed entry in either.
+                                if (!Number.isInteger(lends) || lends < unit || (lends & {table_flag}) !== 0) {{
                                     throw new Error('invalid resource lender state at scope exit');
                                 }}
-                                table[idx] = lendCount - 1;
+                                table[idx] = lends - unit;
                             }}
                             this.#resourceLenders = [];
                             this.#resourceScopeExited = true;
@@ -3394,15 +3402,14 @@ impl AsyncTaskIntrinsic {
                             throw new Error('unrecognized internal Subtask state [' + this.#state + ']');
                         }}
 
-                        // Keep an own handle alive until the resolution of the subtask is delivered.
+                        // Keep a handle alive until the resolution of the subtask is delivered.
                         addLender(table, handle) {{
                             {debug_log_fn}('[{subtask_class}#addLender()] args', {{ handle }});
                             if (this.#lenders === null || this.isResolved()) {{
                                 throw new Error('subtask has no lenders or has already been resolved');
                             }}
-                            // The scope slot of a borrow handle holds its task scope, not a lend count.
-                            if (table[handle * 2 + 1] < {own_flag}) {{ return; }}
-                            table[handle * 2]++;
+                            // A borrow handle counts lends above the task scope in the same slot.
+                            table[handle * 2] += table[handle * 2 + 1] < {own_flag} ? 2 ** 32 : 1;
                             this.#lenders.push({{ table, handle }});
                         }}
 
@@ -3422,7 +3429,7 @@ impl AsyncTaskIntrinsic {
                             }}
 
                             for (const {{ table, handle }} of this.#lenders) {{
-                                table[handle * 2]--;
+                                table[handle * 2] -= table[handle * 2 + 1] < {own_flag} ? 2 ** 32 : 1;
                             }}
 
                             this.#lenders = null;

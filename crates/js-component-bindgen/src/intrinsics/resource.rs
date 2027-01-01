@@ -38,7 +38,8 @@ pub enum ResourceIntrinsic {
     ///
     /// Data entry pairs consist of a first u30 scope entry and a second rep entry. The field
     /// is only called the scope for interface shape consistency, but is actually used for the
-    /// ref count for own handles and the scope id for borrow handles. Bit 30 is never set for
+    /// ref count for own handles and the scope id for borrow handles. A borrow handle counts
+    /// its own lends above the low 32 bits, in units of 2 ** 32. Bit 30 is never set for
     /// this first entry to distinguish the pair from the free list.
     ///
     /// The second item in the pair is the rep for the resource, as an unsigned 32-bit value,
@@ -332,7 +333,8 @@ impl ResourceIntrinsic {
             Self::ResourceTableEnsureBorrowDrop => output.push_str(
                 "
                 function rscTableEnsureBorrowDrop(table, handle, scope) {
-                    if (table[handle * 2] === scope) {
+                    // Compare the task scope alone, without the lends counted above it.
+                    if ((table[handle * 2] | 0) === scope) {
                         throw new TypeError('Resource borrow was not dropped at end of call');
                     }
                 }
@@ -369,6 +371,9 @@ impl ResourceIntrinsic {
                     }}
                     if (own && scope !== 0) {{
                         throw new {runtime_error}('cannot remove owned resource while borrowed');
+                    }}
+                    if (!own && scope >= 2 ** 32) {{
+                        throw new {runtime_error}('cannot remove borrow handle while lent');
                     }}
                     const borrowTask = own ? undefined : {resource_scope_tasks}.get(scope);
                     // Mark the slot freed and give its index back to the instance's space.
@@ -424,8 +429,8 @@ impl ResourceIntrinsic {
                             ? {get_current_task}componentIdx, currentTaskMeta.taskID)?.task
                             : undefined;
 
-                        if (borrowTask && own) {{
-                            fromTable[handle * 2]++;
+                        if (borrowTask) {{
+                            fromTable[handle * 2] += own ? 1 : 2 ** 32;
                             borrowTask.addResourceLender(fromTable, handle);
                         }}
 

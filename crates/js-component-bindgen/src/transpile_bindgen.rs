@@ -4473,15 +4473,14 @@ impl<'a> Instantiator<'a, '_> {
                         function trampoline{i}(handle, fromTid) {{
                             const fromTable = {tables}[fromTid];
                             const {{ rep, own }} = {table_get};
-                            if (own) {{
-                                const meta = {current_meta};
-                                const task = meta && {current_task}?.task;
-                                if (!task) {{
-                                    throw new {runtime_error}('missing resource borrow task');
-                                }}
-                                fromTable[handle * 2]++;
-                                task.addResourceLender(fromTable, handle);
+                            const meta = {current_meta};
+                            const task = meta && {current_task}?.task;
+                            if (!task) {{
+                                throw new {runtime_error}('missing resource borrow task');
                             }}
+                            // A borrow handle counts lends above the task scope in the same slot.
+                            fromTable[handle * 2] += own ? 1 : 2 ** 32;
+                            task.addResourceLender(fromTable, handle);
                             return rep;
                         }}
                     "#
