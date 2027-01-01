@@ -24,6 +24,7 @@ function defineBaseStream() {
         #isWritable: boolean;
         #writeFn: ExternalStreamOptions['writeFn'];
         #readFn: ExternalStreamOptions['readFn'];
+        #nextReadCount: ExternalStreamOptions['nextReadCount'];
         #dropFn: ExternalStreamOptions['dropFn'];
 
         constructor(context: ExternalStreamClassContext, args: ExternalStreamOptions) {
@@ -54,6 +55,7 @@ function defineBaseStream() {
                 throw new TypeError('missing read fn');
             }
             this.#readFn = args.readFn;
+            this.#nextReadCount = args.nextReadCount;
 
             this.#dropFn = args.dropFn;
         }
@@ -65,7 +67,7 @@ function defineBaseStream() {
 
         async next() {
             DEBUG: debugLog('[Stream#next()]');
-            return this.read();
+            return this.read(this.#nextReadCount);
         }
 
         async read(opts?: number | StreamReadOptions) {

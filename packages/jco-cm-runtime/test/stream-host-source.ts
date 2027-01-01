@@ -354,4 +354,28 @@ suite.concurrent('host reads of a stream lowered from the host', () => {
         expect(source.calls).toEqual(['next', 'return']);
         expect(s.read.isDropped()).toBe(true);
     });
+
+    test('iterating a lifted stream of bytes gives chunks, and of other values one at a time', async () => {
+        const lift = (s: ReturnType<typeof createLowered>) =>
+            new s.Stream({
+                globalRep: s.read.globalStreamMapRep()!,
+                isReadable: true,
+                isWritable: false,
+                readFn: (options) => s.read.read(options),
+                nextReadCount: s.read.nextReadCount(),
+                dropFn: () => s.read.drop({ allowPendingEvent: true }),
+            });
+
+        const ofBytes = lift(createLowered(asyncSource(chunk(new Uint8Array([1, 2, 3])), chunk([4])), bytes));
+        expect(await ofBytes.next()).toEqual({ value: new Uint8Array([1, 2, 3]), done: false });
+        expect(await ofBytes.next()).toEqual({ value: new Uint8Array([4]), done: false });
+        expect(await ofBytes.next()).toEqual(done);
+
+        const ofScalars = lift(createLowered(asyncSource(chunk([1, 2]))));
+        expect(await ofScalars.next()).toEqual({ value: 1, done: false });
+        expect(await ofScalars.next()).toEqual({ value: 2, done: false });
+        // A read without a count still reads one value.
+        const single = lift(createLowered(asyncSource(chunk(new Uint8Array([1, 2]))), bytes));
+        expect(await single.read()).toEqual({ value: new Uint8Array([1]), done: false });
+    });
 });
