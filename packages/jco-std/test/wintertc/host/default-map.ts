@@ -6,8 +6,14 @@
  * The other tests map the interface to the host's source themselves, so that they run with any
  * jco. This one needs the workspace's jco and this package built (`pnpm run build:ts`), since the
  * map names the built host; without them it is skipped, or fails under `WINTERTC_REQUIRE_TOOLS`.
+ *
+ * `jco run` resolves the name in the jco-std that jco itself depends on, which is a published
+ * release and may be older than the host. So the run gets a directory in which the name is
+ * already this package: what it will find once jco depends on a release that has the host.
  */
 import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -47,7 +53,16 @@ test.skipIf(reason !== null)(
   async () => {
     const built = await buildTestComponent(FIXTURE);
     expect(built.hosted).toEqual(["crypto"]);
-    const outcome = await runTestComponent(built, { defaultHostMap: true });
+    const jcoDir = await mkdtemp(join(tmpdir(), "wintertc-default-map-"));
+    let outcome;
+    try {
+      const scope = join(jcoDir, "node_modules", "@bytecodealliance");
+      await mkdir(scope, { recursive: true });
+      await symlink(PACKAGE_DIR as string, join(scope, "jco-std"), "dir");
+      outcome = await runTestComponent(built, { defaultHostMap: true, jcoDir });
+    } finally {
+      await rm(jcoDir, { recursive: true, force: true });
+    }
     expect(outcome.stderr).toBe("");
     expect(outcome.finished).toBe(true);
     expect(outcome.reports.map((report) => [report.name, report.state])).toEqual([

@@ -141,6 +141,8 @@ export interface RunOptions {
    * instead of mapping them to this package's sources.
    */
   defaultHostMap?: boolean;
+  /** Where `jco run` keeps what it transpiles the component to, and resolves its imports from. */
+  jcoDir?: string;
 }
 
 /**
@@ -564,7 +566,10 @@ export async function runTestComponent(
     );
   } else {
     const mapped = options.defaultHostMap ? [] : built.hosted;
-    const [command, args] = nodeHostCommand(built.composed, mapped) as [string, string[]];
+    const [command, args] = nodeHostCommand(built.composed, mapped, [], options.jcoDir) as [
+      string,
+      string[],
+    ];
     result = await runProcess(command, args, timeout, options.onOutput, {
       ...process.env,
       ...options.env,

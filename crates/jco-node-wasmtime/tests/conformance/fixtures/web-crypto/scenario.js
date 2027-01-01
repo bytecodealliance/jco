@@ -20,7 +20,8 @@ export function failure(error) {
 function attempt(operation) {
     try {
         const value = operation();
-        return value instanceof Uint8Array ? hex(value) : value;
+        // Not `instanceof`: a guest's bindings may make their arrays in another realm.
+        return ArrayBuffer.isView(value) ? hex(value) : value;
     } catch (error) {
         return failure(error);
     }
