@@ -86,6 +86,14 @@ directory must request the WASI
 for writing. Without that flag, mutation attempts through the directory handle
 fail with `read-only`; the handle can still be used for reads.
 
+> [!NOTE]
+> Leaving the option off is a known gap: `wasi:filesystem` requires mutations through a directory
+> opened without `mutate-directory` to fail with `read-only`, and by default they succeed.
+> Enforcement is opt-in for compatibility with guests that omit the flag.
+>
+> The Node Preview 3 shim behaves the same way and takes the same option,
+> see its [README](https://github.com/bytecodealliance/jco/tree/main/packages/preview3-shim#directory-mutation-nodejs).
+
 Rust-based guests may also send `mutate-directory` when opening regular files.
 With the option enabled, the shim accepts these requests and removes that directory-only flag from the
 returned file's flags. File writes still require `write` and a parent directory
