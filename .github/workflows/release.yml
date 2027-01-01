@@ -741,16 +741,30 @@ jobs:
 
       - name: Create GH release
         if: ${{ github.ref_type == 'tag' }}
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
-        with:
-          token: ${{ secrets.RELEASE_PAT || github.token }}
-          prerelease: ${{ needs.meta.outputs.is-prerelease == 'true' }}
-          tag_name: ${{ needs.meta.outputs.next-release-tag }}
-          generate_release_notes: false
-          body_path: ${{ needs.meta.outputs.project-dir }}/CHANGELOG.latest
-          make_latest: ${{ needs.meta.outputs.project == 'jco' && github.ref_type == 'tag' && needs.meta.outputs.is-prerelease == 'false' }}
-          files: |
-            ./gh-artifacts/*
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT || github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.meta.outputs.next-release-tag }}
+          NOTES_PATH: ${{ needs.meta.outputs.project-dir }}/CHANGELOG.latest
+          IS_PRERELEASE: ${{ needs.meta.outputs.is-prerelease == 'true' }}
+          MAKE_LATEST: ${{ needs.meta.outputs.project == 'jco' && github.ref_type == 'tag' && needs.meta.outputs.is-prerelease == 'false' }}
+        run: |
+          # NOTE: a re-run updates the release an earlier attempt created
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" \
+              --verify-tag \
+              --notes-file "$NOTES_PATH" \
+              --prerelease="$IS_PRERELEASE" \
+              --latest="$MAKE_LATEST"
+            gh release upload "$RELEASE_TAG" ./gh-artifacts/* --clobber
+          else
+            gh release create "$RELEASE_TAG" ./gh-artifacts/* \
+              --verify-tag \
+              --title "$RELEASE_TAG" \
+              --notes-file "$NOTES_PATH" \
+              --prerelease="$IS_PRERELEASE" \
+              --latest="$MAKE_LATEST"
+          fi
 
       - name: Install NPM packages
         run: |
