@@ -200,7 +200,9 @@ suite.skipIf(!hasJspi)('stopping an instance closes its streams and futures', ()
         for (let i = 0; i < 3; i++) {
             const { value, done } = await stream.next();
             assert.isFalse(done);
-            assert.deepStrictEqual([...value], [7]);
+            // A step takes what the guest wrote so far, which can be more than one write.
+            assert.isAbove(value.length, 0);
+            assert.isTrue(value.every((byte) => byte === 7));
         }
         instance._util.stop();
         const ended = ticks;
