@@ -41,7 +41,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "coal";
-            window.path_to_searchindex_js = "searchindex-a57bc2e3.js";
+            window.path_to_searchindex_js = "searchindex-077d8fe9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-ac470f22.js"></script>
@@ -766,6 +766,7 @@ and exports the component exports.</p>
 <ul>
 <li><a href="#usage">Usage</a></li>
 <li><a href="#options">Options</a></li>
+<li><a href="#compressed-core-modules">Compressed core modules</a></li>
 <li><a href="#browser-support">Browser Support</a></li>
 <li><a href="#transpilation-semantics">Transpilation Semantics</a></li>
 <li><a href="#wasi-proposals">WASI Proposals</a></li>
@@ -813,6 +814,9 @@ which may change even in a patch release. See the
 </li>
 <li>
 <p><code>--base64-cutoff=&lt;number&gt;</code>: Sets the maximum number of bytes for inlining Wasm files into the JS using base64 encoding. Set to zero to disable base64 inlining entirely.</p>
+</li>
+<li>
+<p><code>--core-compression-cutoff=&lt;number&gt;</code>: Compresses core Wasm files of at least this many bytes with gzip when they are written as separate files. Set to zero (the default) to disable compression. Base64-inlined modules stay uncompressed. See <a href="#compressed-core-modules">Compressed core modules</a>.</p>
 </li>
 <li>
 <p><code>--no-wasi-shim</code>: Disable the WASI shim mapping to <code>@bytecodealliance/preview2-shim</code>.</p>
@@ -896,6 +900,19 @@ According to the <a href="https://webassembly.org/features/">WebAssembly feature
 Chrome 120, Firefox 125, Node.js 22 and Deno 1.38 do, and Safari is not listed.
 Output transpiled with the flag fails to compile on an engine without the feature.
 Components that are not composed of others have no adapter, and the flag changes nothing for them.</p>
+<h2 id="compressed-core-modules"><a class="header" href="#compressed-core-modules">Compressed core modules</a></h2>
+<p>Large core Wasm modules can exceed the file size limit of a static host. Gzip makes these files much smaller.</p>
+<pre><code>jco transpile component.wasm -o out --core-compression-cutoff 1000000
+</code></pre>
+<p>Jco writes each core module of at least 1000000 bytes as <code>&lt;name&gt;.coreN.wasm.gz</code>. The generated code fetches the file, decompresses it, and compiles it as a stream.</p>
+<ul>
+<li>The option applies only to core modules that jco writes as separate files. It does not change modules that <code>--base64-cutoff</code> inlines.</li>
+<li>With <code>--instantiation</code>, jco gives <code>getCoreModule</code> the <code>.gz</code> file name. The loader that you provide must decompress the file.</li>
+<li>In Node.js, the generated code uses <code>node:zlib</code>. In browsers, it uses <code>DecompressionStream('gzip')</code>, which needs Chrome 80, Firefox 113, Safari 16.4, or later.</li>
+<li>The generated loader reads the first bytes of the file to find the format. It decompresses gzip files and compiles other bytes as they are. Use this to serve files that the host already decoded through <code>Content-Encoding</code>.</li>
+<li>Gzip is the only format that jco writes. The loader also decodes zstd files where the runtime supports them, through <code>DecompressionStream('zstd')</code> or <code>node:zlib</code>. Elsewhere, it throws an error that names the unsupported format.</li>
+<li>Jco does not read compressed input components.</li>
+</ul>
 <h2 id="browser-support"><a class="header" href="#browser-support">Browser Support</a></h2>
 <p>Jco itself can be used in the browser, which provides the simpler Jco API that is just exactly the same
 as the internal <a href="https://github.com/bytecodealliance/jco/blob/main/crates/js-component-bindgen-component/wit/js-component-bindgen.wit">Jco component</a> Jco uses to self-host.</p>
