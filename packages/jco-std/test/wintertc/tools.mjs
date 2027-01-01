@@ -71,3 +71,44 @@ export function hasCommand(command) {
     return false;
   }
 }
+
+/**
+ * The `jco:wintertc` interfaces that a host provides, rather than a Rust component, with jco-std's
+ * Node.js implementations of them.
+ *
+ * @type {Record<string, string>}
+ */
+export const HOST_MODULES = {
+  crypto: join(PACKAGE_DIR, "src", "wintertc", "host", "node", "crypto.ts"),
+};
+
+/**
+ * The command that runs a component in Node.js with `jco run`, with jco-std's implementations of
+ * the `jco:wintertc` interfaces it needs from its host. `jco run` gives the component this
+ * process's environment.
+ *
+ * @param {string} component - The component file.
+ * @param {string[]} hosted - The interfaces (keys of `HOST_MODULES`).
+ * @param {string[]} [args] - Arguments for the component.
+ * @param {string} [dir] - Where `jco run` keeps what it transpiles the component to, so that
+ *   `nodeHostRerunCommand` can run it again; by default a temporary directory it removes.
+ * @returns {[string, string[]]} The program and its arguments.
+ */
+export function nodeHostCommand(component, hosted, args = [], dir = undefined) {
+  const maps = hosted.map((name) => `jco:wintertc/${name}@0.1.0=${HOST_MODULES[name]}`);
+  const keep = dir === undefined ? [] : ["--jco-dir", dir];
+  return [process.execPath, [findJco(), "run", component, ...args, ...keep, "--jco-map", ...maps]];
+}
+
+/**
+ * The command that runs a component again from the directory `nodeHostCommand` had `jco run` keep,
+ * without transpiling it again.
+ *
+ * @param {string} dir - The directory.
+ * @param {string[]} [args] - Arguments for the component.
+ * @returns {[string, string[]]} The program and its arguments.
+ */
+export function nodeHostRerunCommand(dir, args = []) {
+  // The entry module `jco run` writes next to the transpiled component.
+  return [process.execPath, [join(dir, "_run.js"), ...args]];
+}

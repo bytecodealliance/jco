@@ -1,5 +1,5 @@
 /**
- * Tests for `SubtleCrypto` and `CryptoKey` over the `jco:wintertc/crypto` component: known-answer
+ * Tests for `SubtleCrypto` and `CryptoKey` over `jco:wintertc/crypto`, as a host provides it: known-answer
  * vectors from the NIST and RFC test suites, and fixed keys, signatures and outputs made with
  * Node's own `crypto.subtle`, so that keys and results are checked to match another implementation.
  */
@@ -520,16 +520,18 @@ describe("AES-GCM", () => {
     });
   }
 
-  test("other IV lengths are rejected", async () => {
-    const key = await subtle.generateKey({ name: "AES-GCM", length: 128 }, false, ["encrypt"]);
-    for (const [ivLength, error] of [
-      [0, "OperationError"],
-      [8, "NotSupportedError"],
-      [60, "NotSupportedError"],
-    ] as const) {
+  test("other IV lengths", async () => {
+    const key = await subtle.generateKey({ name: "AES-GCM", length: 128 }, false, [
+      "encrypt",
+      "decrypt",
+    ]);
+    for (const ivLength of [8, 60]) {
       const params = { name: "AES-GCM", iv: new Uint8Array(ivLength) };
-      await rejectsWith(subtle.encrypt(params, key, utf8("x")), error);
+      const ciphertext = await subtle.encrypt(params, key, utf8("x"));
+      expect(toHex(await subtle.decrypt(params, key, ciphertext))).toBe(toHex(utf8("x")));
     }
+    const empty = { name: "AES-GCM", iv: new Uint8Array(0) };
+    await rejectsWith(subtle.encrypt(empty, key, utf8("x")), "OperationError");
   });
 
   test("failures", async () => {
@@ -748,22 +750,32 @@ describe("ECDSA", () => {
     });
   }
 
-  test("RFC 6979 A.2.5: P-256 with SHA-256 signs deterministically", async () => {
-    const jwk: JsonWebKey = {
+  test("RFC 6979 A.2.5: the P-256 key and its SHA-256 signature", async () => {
+    const publicJwk: JsonWebKey = {
       kty: "EC",
       crv: "P-256",
-      d: b64url(hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")),
       x: b64url(hex("60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6")),
       y: b64url(hex("7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299")),
     };
-    const key = await subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, [
-      "sign",
-    ]);
-    const signature = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8("sample"));
-    expect(toHex(signature)).toBe(
+    const privateJwk: JsonWebKey = {
+      ...publicJwk,
+      d: b64url(hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")),
+    };
+    const curve = { name: "ECDSA", namedCurve: "P-256" };
+    const algorithm = { name: "ECDSA", hash: "SHA-256" };
+    const publicKey = await subtle.importKey("jwk", publicJwk, curve, true, ["verify"]);
+    const known = hex(
       "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716" +
         "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
     );
+    expect(await subtle.verify(algorithm, publicKey, known, utf8("sample"))).toBe(true);
+    expect(await subtle.verify(algorithm, publicKey, known, utf8("simple"))).toBe(false);
+
+    // The host may choose its nonces, so a new signature is only checked against the key.
+    const privateKey = await subtle.importKey("jwk", privateJwk, curve, false, ["sign"]);
+    const signature = await subtle.sign(algorithm, privateKey, utf8("sample"));
+    expect(signature.byteLength).toBe(64);
+    expect(await subtle.verify(algorithm, publicKey, signature, utf8("sample"))).toBe(true);
   });
 
   test("import checks", async () => {

@@ -1,15 +1,20 @@
 /**
- * Builds a unit test file into a WASI 0.3 component, runs it under wasmtime and registers its
- * results as vitest tests.
+ * Builds a unit test file into a WASI 0.3 component, runs it and registers its results as vitest
+ * tests.
  *
  * Build, per test file:
  *
  * 1. bundle the file with Rolldown into one ES module, with `vitest` aliased to the in-component
  *    harness (`harness/vitest.ts`) and the harness's `wasi:cli/run` export (`harness/main.ts`)
  *    added; `wasi:*` and `jco:*` imports stay external;
- * 2. `jco componentize --backend quickjs` it against `wit/world.wit`;
+ * 2. `jco componentize --backend quickjs` it against a world of `wit/world.wit`: `unit`, or
+ *    `unit-crypto` if the bundle imports `jco:wintertc/crypto`;
  * 3. `wac plug` the Rust components (`wasm/wintertc-*.wasm`) for the `jco:wintertc` interfaces
- *    the component imports.
+ *    the component imports and a Rust component implements.
+ *
+ * The component runs under wasmtime, unless it imports a `jco:wintertc` interface that only a host
+ * provides (`crypto`): then it runs in Node.js with `jco run`, which maps that import to jco-std's
+ * Node.js implementation (`src/wintertc/host/node/`).
  *
  * Builds are cached in `.build/` by a hash of the bundle, the WIT and the tool versions (and, for
  * the composed component, of the Rust components), so a rerun only bundles.
@@ -34,7 +39,7 @@ import { rolldown } from "rolldown";
 import { startPeer } from "./peer.ts";
 
 // @ts-expect-error -- plain JavaScript module without declarations
-import { WASM_DIR, findJco, hasCommand } from "../tools.mjs";
+import { HOST_MODULES, WASM_DIR, findJco, hasCommand, nodeHostCommand } from "../tools.mjs";
 
 /** This directory. */
 const COMPONENT_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -64,7 +69,7 @@ const WORLD_WIT = join(COMPONENT_DIR, "wit", "world.wit");
 const RESULT_PREFIX = "##wintertc-test## ";
 
 /** Rust components a test component may import. */
-const RUST_COMPONENTS = ["crypto", "encoding"];
+const RUST_COMPONENTS = ["encoding"];
 
 /** Flags that run a WASI 0.3 command with outgoing HTTP in wasmtime 51. */
 const WASMTIME_FLAGS = [
@@ -85,6 +90,8 @@ export interface BuiltComponent {
   composed: string;
   /** The `jco:wintertc` interfaces plugged in. */
   plugged: string[];
+  /** The `jco:wintertc` interfaces left for the host to provide. */
+  hosted: string[];
 }
 
 /** One result line, as written by `harness/main.ts`. */
@@ -125,7 +132,7 @@ export interface RunOutcome {
 export interface RunOptions {
   /** Environment variables for the component. */
   env?: Record<string, string>;
-  /** Kill wasmtime after this many milliseconds (default 120 000). */
+  /** Kill the run after this many milliseconds (default 120 000). */
   timeout?: number;
   /** Receives the component's output as it arrives. */
   onOutput?: (target: "stdout" | "stderr", text: string) => void;
@@ -188,6 +195,8 @@ interface ProcessResult {
  * @param command - The program.
  * @param args - Its arguments.
  * @param timeout - Kill it after this many milliseconds.
+ * @param onOutput - Receives the output as it arrives.
+ * @param env - The environment, if not this process's.
  * @returns Its exit code and output.
  */
 function runProcess(
@@ -195,9 +204,10 @@ function runProcess(
   args: string[],
   timeout: number,
   onOutput?: (target: "stdout" | "stderr", text: string) => void,
+  env?: NodeJS.ProcessEnv,
 ): Promise<ProcessResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     child.stdout.setEncoding("utf8");
@@ -419,7 +429,9 @@ export async function buildTestComponent(testFile: string): Promise<BuiltCompone
   }
   const wit = await prepareWit();
   const { code, map } = await bundleTestFile(testFile);
-  const key = hash(code, wit.key, toolchainFingerprint(jco)).slice(0, 24);
+  // componentize-qjs keeps every import of the world, so only tests of `crypto` get its import.
+  const world = code.includes('"jco:wintertc/crypto@0.1.0"') ? "unit-crypto" : "unit";
+  const key = hash(code, wit.key, world, toolchainFingerprint(jco)).slice(0, 24);
   const prefix = `${basename(testFile, ".ts")}-`;
   const dir = join(BUILD_DIR, `${prefix}${key}`);
   await mkdir(dir, { recursive: true });
@@ -451,7 +463,7 @@ export async function buildTestComponent(testFile: string): Promise<BuiltCompone
         "-w",
         wit.dir,
         "-n",
-        "unit",
+        world,
         "-o",
         temporary,
       ]).then(() => undefined),
@@ -459,7 +471,9 @@ export async function buildTestComponent(testFile: string): Promise<BuiltCompone
   }
 
   // Composed component, cached by the Rust components' contents too.
-  const plugged = await wintertcImports(component);
+  const imported = await wintertcImports(component);
+  const hosted = imported.filter((name) => name in HOST_MODULES);
+  const plugged = imported.filter((name) => !(name in HOST_MODULES));
   const plugs = plugged.map((name) => join(WASM_DIR as string, `wintertc-${name}.wasm`));
   const plugKey = hash(...plugs.map((path) => readFileSync(path))).slice(0, 16);
   const composed = join(dir, `composed-${plugKey}.wasm`);
@@ -474,7 +488,7 @@ export async function buildTestComponent(testFile: string): Promise<BuiltCompone
       ]).then(() => undefined),
     );
   }
-  return { bundle, component, composed, plugged };
+  return { bundle, component, composed, plugged, hosted };
 }
 
 /**
@@ -519,26 +533,37 @@ export function parseOutput(stdout: string): {
 }
 
 /**
- * Run a built test component under wasmtime.
+ * Run a built test component: under wasmtime, or in Node.js with `jco run` if the host has to
+ * provide some of its `jco:wintertc` imports.
  *
- * @param composed - The composed component.
+ * @param built - The component.
  * @param options - Environment and time limit.
  * @returns The results.
  */
 export async function runTestComponent(
-  composed: string,
+  built: Pick<BuiltComponent, "composed" | "hosted">,
   options: RunOptions = {},
 ): Promise<RunOutcome> {
-  const env = Object.entries(options.env ?? {}).flatMap(([name, value]) => [
-    "--env",
-    `${name}=${value}`,
-  ]);
-  const result = await runProcess(
-    "wasmtime",
-    [...WASMTIME_FLAGS, ...env, composed],
-    options.timeout ?? 120_000,
-    options.onOutput,
-  );
+  const timeout = options.timeout ?? 120_000;
+  let result: ProcessResult;
+  if (built.hosted.length === 0) {
+    const env = Object.entries(options.env ?? {}).flatMap(([name, value]) => [
+      "--env",
+      `${name}=${value}`,
+    ]);
+    result = await runProcess(
+      "wasmtime",
+      [...WASMTIME_FLAGS, ...env, built.composed],
+      timeout,
+      options.onOutput,
+    );
+  } else {
+    const [command, args] = nodeHostCommand(built.composed, built.hosted) as [string, string[]];
+    result = await runProcess(command, args, timeout, options.onOutput, {
+      ...process.env,
+      ...options.env,
+    });
+  }
   const parsed = parseOutput(result.stdout);
   return {
     reports: parsed.reports,
@@ -732,7 +757,7 @@ export async function registerComponentTests(
     // The component reaches the Node peer (see `peer.ts`) at the URLs in its environment.
     const peer = await startPeer();
     try {
-      outcome = await runTestComponent(built.composed, {
+      outcome = await runTestComponent(built, {
         ...options,
         env: { ...peer.env, ...options.env },
         onOutput: (target, text) => peer.appendOutput(target, text),
@@ -789,7 +814,7 @@ export async function registerComponentTests(
     test("the test component ran to completion", () => {
       throw new Error(
         [
-          `wasmtime exited with ${String(outcome.code)} before the harness finished`,
+          `the run exited with ${String(outcome.code)} before the harness finished`,
           outcome.crash === null ? "" : `harness error: ${outcome.crash}`,
           outcome.stderr === "" ? "" : `stderr:\n${outcome.stderr}`,
           outcome.stdout === "" ? "" : `stdout:\n${outcome.stdout}`,
