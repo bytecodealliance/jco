@@ -11,14 +11,7 @@ import type { Key as HostKey } from "jco:wintertc/crypto@0.1.0";
 import { blockSizeBits, isAesLength, isSupportedCurve, need } from "./algorithm.js";
 import type { Normalized } from "./algorithm.js";
 import { domError, host } from "./errors.js";
-import {
-  aesAlgorithm,
-  ecAlgorithm,
-  hmacAlgorithm,
-  makeKey,
-  plainAlgorithm,
-  releaseHostKey,
-} from "./key.js";
+import { makeKey, releaseHostKey } from "./key.js";
 import type { AlgorithmSlot, CryptoKey } from "./key.js";
 import type { CryptoKeyPair, KeyUsage } from "./types.js";
 import {
@@ -51,14 +44,14 @@ export function generateSecretKey(
       throw domError("OperationError", "length must not be zero");
     }
     length = alg.length ?? blockSizeBits(hash);
-    algorithm = hmacAlgorithm(hash, length);
+    algorithm = { name: "HMAC", length, hash };
   } else {
     checkUsages(usages, CIPHER_USAGES);
     if (!isAesLength(alg.length)) {
       throw domError("OperationError", "AES key length must be 128, 192 or 256");
     }
     length = alg.length;
-    algorithm = aesAlgorithm(length);
+    algorithm = { name: "AES-GCM", length };
   }
   if (usages.length === 0) {
     throw domError("SyntaxError", "Usages must not be empty for a secret key");
@@ -89,17 +82,17 @@ export function generateKeyPair(
     if (!isSupportedCurve(namedCurve)) {
       throw domError("NotSupportedError", `Curve "${namedCurve}" is not supported`);
     }
-    algorithm = ecAlgorithm(namedCurve);
+    algorithm = { name: "ECDSA", namedCurve };
     publicUsages = intersect(usages, ["verify"]);
     privateUsages = intersect(usages, ["sign"]);
   } else if (alg.name === "Ed25519") {
     checkUsages(usages, SIGNING_USAGES);
-    algorithm = plainAlgorithm("Ed25519");
+    algorithm = { name: "Ed25519" };
     publicUsages = intersect(usages, ["verify"]);
     privateUsages = intersect(usages, ["sign"]);
   } else {
     checkUsages(usages, DERIVING_USAGES);
-    algorithm = plainAlgorithm("X25519");
+    algorithm = { name: "X25519" };
     publicUsages = [];
     privateUsages = intersect(usages, DERIVING_USAGES);
   }

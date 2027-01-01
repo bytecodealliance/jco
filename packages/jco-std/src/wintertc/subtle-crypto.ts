@@ -54,13 +54,8 @@ import { enforceRange, need, normalize, UNSIGNED_LONG_MAX } from "./internal/cry
 import { domError, host } from "./internal/crypto/errors.js";
 import { checkExport, exportRaw } from "./internal/crypto/export.js";
 import { generateKeyPair, generateSecretKey } from "./internal/crypto/generate.js";
-import {
-  checkFormat,
-  importAny,
-  importDerived,
-  KeyInput,
-  keyInput,
-} from "./internal/crypto/import.js";
+import { checkFormat, importAny, importDerived, keyInput } from "./internal/crypto/import.js";
+import type { KeyInput } from "./internal/crypto/import.js";
 import { exportJwk, parseJwk, serializeJwk } from "./internal/crypto/jwk.js";
 import { checkKey, CryptoKey, hostKeyOf, stateOf } from "./internal/crypto/key.js";
 import {
@@ -525,8 +520,7 @@ export class SubtleCrypto {
     const bytes = copyBytes(wrappedKey, "wrappedKey");
     checkKey(unwrappingKey, alg.name, "unwrapKey");
     const plain = aesGcm(alg, unwrappingKey, bytes, false);
-    const input =
-      format === "jwk" ? new KeyInput(null, parseJwk(plain)) : new KeyInput(plain, null);
+    const input: KeyInput = format === "jwk" ? { jwk: parseJwk(plain) } : { raw: plain };
     return importAny(format, input, importAlg, Boolean(extractable), usages);
   }
 }

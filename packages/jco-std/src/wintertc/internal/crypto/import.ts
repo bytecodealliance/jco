@@ -9,36 +9,19 @@ import { isAesLength, isSupportedCurve, need } from "./algorithm.js";
 import type { Normalized } from "./algorithm.js";
 import { domError, host } from "./errors.js";
 import { aesJwkAlg, checkJwkCommon, hmacJwkAlg, jwkMaterial } from "./jwk.js";
-import {
-  aesAlgorithm,
-  disposeKeyState,
-  ecAlgorithm,
-  hmacAlgorithm,
-  makeKey,
-  plainAlgorithm,
-  releaseHostKey,
-  stateOf,
-} from "./key.js";
-import type { CryptoKey } from "./key.js";
+import { disposeKeyState, makeKey, releaseHostKey, stateOf } from "./key.js";
+import type { AlgorithmSlot, CryptoKey } from "./key.js";
 import type { BufferSource, JsonWebKey, KeyFormat, KeyUsage } from "./types.js";
 import { checkUsages, CIPHER_USAGES, DERIVING_USAGES, SIGNING_USAGES } from "./usages.js";
 
-/** A key to import: raw bytes, a JWK, or a secret the host already holds. */
-export class KeyInput {
-  readonly raw: Uint8Array | null;
-  readonly jwk: JsonWebKey | null;
-  readonly secret: HostKey | null;
-
-  /**
-   * @param raw - The bytes, for every format but `jwk`.
-   * @param jwk - The key, for `jwk`.
-   * @param secret - A secret key the host derived, in place of `raw`.
-   */
-  constructor(raw: Uint8Array | null, jwk: JsonWebKey | null, secret: HostKey | null = null) {
-    this.raw = raw;
-    this.jwk = jwk;
-    this.secret = secret;
-  }
+/** A key to import: one of its bytes, a JWK, or a secret key the host derived and holds. */
+export interface KeyInput {
+  /** The bytes, for every format but `jwk`. */
+  readonly raw?: Uint8Array;
+  /** The key, for `jwk`. */
+  readonly jwk?: JsonWebKey;
+  /** A secret key of the host's, in place of `raw`. */
+  readonly secret?: HostKey;
 }
 
 /**
@@ -82,9 +65,9 @@ export function keyInput(format: KeyFormat, keyData: BufferSource | JsonWebKey):
     ) {
       throw new TypeError("keyData must be a JsonWebKey for the jwk format");
     }
-    return new KeyInput(null, keyData);
+    return { jwk: keyData };
   }
-  return new KeyInput(copyBytes(keyData, "keyData"), null);
+  return { raw: copyBytes(keyData, "keyData") };
 }
 
 /**
@@ -110,19 +93,18 @@ export function importSymmetric(
   extractable: boolean,
   usages: KeyUsage[],
 ): { hostKey: HostKey; bits: number } {
-  if (input.secret !== null) {
-    return { hostKey: input.secret, bits: secretLength(input.secret) };
+  const { raw, jwk, secret } = input;
+  if (secret !== undefined) {
+    return { hostKey: secret, bits: secretLength(secret) };
   }
-  if (format === "raw" && input.raw !== null) {
-    const { raw } = input;
+  if (format === "raw" && raw !== undefined) {
     const hostKey = host(() => importSecret(raw, length, extractable));
     return { hostKey, bits: secretLength(hostKey) };
   }
-  if (format !== "jwk" || input.jwk === null) {
+  if (format !== "jwk" || jwk === undefined) {
     rejectDerFormats(format);
     throw domError("NotSupportedError", `Format "${format}" is not supported for ${name}`);
   }
-  const jwk = input.jwk;
   if (jwk.kty !== "oct") {
     throw domError("DataError", 'JWK "kty" must be "oct"');
   }
@@ -176,7 +158,7 @@ export function importHmac(
     releaseHostKey(hostKey);
     throw domError("DataError", "HMAC key must not be empty");
   }
-  return makeKey("secret", extractable, hmacAlgorithm(hash, bits), usages, hostKey);
+  return makeKey("secret", extractable, { name: "HMAC", length: bits, hash }, usages, hostKey);
 }
 
 /**
@@ -209,7 +191,7 @@ export function importAes(
     releaseHostKey(hostKey);
     throw domError("DataError", "AES key must be 128, 192 or 256 bits");
   }
-  return makeKey("secret", extractable, aesAlgorithm(bits), usages, hostKey);
+  return makeKey("secret", extractable, { name: "AES-GCM", length: bits }, usages, hostKey);
 }
 
 /**
@@ -230,7 +212,7 @@ export function importKdf(
   usages: KeyUsage[],
 ): CryptoKey {
   const { raw, secret } = input;
-  if (format !== "raw" || (raw === null && secret === null)) {
+  if (format !== "raw" || (raw === undefined && secret === undefined)) {
     throw domError("NotSupportedError", `${name} keys can only be imported as raw`);
   }
   checkUsages(usages, DERIVING_USAGES);
@@ -238,140 +220,142 @@ export function importKdf(
     throw domError("SyntaxError", `${name} keys cannot be extractable`);
   }
   const hostKey = secret ?? host(() => importSecret(raw ?? new Uint8Array(0), 0, false));
-  return makeKey("secret", false, plainAlgorithm(name), usages, hostKey);
+  return makeKey("secret", false, { name }, usages, hostKey);
+}
+
+/** How an asymmetric algorithm imports its keys. */
+interface AsymmetricImport {
+  /** The key algorithm. */
+  readonly algorithm: AlgorithmSlot;
+  /** The curve, as the host and a JWK's `crv` name it. */
+  readonly curve: string;
+  /** The JWK `kty`. */
+  readonly kty: string;
+  /** The JWK `use`. */
+  readonly use: string;
+  /** The JWK `alg` values a key may have; none for any. */
+  readonly algs: readonly string[];
+  /** Whether a JWK has a `y` member. */
+  readonly hasY: boolean;
+  /** What a private key may be used for. */
+  readonly privateUsages: KeyUsage[];
+  /** What a public key may be used for. */
+  readonly publicUsages: KeyUsage[];
 }
 
 /**
- * Import an ECDSA key.
+ * How ECDSA imports keys on a curve.
  *
- * @param format - The format.
- * @param input - The key data.
- * @param alg - The normalized algorithm.
- * @param extractable - Whether a private key is extractable.
- * @param usages - The normalized usages.
- * @returns The key.
+ * @param namedCurve - The curve.
+ * @returns The description.
  */
-export function importEcdsa(
-  format: KeyFormat,
-  input: KeyInput,
-  alg: Normalized,
-  extractable: boolean,
-  usages: KeyUsage[],
-): CryptoKey {
-  const namedCurve = need(alg.namedCurve, "namedCurve");
-  if (format === "raw" && input.raw !== null) {
-    checkUsages(usages, ["verify"]);
-    if (!isSupportedCurve(namedCurve)) {
-      throw domError("NotSupportedError", `Curve "${namedCurve}" is not supported`);
-    }
-    const { raw } = input;
-    const hostKey = host(() => importPublicRaw(namedCurve, raw));
-    return makeKey("public", extractable, ecAlgorithm(namedCurve), usages, hostKey);
-  }
-  if (format !== "jwk" || input.jwk === null) {
-    // The usage checks come before parsing, so they still apply to the unsupported formats.
-    checkUsages(usages, format === "pkcs8" ? ["sign"] : ["verify"]);
-    rejectDerFormats(format);
-    throw domError("NotSupportedError", `Format "${format}" is not supported for ECDSA`);
-  }
-  const jwk = input.jwk;
-  const isPrivate = jwk.d !== undefined;
-  checkUsages(usages, isPrivate ? ["sign"] : ["verify"]);
-  if (jwk.kty !== "EC") {
-    throw domError("DataError", 'JWK "kty" must be "EC"');
-  }
-  checkJwkCommon(jwk, "sig", usages, extractable);
-  if (jwk.crv !== namedCurve) {
-    throw domError("DataError", 'JWK "crv" does not match namedCurve');
-  }
-  if (!isSupportedCurve(namedCurve)) {
-    if (namedCurve === "P-521") {
-      throw domError("NotSupportedError", 'Curve "P-521" is not supported');
-    }
-    throw domError("DataError", `Unknown curve "${namedCurve}"`);
-  }
-  if (jwk.alg !== undefined) {
-    const algCurve =
-      jwk.alg === "ES256"
-        ? "P-256"
-        : jwk.alg === "ES384"
-          ? "P-384"
-          : jwk.alg === "ES512"
-            ? "P-521"
-            : null;
-    if (algCurve !== namedCurve) {
-      throw domError("DataError", 'JWK "alg" does not match the curve');
-    }
-  }
-  if (jwk.x === undefined || jwk.y === undefined) {
-    throw domError("DataError", 'JWK "x" or "y" is missing');
-  }
-  const hostKey = host(() => importJwk(namedCurve, jwkMaterial(jwk), isPrivate, 0, extractable));
-  return makeKey(
-    isPrivate ? "private" : "public",
-    extractable,
-    ecAlgorithm(namedCurve),
-    usages,
-    hostKey,
-  );
+function ecdsaImport(namedCurve: string): AsymmetricImport {
+  return {
+    algorithm: { name: "ECDSA", namedCurve },
+    curve: namedCurve,
+    kty: "EC",
+    use: "sig",
+    algs: [namedCurve === "P-256" ? "ES256" : "ES384"],
+    hasY: true,
+    privateUsages: ["sign"],
+    publicUsages: ["verify"],
+  };
 }
 
 /**
- * Import an Ed25519 or X25519 key.
+ * How Ed25519 and X25519 import keys.
  *
  * @param name - `"Ed25519"` or `"X25519"`.
+ * @returns The description.
+ */
+function okpImport(name: string): AsymmetricImport {
+  const signing = name === "Ed25519";
+  return {
+    algorithm: { name },
+    curve: name,
+    kty: "OKP",
+    use: signing ? "sig" : "enc",
+    algs: signing ? ["Ed25519", "EdDSA"] : [],
+    hasY: false,
+    privateUsages: signing ? ["sign"] : DERIVING_USAGES,
+    publicUsages: signing ? ["verify"] : [],
+  };
+}
+
+/**
+ * Check that the host has an ECDSA curve, before asking it for a key on one.
+ *
+ * @param namedCurve - The curve.
+ * @throws `NotSupportedError` for P-521, which the specification has and the host doesn't, and
+ *   `DataError` for a curve the specification doesn't have, as it says for key data that can't be
+ *   read.
+ */
+function checkImportCurve(namedCurve: string): void {
+  if (isSupportedCurve(namedCurve)) {
+    return;
+  }
+  if (namedCurve === "P-521") {
+    throw domError("NotSupportedError", 'Curve "P-521" is not supported');
+  }
+  throw domError("DataError", `Unknown curve "${namedCurve}"`);
+}
+
+/**
+ * Import an ECDSA, Ed25519 or X25519 key: a public key from `raw`, and either from `jwk`.
+ *
+ * @param how - The algorithm's description.
  * @param format - The format.
  * @param input - The key data.
  * @param extractable - Whether a private key is extractable.
  * @param usages - The normalized usages.
  * @returns The key.
  */
-export function importOkp(
-  name: string,
+function importAsymmetric(
+  how: AsymmetricImport,
   format: KeyFormat,
   input: KeyInput,
   extractable: boolean,
   usages: KeyUsage[],
 ): CryptoKey {
-  const signing = name === "Ed25519";
-  const privateUsages: KeyUsage[] = signing ? ["sign"] : DERIVING_USAGES;
-  const publicUsages: KeyUsage[] = signing ? ["verify"] : [];
-  if (format === "raw" && input.raw !== null) {
-    checkUsages(usages, publicUsages);
-    const { raw } = input;
-    const hostKey = host(() => importPublicRaw(name, raw));
-    return makeKey("public", extractable, plainAlgorithm(name), usages, hostKey);
+  const { algorithm, curve } = how;
+  const { raw, jwk } = input;
+  if (format === "raw" && raw !== undefined) {
+    checkUsages(usages, how.publicUsages);
+    if (how.kty === "EC") {
+      checkImportCurve(curve);
+    }
+    const hostKey = host(() => importPublicRaw(curve, raw));
+    return makeKey("public", extractable, algorithm, usages, hostKey);
   }
-  if (format !== "jwk" || input.jwk === null) {
+  if (format !== "jwk" || jwk === undefined) {
     // The usage checks come before parsing, so they still apply to the unsupported formats.
-    checkUsages(usages, format === "pkcs8" ? privateUsages : publicUsages);
+    checkUsages(usages, format === "pkcs8" ? how.privateUsages : how.publicUsages);
     rejectDerFormats(format);
-    throw domError("NotSupportedError", `Format "${format}" is not supported for ${name}`);
+    throw domError(
+      "NotSupportedError",
+      `Format "${format}" is not supported for ${algorithm.name}`,
+    );
   }
-  const jwk = input.jwk;
   const isPrivate = jwk.d !== undefined;
-  checkUsages(usages, isPrivate ? privateUsages : publicUsages);
-  if (jwk.kty !== "OKP") {
-    throw domError("DataError", 'JWK "kty" must be "OKP"');
+  checkUsages(usages, isPrivate ? how.privateUsages : how.publicUsages);
+  if (jwk.kty !== how.kty) {
+    throw domError("DataError", `JWK "kty" must be "${how.kty}"`);
   }
-  if (jwk.crv !== name) {
-    throw domError("DataError", `JWK "crv" must be "${name}"`);
+  checkJwkCommon(jwk, how.use, usages, extractable);
+  if (jwk.crv !== curve) {
+    throw domError("DataError", `JWK "crv" must be "${curve}"`);
   }
-  if (signing && jwk.alg !== undefined && jwk.alg !== "Ed25519" && jwk.alg !== "EdDSA") {
-    throw domError("DataError", 'JWK "alg" must be "Ed25519" or "EdDSA"');
+  if (how.kty === "EC") {
+    checkImportCurve(curve);
   }
-  checkJwkCommon(jwk, signing ? "sig" : "enc", usages, extractable);
-  if (jwk.x === undefined) {
-    throw domError("DataError", 'JWK "x" is missing');
+  if (jwk.alg !== undefined && how.algs.length > 0 && how.algs.indexOf(jwk.alg) < 0) {
+    throw domError("DataError", `JWK "alg" must be "${how.algs.join('" or "')}"`);
   }
-  const hostKey = host(() => importJwk(name, jwkMaterial(jwk), isPrivate, 0, extractable));
-  return makeKey(
-    isPrivate ? "private" : "public",
-    extractable,
-    plainAlgorithm(name),
-    usages,
-    hostKey,
-  );
+  if (jwk.x === undefined || (how.hasY && jwk.y === undefined)) {
+    throw domError("DataError", `JWK "${how.hasY ? 'x" or "y' : "x"}" is missing`);
+  }
+  const hostKey = host(() => importJwk(curve, jwkMaterial(jwk), isPrivate, 0, extractable));
+  return makeKey(isPrivate ? "private" : "public", extractable, algorithm, usages, hostKey);
 }
 
 /**
@@ -404,10 +388,16 @@ export function importAny(
       key = importKdf(alg.name, format, input, extractable, usages);
       break;
     case "ECDSA":
-      key = importEcdsa(format, input, alg, extractable, usages);
+      key = importAsymmetric(
+        ecdsaImport(need(alg.namedCurve, "namedCurve")),
+        format,
+        input,
+        extractable,
+        usages,
+      );
       break;
     default:
-      key = importOkp(alg.name, format, input, extractable, usages);
+      key = importAsymmetric(okpImport(alg.name), format, input, extractable, usages);
       break;
   }
   const state = stateOf(key);
@@ -435,7 +425,7 @@ export function importDerived(
   usages: KeyUsage[],
 ): CryptoKey {
   try {
-    return importAny("raw", new KeyInput(null, null, secret), alg, extractable, usages);
+    return importAny("raw", { secret }, alg, extractable, usages);
   } catch (error) {
     releaseHostKey(secret);
     throw error;

@@ -258,47 +258,6 @@ export function disposeCryptoKey(key: CryptoKey): void {
 }
 
 /**
- * The algorithm of a key without parameters.
- *
- * @param name - The registered name.
- * @returns The key algorithm.
- */
-export function plainAlgorithm(name: string): AlgorithmSlot {
-  return { name };
-}
-
-/**
- * The key algorithm of an HMAC key.
- *
- * @param hash - The registered hash name.
- * @param length - The key length in bits.
- * @returns The key algorithm.
- */
-export function hmacAlgorithm(hash: string, length: number): AlgorithmSlot {
-  return { name: "HMAC", length, hash };
-}
-
-/**
- * The key algorithm of an AES-GCM key.
- *
- * @param length - The key length in bits.
- * @returns The key algorithm.
- */
-export function aesAlgorithm(length: number): AlgorithmSlot {
-  return { name: "AES-GCM", length };
-}
-
-/**
- * The key algorithm of an ECDSA key.
- *
- * @param namedCurve - The curve name.
- * @returns The key algorithm.
- */
-export function ecAlgorithm(namedCurve: string): AlgorithmSlot {
-  return { name: "ECDSA", namedCurve };
-}
-
-/**
  * Check that `key` is for `name` and allows `usage`.
  *
  * @param key - The key.
