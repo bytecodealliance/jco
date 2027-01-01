@@ -157,12 +157,13 @@ test.concurrent(`generated subtask counts its lenders until resolution`, async (
     await withProbe((probe) => {
         const { task: parent } = probe.createTask({ componentIdx: 0 });
         const subtask = parent.createSubtask({ componentIdx: 0, isAsync: true });
-        // Handle 1 owns rep 7. Handle 2 borrows rep 7 in task scope 5, which is not a lend count.
+        // Handle 1 owns rep 7. Handle 2 borrows rep 7 in task scope 5.
         const table = [0, 0, 0, 7 + 2 ** 32, 5, 7];
         subtask.addLender(table, 1);
         subtask.addLender(table, 1);
         subtask.addLender(table, 2);
-        assert.deepEqual(table, [0, 0, 2, 7 + 2 ** 32, 5, 7]);
+        // A borrow handle counts its lends above its task scope.
+        assert.deepEqual(table, [0, 0, 2, 7 + 2 ** 32, 5 + 2 ** 32, 7]);
         subtask.onStart();
         subtask.onResolve(42);
         expect(() => subtask.addLender(table, 1)).toThrow('already been resolved');
