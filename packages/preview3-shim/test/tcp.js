@@ -302,19 +302,38 @@ describe("Integration: cancelled TCP Socket Connect", () => {
 
   test("a cancelled connect ends", async () => {
     const client = createIpv4Socket();
-    const connected = client.connect(silentAddress);
-    connected[Symbol.dispose]();
-    await expect(connected).rejects.toThrow();
-    client[Symbol.dispose]();
+    try {
+      const connected = client.connect(silentAddress);
+      connected[Symbol.dispose]();
+      await expect(connected).rejects.toThrow();
+    } finally {
+      client[Symbol.dispose]();
+    }
   });
 
   test("a cancelled connect of a bound socket ends", async () => {
     const client = createIpv4Socket();
-    client.bind(ipv4LocalAddress);
-    const connected = client.connect(silentAddress);
-    connected[Symbol.dispose]();
-    await expect(connected).rejects.toThrow();
-    client[Symbol.dispose]();
+    try {
+      client.bind(ipv4LocalAddress);
+      const connected = client.connect(silentAddress);
+      connected[Symbol.dispose]();
+      await expect(connected).rejects.toThrow();
+    } finally {
+      client[Symbol.dispose]();
+    }
+  });
+
+  test("a connect cancelled after the socket began to connect ends", async () => {
+    const client = createIpv4Socket();
+    try {
+      const connected = client.connect(silentAddress);
+      connected.catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      connected[Symbol.dispose]();
+      await expect(connected).rejects.toThrow();
+    } finally {
+      client[Symbol.dispose]();
+    }
   });
 
   test("closing the socket ends a connect", async () => {
@@ -322,6 +341,28 @@ describe("Integration: cancelled TCP Socket Connect", () => {
     const connected = client.connect(silentAddress);
     client[Symbol.dispose]();
     await expect(connected).rejects.toThrow();
+  });
+
+  test("a refused second connect does not end the first when it is cancelled", async () => {
+    const peers = [];
+    const server = net.createServer((peer) => peers.push(peer));
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = makeIpAddress("ipv4", "127.0.0.1", server.address().port);
+
+    const client = createIpv4Socket();
+    try {
+      const first = client.connect(address);
+      const second = client.connect(address);
+      second[Symbol.dispose]?.();
+      await expect(second).rejects.toMatchObject({ payload: { tag: "invalid-state" } });
+      await expect(first).resolves.toBeUndefined();
+    } finally {
+      client[Symbol.dispose]();
+      for (const peer of peers) {
+        peer.destroy();
+      }
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 

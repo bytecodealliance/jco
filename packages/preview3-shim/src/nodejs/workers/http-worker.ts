@@ -145,12 +145,12 @@ async function handleResponse({ serverId, requestId, statusCode, headers, traile
   return null;
 }
 
-// Requests whose response has not begun, by the number that the client gave them
+// How to end each request whose response has not begun, by the number that the client gave it
 const requests = new Map();
 
 // The guest gets no response of this request any more.
 function handleCancel({ clientRequestId }) {
-  requests.get(clientRequestId)?.emit("phase-timeout", "connection-terminated");
+  requests.get(clientRequestId)?.();
 }
 
 async function handleRequest(args) {
@@ -190,7 +190,6 @@ async function doHandleRequest(
   };
 
   const req = request(reqOpts);
-  requests.set(clientRequestId, req);
 
   // The connect timeout bounds connecting, including the TLS handshake for
   // https; the first-byte timeout then bounds the wait for the response head.
@@ -256,6 +255,7 @@ async function doHandleRequest(
     req.once("error", onError);
     req.once("phase-timeout", onTimeout);
     req.once("close", onClose);
+    requests.set(clientRequestId, () => onTimeout("connection-terminated"));
   });
 
   const expectedLength = contentLength(headers);
@@ -292,9 +292,19 @@ async function doHandleRequest(
 
   const { port1: tx, port2: rx } = new MessageChannel();
 
+  // When the guest drops the body, `pass` closes before the response has ended or failed.
+  let isDropped = false;
+  pass.once("close", () => {
+    isDropped = !pass.readableEnded && !res.errored;
+  });
+
   pipeline(res, pass)
     .then(() => tx.postMessage({ val: toEntries(res.trailersDistinct || res.trailers || {}) }))
-    .catch((err) => tx.postMessage({ err }))
+    // An error loses its payload when it is posted, so only the payload is sent.
+    .catch((err) => {
+      const error = isDropped ? new HttpError("connection-terminated") : HttpError.from(err);
+      tx.postMessage({ err: error.payload });
+    })
     .finally(() => tx.close());
 
   const result = {

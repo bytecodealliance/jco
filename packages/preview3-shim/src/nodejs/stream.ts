@@ -202,6 +202,23 @@ export function stream(opts: { readableHWM?: number; writableHWM?: number } = {}
   return { tx, rx };
 }
 
+// The iterator of `values({ preventCancel: false })` queues its `return()` behind a
+// `next()` that is still waiting, so a source that stalls would never be cancelled.
+// A reader cancels the source at once, which also ends the read that is waiting.
+function cancellingIterator(stream) {
+  const reader = stream.getReader();
+  return {
+    next: () => reader.read(),
+    async return(value?) {
+      await reader.cancel();
+      return { done: true, value };
+    },
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+  };
+}
+
 export class StreamReader {
   /** Original source ReadableStream or AsyncIterable */
   #source = null;
@@ -232,7 +249,10 @@ export class StreamReader {
     // For ReadableStream, use values() with preventCancel so the underlying
     // stream is not cancelled when the iterator is released.
     if (source instanceof ReadableStream) {
-      this.#iterator = source.values({ preventCancel: opts.preventCancel ?? true });
+      this.#iterator =
+        opts.preventCancel === false
+          ? cancellingIterator(source)
+          : source.values({ preventCancel: true });
     } else if (typeof source[Symbol.asyncIterator] === "function") {
       this.#iterator = source[Symbol.asyncIterator]();
     } else {

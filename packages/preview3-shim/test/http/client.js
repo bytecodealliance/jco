@@ -167,6 +167,36 @@ describe("HttpClient Integration", () => {
     await closed;
   });
 
+  test("a body dropped while a read waits closes its connection", async () => {
+    const sent = get("/endless-body");
+    const closed = closes(await untilAsked());
+    const { rx } = future();
+    const [body, trailers] = Response.consumeBody(await sent, rx);
+    // A guest reads the body through its iterator and drops it with `return()`.
+    const chunks = body[Symbol.asyncIterator]();
+    expect((await chunks.next()).done).toBe(false);
+
+    const waiting = chunks.next();
+    await chunks.return();
+    await expect(waiting).resolves.toMatchObject({ done: true });
+    await closed;
+    await expect(trailers.read()).rejects.toMatchObject({
+      payload: { tag: "connection-terminated" },
+    });
+  });
+
+  test("the trailers of a body closed before its end fail", async () => {
+    const sent = get("/endless-body");
+    const closed = closes(await untilAsked());
+    const { rx } = future();
+    const [body, trailers] = Response.consumeBody(await sent, rx);
+    body.close();
+    await closed;
+    await expect(trailers.read()).rejects.toMatchObject({
+      payload: { tag: "connection-terminated" },
+    });
+  });
+
   test("makes a GET request", async () => {
     const headers = new Fields();
     headers.append("accept", ENCODER.encode("application/json"));
