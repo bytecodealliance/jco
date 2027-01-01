@@ -20,6 +20,8 @@ function token() {
   return (UDP_CREATE_TOKEN ??= Symbol("UdpCreateToken"));
 }
 
+const symbolDispose = Symbol.dispose || Symbol.for("dispose");
+
 const STATE = {
   UNBOUND: "unbound",
   BOUND: "bound",
@@ -61,6 +63,7 @@ export class UdpSocket {
   #family = null;
   #state = STATE.UNBOUND;
   #remote = null;
+  #nextReceiveId = 0;
   #options = {
     hopLimit: 1,
     receiveBufferSize: 65_536n,
@@ -294,8 +297,24 @@ export class UdpSocket {
    * @returns {Promise<[Uint8Array, Object]>} Received data and sender address
    * @throws {SocketError} with payload.tag 'invalid-state' if socket has not been bound
    * @throws {SocketError} for other errors, payload.tag maps the system error
+   *
+   * The promise is disposed when a guest cancels the call. The next datagram then goes to the next receive.
    */
-  async receive() {
+  receive() {
+    const receiveId = this.#nextReceiveId++;
+    const received = this.#receive(receiveId);
+    received[symbolDispose] = () => this.#cancelReceive(receiveId, received);
+    return received;
+  }
+
+  /**
+   * Receives a message under an ID that can cancel the receive.
+   *
+   * @param {number} receiveId - The receive's ID
+   * @returns {Promise<[Uint8Array, Object]>} Received data and sender address
+   * @private
+   */
+  async #receive(receiveId) {
     if (this.#state === STATE.UNBOUND) {
       throw new SocketError("invalid-state");
     }
@@ -303,10 +322,41 @@ export class UdpSocket {
       const { data, remoteAddress } = await worker().run({
         op: "udp-receive",
         socketId: this.#socketId,
+        receiveId,
       });
       return [new Uint8Array(data), remoteAddress];
     } catch (e) {
       throw SocketError.from(e);
+    }
+  }
+
+  /**
+   * Ends a receive whose result the guest will not get.
+   *
+   * @param {number} receiveId - The receive's ID
+   * @param {Promise<[Uint8Array, Object]>} received - The promise that `receive` returned
+   * @private
+   */
+  #cancelReceive(receiveId, received) {
+    // A datagram that arrived before the cancellation did is not lost.
+    received.then(
+      ([data, remoteAddress]) => {
+        if (this.#state !== STATE.CLOSED) {
+          worker().runSync({
+            op: "udp-return-datagram",
+            socketId: this.#socketId,
+            datagram: { data, remoteAddress },
+          });
+        }
+      },
+      () => {},
+    );
+    if (this.#state !== STATE.CLOSED && this.#state !== STATE.UNBOUND) {
+      worker().runSync({
+        op: "udp-cancel-receive",
+        socketId: this.#socketId,
+        receiveId,
+      });
     }
   }
 
