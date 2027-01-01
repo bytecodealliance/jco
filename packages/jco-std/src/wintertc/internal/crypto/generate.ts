@@ -4,16 +4,30 @@
 import {
   generatePrivate,
   generateSecret,
-  publicKey as componentPublicKey,
+  publicKey as hostPublicKey,
 } from "jco:wintertc/crypto@0.1.0";
+import type { Key as HostKey } from "jco:wintertc/crypto@0.1.0";
 
-import { blockSizeBits, isSupportedCurve } from "./algorithm.js";
+import { blockSizeBits, isAesLength, isSupportedCurve, need } from "./algorithm.js";
 import type { Normalized } from "./algorithm.js";
-import { domError, keyOf } from "./errors.js";
-import { aesAlgorithm, ecAlgorithm, hmacAlgorithm, makeKey, plainAlgorithm } from "./key.js";
+import { domError, host } from "./errors.js";
+import {
+  aesAlgorithm,
+  ecAlgorithm,
+  hmacAlgorithm,
+  makeKey,
+  plainAlgorithm,
+  releaseHostKey,
+} from "./key.js";
 import type { AlgorithmSlot, CryptoKey } from "./key.js";
 import type { CryptoKeyPair, KeyUsage } from "./types.js";
-import { checkUsages, intersect } from "./usages.js";
+import {
+  checkUsages,
+  CIPHER_USAGES,
+  DERIVING_USAGES,
+  intersect,
+  SIGNING_USAGES,
+} from "./usages.js";
 
 /**
  * Generate a symmetric key.
@@ -31,26 +45,26 @@ export function generateSecretKey(
   let algorithm: AlgorithmSlot;
   let length: number;
   if (alg.name === "HMAC") {
-    checkUsages(usages, ["sign", "verify"]);
-    const hash = alg.hash ?? "SHA-256";
+    checkUsages(usages, SIGNING_USAGES);
+    const hash = need(alg.hash, "hash");
     if (alg.length === 0) {
       throw domError("OperationError", "length must not be zero");
     }
     length = alg.length ?? blockSizeBits(hash);
     algorithm = hmacAlgorithm(hash, length);
   } else {
-    checkUsages(usages, ["encrypt", "decrypt", "wrapKey", "unwrapKey"]);
-    length = alg.length ?? 0;
-    if (length !== 128 && length !== 192 && length !== 256) {
+    checkUsages(usages, CIPHER_USAGES);
+    if (!isAesLength(alg.length)) {
       throw domError("OperationError", "AES key length must be 128, 192 or 256");
     }
+    length = alg.length;
     algorithm = aesAlgorithm(length);
   }
   if (usages.length === 0) {
     throw domError("SyntaxError", "Usages must not be empty for a secret key");
   }
-  const handle = keyOf(generateSecret(length, extractable));
-  return makeKey("secret", extractable, algorithm, usages, handle);
+  const hostKey = host(() => generateSecret(length, extractable));
+  return makeKey("secret", extractable, algorithm, usages, hostKey);
 }
 
 /**
@@ -70,8 +84,8 @@ export function generateKeyPair(
   let publicUsages: KeyUsage[];
   let privateUsages: KeyUsage[];
   if (alg.name === "ECDSA") {
-    checkUsages(usages, ["sign", "verify"]);
-    const namedCurve = alg.namedCurve ?? "";
+    checkUsages(usages, SIGNING_USAGES);
+    const namedCurve = need(alg.namedCurve, "namedCurve");
     if (!isSupportedCurve(namedCurve)) {
       throw domError("NotSupportedError", `Curve "${namedCurve}" is not supported`);
     }
@@ -79,26 +93,32 @@ export function generateKeyPair(
     publicUsages = intersect(usages, ["verify"]);
     privateUsages = intersect(usages, ["sign"]);
   } else if (alg.name === "Ed25519") {
-    checkUsages(usages, ["sign", "verify"]);
+    checkUsages(usages, SIGNING_USAGES);
     algorithm = plainAlgorithm("Ed25519");
     publicUsages = intersect(usages, ["verify"]);
     privateUsages = intersect(usages, ["sign"]);
   } else {
-    checkUsages(usages, ["deriveKey", "deriveBits"]);
+    checkUsages(usages, DERIVING_USAGES);
     algorithm = plainAlgorithm("X25519");
     publicUsages = [];
-    privateUsages = intersect(usages, ["deriveKey", "deriveBits"]);
+    privateUsages = intersect(usages, DERIVING_USAGES);
   }
   if (privateUsages.length === 0) {
     throw domError("SyntaxError", "Usages must not be empty for a private key");
   }
   const curve = algorithm.namedCurve ?? algorithm.name;
-  const privateHandle = keyOf(generatePrivate(curve, extractable));
-  const publicHandle = keyOf(componentPublicKey(privateHandle));
+  const privateKey = host(() => generatePrivate(curve, extractable));
+  let publicKey: HostKey;
+  try {
+    publicKey = host(() => hostPublicKey(privateKey));
+  } catch (error) {
+    releaseHostKey(privateKey);
+    throw error;
+  }
 
   // Each key exposes its own `algorithm` object, as the spec creates two.
   return {
-    publicKey: makeKey("public", true, algorithm, publicUsages, publicHandle),
-    privateKey: makeKey("private", extractable, algorithm, privateUsages, privateHandle),
+    publicKey: makeKey("public", true, algorithm, publicUsages, publicKey),
+    privateKey: makeKey("private", extractable, algorithm, privateUsages, privateKey),
   };
 }

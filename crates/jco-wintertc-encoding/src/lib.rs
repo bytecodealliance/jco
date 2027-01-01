@@ -4,8 +4,10 @@
 //! A decoder's state is kept here only between the chunks of a streaming decode, under a handle;
 //! a one-shot decode allocates nothing that outlives the call.
 
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
+
 use encoding_rs::{DecoderResult, Encoding, REPLACEMENT};
-use wintertc_handles::HandleTable;
 
 wit_bindgen::generate!({
     path: "../../packages/jco-std/wit/wintertc-0.1.0",
@@ -34,8 +36,34 @@ struct Stream {
     fatal: bool,
 }
 
-/// The open streams.
-static STREAMS: HandleTable<Stream> = HandleTable::new();
+/// Streams by handle, and the next handle to try.
+#[derive(Default)]
+struct Table {
+    streams: HashMap<u32, Stream>,
+    next: u32,
+}
+
+impl Table {
+    /// Store `stream` under a fresh, nonzero handle.
+    fn insert(&mut self, stream: Stream) -> u32 {
+        loop {
+            self.next = self.next.wrapping_add(1);
+            if self.next != 0 && !self.streams.contains_key(&self.next) {
+                self.streams.insert(self.next, stream);
+                return self.next;
+            }
+        }
+    }
+}
+
+/// The instance's state. Not `thread_local!`: on wasm32-wasip3 thread-local storage belongs to the
+/// current task, so it would be lost between export calls.
+static TABLE: LazyLock<Mutex<Table>> = LazyLock::new(Mutex::default);
+
+/// Run `f` on the instance's state.
+fn with_table<Output>(action: impl FnOnce(&mut Table) -> Output) -> Output {
+    action(&mut TABLE.lock().unwrap_or_else(PoisonError::into_inner))
+}
 
 /// A failed decode, which also ends the stream.
 fn failure() -> Decoded {
@@ -94,7 +122,7 @@ impl Guest for Component {
             };
             Stream { decoder, fatal }
         } else {
-            match STREAMS.remove(handle) {
+            match with_table(|table| table.streams.remove(&handle)) {
                 Some(stream) => stream,
                 None => return failure(),
             }
@@ -103,7 +131,11 @@ impl Guest for Component {
         let Some(text) = decode_chunk(&mut stream, &input, !more) else {
             return failure();
         };
-        let handle = if more { STREAMS.insert(stream) } else { 0 };
+        let handle = if more {
+            with_table(|table| table.insert(stream))
+        } else {
+            0
+        };
         Decoded {
             ok: true,
             text,
@@ -112,6 +144,6 @@ impl Guest for Component {
     }
 
     fn free(handle: u32) {
-        STREAMS.remove(handle);
+        with_table(|table| table.streams.remove(&handle));
     }
 }

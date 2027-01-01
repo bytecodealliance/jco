@@ -1,6 +1,6 @@
 /**
  * Cryptographically secure random bytes, on `wasi:random/random@0.3.0`. Used by
- * `crypto.getRandomValues()` and `crypto.randomUUID()`; the crypto component generates keys itself.
+ * `getRandomValues()` and `randomUUID()` (`random.ts`); the host generates keys itself.
  */
 import { getRandomBytes } from "wasi:random/random@0.3.0";
 

@@ -1,15 +1,16 @@
 /**
  * `SubtleCrypto` and `CryptoKey` (Web Cryptography API, Level 2).
  *
- * The cryptography runs in the `jco:wintertc/crypto` component (RustCrypto crates), so a component
- * that uses this module imports `jco:wintertc/crypto@0.1.0` and must be composed with
- * `wintertc-crypto.wasm`. Each `CryptoKey` holds the handle of a key in that component, which
- * generates keys itself and refuses to export non-extractable ones. Key material does pass through
- * this module (but not to its callers) in `importKey`, `deriveKey` and `unwrapKey`.
+ * No cryptography runs in the component: every operation is a call to the host through
+ * `jco:wintertc/crypto@0.1.0`, which a component using this module imports and the host must
+ * provide (jco's Node.js host does, on `node:crypto`). Each `CryptoKey` holds a key resource of
+ * the host, which generates keys itself, keeps their material, and refuses to export
+ * non-extractable ones. Key material is in this module (but not given to its callers) only in
+ * `importKey`, where the caller supplies it, and in `unwrapKey`, between decrypting and importing.
  *
- * A key's material is freed when the `CryptoKey` is garbage collected (through a
- * `FinalizationRegistry`, where the engine has one). `disposeCryptoKey(key)` frees it right away,
- * for code that wants to release key material deterministically.
+ * The host discards a key's material when the `CryptoKey` is garbage collected.
+ * `disposeCryptoKey(key)` has it discarded right away, for code that wants to release key material
+ * deterministically.
  *
  * Supported algorithms and operations:
  * - `digest`: SHA-1, SHA-256, SHA-384, SHA-512.
@@ -27,8 +28,8 @@
  *
  * Spec deviations:
  * - `CryptoKey` is not `[Serializable]`: `structuredClone` and `postMessage` can't copy keys.
- * - ECDSA signatures use deterministic nonces (RFC 6979), which the spec permits.
- * - AES-GCM takes an `iv` of 12, 16 or 32 bytes; other lengths reject with `NotSupportedError`.
+ * - The host may limit the length of an AES-GCM `iv`; a length it doesn't take rejects with
+ *   `OperationError`.
  * - A `JsonWebKey` is read as given rather than converted to a fresh dictionary first.
  * - `importKey`, `exportKey` and `generateKey` have overloads that narrow the key data and result
  *   by format or algorithm, as TypeScript's DOM library declares them, in addition to the spec's
@@ -38,7 +39,7 @@
  * - `disposeCryptoKey()`; see its documentation for why it exists.
  */
 import {
-  digest as componentDigest,
+  digest as hostDigest,
   ecdsaSign,
   ecdsaVerify,
   ed25519Sign,
@@ -49,14 +50,26 @@ import {
 
 import { copyBytes } from "./internal/buffers.js";
 import { checkArgumentCount } from "./internal/webidl.js";
-import { enforceRange, normalize, UNSIGNED_LONG_MAX } from "./internal/crypto/algorithm.js";
-import { bytesOf, domError, validOf } from "./internal/crypto/errors.js";
+import { enforceRange, need, normalize, UNSIGNED_LONG_MAX } from "./internal/crypto/algorithm.js";
+import { domError, host } from "./internal/crypto/errors.js";
 import { checkExport, exportRaw } from "./internal/crypto/export.js";
 import { generateKeyPair, generateSecretKey } from "./internal/crypto/generate.js";
-import { checkFormat, importAny, KeyInput, keyInput } from "./internal/crypto/import.js";
+import {
+  checkFormat,
+  importAny,
+  importDerived,
+  KeyInput,
+  keyInput,
+} from "./internal/crypto/import.js";
 import { exportJwk, parseJwk, serializeJwk } from "./internal/crypto/jwk.js";
-import { checkKey, CryptoKey, stateOf } from "./internal/crypto/key.js";
-import { aesGcm, deriveBitsWith, hmacHash, keyLength } from "./internal/crypto/operations.js";
+import { checkKey, CryptoKey, hostKeyOf, stateOf } from "./internal/crypto/key.js";
+import {
+  aesGcm,
+  deriveBitsWith,
+  deriveSecretWith,
+  hmacHash,
+  keyLength,
+} from "./internal/crypto/operations.js";
 import type {
   AesKeyGenParams,
   AlgorithmIdentifier,
@@ -145,7 +158,7 @@ export class SubtleCrypto {
     checkArgumentCount(arguments.length, 2, "Failed to execute 'digest' on 'SubtleCrypto'");
     const alg = normalize("digest", algorithm);
     const bytes = copyBytes(data, "data");
-    return toArrayBuffer(bytesOf(componentDigest(alg.name, bytes)));
+    return toArrayBuffer(host(() => hostDigest(alg.name, bytes)));
   }
 
   /**
@@ -205,17 +218,19 @@ export class SubtleCrypto {
     const alg = normalize("sign", algorithm);
     const bytes = copyBytes(data, "data");
     checkKey(key, alg.name, "sign");
-    const handle = stateOf(key).handle;
+    const hostKey = hostKeyOf(key);
     if (alg.name === "HMAC") {
-      return toArrayBuffer(bytesOf(hmacSign(handle, hmacHash(key), bytes)));
+      const hash = hmacHash(key);
+      return toArrayBuffer(host(() => hmacSign(hostKey, hash, bytes)));
     }
     if (stateOf(key).type !== "private") {
       throw domError("InvalidAccessError", "Signing needs a private key");
     }
     if (alg.name === "ECDSA") {
-      return toArrayBuffer(bytesOf(ecdsaSign(handle, alg.hash ?? "SHA-256", bytes)));
+      const hash = need(alg.hash, "hash");
+      return toArrayBuffer(host(() => ecdsaSign(hostKey, hash, bytes)));
     }
-    return toArrayBuffer(bytesOf(ed25519Sign(handle, bytes)));
+    return toArrayBuffer(host(() => ed25519Sign(hostKey, bytes)));
   }
 
   /**
@@ -238,17 +253,19 @@ export class SubtleCrypto {
     const signatureBytes = copyBytes(signature, "signature");
     const bytes = copyBytes(data, "data");
     checkKey(key, alg.name, "verify");
-    const handle = stateOf(key).handle;
+    const hostKey = hostKeyOf(key);
     if (alg.name === "HMAC") {
-      return validOf(hmacVerify(handle, hmacHash(key), bytes, signatureBytes));
+      const hash = hmacHash(key);
+      return host(() => hmacVerify(hostKey, hash, bytes, signatureBytes));
     }
     if (stateOf(key).type !== "public") {
       throw domError("InvalidAccessError", "Verification needs a public key");
     }
     if (alg.name === "ECDSA") {
-      return validOf(ecdsaVerify(handle, alg.hash ?? "SHA-256", bytes, signatureBytes));
+      const hash = need(alg.hash, "hash");
+      return host(() => ecdsaVerify(hostKey, hash, bytes, signatureBytes));
     }
-    return validOf(ed25519Verify(handle, bytes, signatureBytes));
+    return host(() => ed25519Verify(hostKey, bytes, signatureBytes));
   }
 
   /**
@@ -328,8 +345,8 @@ export class SubtleCrypto {
     const usages = normalizeUsages(keyUsages);
     checkKey(baseKey, alg.name, "deriveKey");
     const length = keyLength(lengthAlg);
-    const secret = deriveBitsWith(alg, baseKey, length);
-    return importAny("raw", new KeyInput(secret, null), importAlg, Boolean(extractable), usages);
+    const secret = deriveSecretWith(alg, baseKey, length, Boolean(extractable));
+    return importDerived(secret, importAlg, Boolean(extractable), usages);
   }
 
   /**

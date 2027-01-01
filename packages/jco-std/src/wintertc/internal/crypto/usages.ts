@@ -17,6 +17,15 @@ export const ALL_USAGES: KeyUsage[] = [
   "unwrapKey",
 ];
 
+/** The usages of an HMAC key, and of the keys of a signature key pair. */
+export const SIGNING_USAGES: KeyUsage[] = ["sign", "verify"];
+
+/** The usages of an AES-GCM key. */
+export const CIPHER_USAGES: KeyUsage[] = ["encrypt", "decrypt", "wrapKey", "unwrapKey"];
+
+/** The usages of an HKDF or PBKDF2 key, and of an X25519 private key. */
+export const DERIVING_USAGES: KeyUsage[] = ["deriveKey", "deriveBits"];
+
 /**
  * Usage values the Modern Algorithms draft adds to the `KeyUsage` enum. They are valid enum values
  * (so they are a `SyntaxError` for these algorithms, not a `TypeError`), but no supported

@@ -142,6 +142,21 @@ export function missing(member: string): TypeError {
 }
 
 /**
+ * A member that normalization converted for this algorithm and operation.
+ *
+ * @param value - The member of the `Normalized`, or a key's algorithm.
+ * @param member - The member name.
+ * @returns The value.
+ * @throws `TypeError` if it is absent.
+ */
+export function need<Value>(value: Value | null | undefined, member: string): Value {
+  if (value === null || value === undefined) {
+    throw missing(member);
+  }
+  return value;
+}
+
+/**
  * The algorithm name of an `AlgorithmIdentifier`, converted as WebIDL converts the union
  * `(object or DOMString)`: an object is read as an `Algorithm` dictionary, anything else is
  * converted to a string.
@@ -302,7 +317,17 @@ export function hashBits(name: string): number {
 }
 
 /**
- * Whether the component supports a NIST curve.
+ * Whether a length in bits is one an AES key can have.
+ *
+ * @param bits - The length.
+ * @returns True for 128, 192 and 256.
+ */
+export function isAesLength(bits: number | null): bits is number {
+  return bits === 128 || bits === 192 || bits === 256;
+}
+
+/**
+ * Whether the host supports a NIST curve.
  *
  * @param namedCurve - The curve name.
  * @returns True for `"P-256"` and `"P-384"`.

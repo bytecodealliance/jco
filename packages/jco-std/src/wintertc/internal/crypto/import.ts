@@ -1,18 +1,13 @@
 /**
  * Importing keys, by algorithm.
  */
-import {
-  describeKey,
-  freeKey,
-  importJwk,
-  importPublicRaw,
-  importSecret,
-} from "jco:wintertc/crypto@0.1.0";
+import { importJwk, importPublicRaw, importSecret, secretLength } from "jco:wintertc/crypto@0.1.0";
+import type { Key as HostKey } from "jco:wintertc/crypto@0.1.0";
 
 import { copyBytes } from "../buffers.js";
-import { isSupportedCurve } from "./algorithm.js";
+import { isAesLength, isSupportedCurve, need } from "./algorithm.js";
 import type { Normalized } from "./algorithm.js";
-import { domError, keyOf } from "./errors.js";
+import { domError, host } from "./errors.js";
 import { aesJwkAlg, checkJwkCommon, hmacJwkAlg, jwkMaterial } from "./jwk.js";
 import {
   aesAlgorithm,
@@ -21,24 +16,28 @@ import {
   hmacAlgorithm,
   makeKey,
   plainAlgorithm,
+  releaseHostKey,
   stateOf,
 } from "./key.js";
 import type { CryptoKey } from "./key.js";
 import type { BufferSource, JsonWebKey, KeyFormat, KeyUsage } from "./types.js";
-import { checkUsages } from "./usages.js";
+import { checkUsages, CIPHER_USAGES, DERIVING_USAGES, SIGNING_USAGES } from "./usages.js";
 
-/** A raw or JWK key to import. */
+/** A key to import: raw bytes, a JWK, or a secret the host already holds. */
 export class KeyInput {
   readonly raw: Uint8Array | null;
   readonly jwk: JsonWebKey | null;
+  readonly secret: HostKey | null;
 
   /**
    * @param raw - The bytes, for every format but `jwk`.
    * @param jwk - The key, for `jwk`.
+   * @param secret - A secret key the host derived, in place of `raw`.
    */
-  constructor(raw: Uint8Array | null, jwk: JsonWebKey | null) {
+  constructor(raw: Uint8Array | null, jwk: JsonWebKey | null, secret: HostKey | null = null) {
     this.raw = raw;
     this.jwk = jwk;
+    this.secret = secret;
   }
 }
 
@@ -89,16 +88,6 @@ export function keyInput(format: KeyFormat, keyData: BufferSource | JsonWebKey):
 }
 
 /**
- * The length in bits of a secret key in the component.
- *
- * @param handle - The key handle.
- * @returns The length.
- */
-export function secretBits(handle: number): number {
-  return describeKey(handle).lengthBits;
-}
-
-/**
  * Import the material of an HMAC or AES-GCM key.
  *
  * @param name - The algorithm name.
@@ -109,7 +98,7 @@ export function secretBits(handle: number): number {
  * @param jwkAlg - The JWK `alg` for a key of the given length in bits.
  * @param extractable - Whether the key is extractable.
  * @param usages - The normalized usages.
- * @returns The component's key handle, and the key's length in bits.
+ * @returns The host's key, and its length in bits.
  */
 export function importSymmetric(
   name: string,
@@ -120,10 +109,14 @@ export function importSymmetric(
   jwkAlg: (bits: number) => string,
   extractable: boolean,
   usages: KeyUsage[],
-): { handle: number; bits: number } {
+): { hostKey: HostKey; bits: number } {
+  if (input.secret !== null) {
+    return { hostKey: input.secret, bits: secretLength(input.secret) };
+  }
   if (format === "raw" && input.raw !== null) {
-    const handle = keyOf(importSecret(input.raw, length, extractable));
-    return { handle, bits: secretBits(handle) };
+    const { raw } = input;
+    const hostKey = host(() => importSecret(raw, length, extractable));
+    return { hostKey, bits: secretLength(hostKey) };
   }
   if (format !== "jwk" || input.jwk === null) {
     rejectDerFormats(format);
@@ -138,13 +131,13 @@ export function importSymmetric(
   }
   checkJwkCommon(jwk, jwkUse, usages, extractable);
   const { alg } = jwk;
-  const handle = keyOf(importJwk("", jwkMaterial(jwk), false, length, extractable));
-  const bits = secretBits(handle);
+  const hostKey = host(() => importJwk("", jwkMaterial(jwk), false, length, extractable));
+  const bits = secretLength(hostKey);
   if (alg !== undefined && alg !== jwkAlg(bits)) {
-    freeKey(handle);
+    releaseHostKey(hostKey);
     throw domError("DataError", 'JWK "alg" does not match the algorithm');
   }
-  return { handle, bits };
+  return { hostKey, bits };
 }
 
 /**
@@ -167,9 +160,9 @@ export function importHmac(
   if (alg.length === 0) {
     throw domError("DataError", "length must not be zero");
   }
-  checkUsages(usages, ["sign", "verify"]);
-  const hash = alg.hash ?? "SHA-256";
-  const { handle, bits } = importSymmetric(
+  checkUsages(usages, SIGNING_USAGES);
+  const hash = need(alg.hash, "hash");
+  const { hostKey, bits } = importSymmetric(
     "HMAC",
     format,
     input,
@@ -180,10 +173,10 @@ export function importHmac(
     usages,
   );
   if (bits === 0) {
-    freeKey(handle);
+    releaseHostKey(hostKey);
     throw domError("DataError", "HMAC key must not be empty");
   }
-  return makeKey("secret", extractable, hmacAlgorithm(hash, bits), usages, handle);
+  return makeKey("secret", extractable, hmacAlgorithm(hash, bits), usages, hostKey);
 }
 
 /**
@@ -201,8 +194,8 @@ export function importAes(
   extractable: boolean,
   usages: KeyUsage[],
 ): CryptoKey {
-  checkUsages(usages, ["encrypt", "decrypt", "wrapKey", "unwrapKey"]);
-  const { handle, bits } = importSymmetric(
+  checkUsages(usages, CIPHER_USAGES);
+  const { hostKey, bits } = importSymmetric(
     "AES-GCM",
     format,
     input,
@@ -212,11 +205,11 @@ export function importAes(
     extractable,
     usages,
   );
-  if (bits !== 128 && bits !== 192 && bits !== 256) {
-    freeKey(handle);
+  if (!isAesLength(bits)) {
+    releaseHostKey(hostKey);
     throw domError("DataError", "AES key must be 128, 192 or 256 bits");
   }
-  return makeKey("secret", extractable, aesAlgorithm(bits), usages, handle);
+  return makeKey("secret", extractable, aesAlgorithm(bits), usages, hostKey);
 }
 
 /**
@@ -236,20 +229,16 @@ export function importKdf(
   extractable: boolean,
   usages: KeyUsage[],
 ): CryptoKey {
-  if (format !== "raw" || input.raw === null) {
+  const { raw, secret } = input;
+  if (format !== "raw" || (raw === null && secret === null)) {
     throw domError("NotSupportedError", `${name} keys can only be imported as raw`);
   }
-  checkUsages(usages, ["deriveKey", "deriveBits"]);
+  checkUsages(usages, DERIVING_USAGES);
   if (extractable) {
     throw domError("SyntaxError", `${name} keys cannot be extractable`);
   }
-  return makeKey(
-    "secret",
-    false,
-    plainAlgorithm(name),
-    usages,
-    keyOf(importSecret(input.raw, 0, false)),
-  );
+  const hostKey = secret ?? host(() => importSecret(raw ?? new Uint8Array(0), 0, false));
+  return makeKey("secret", false, plainAlgorithm(name), usages, hostKey);
 }
 
 /**
@@ -269,14 +258,15 @@ export function importEcdsa(
   extractable: boolean,
   usages: KeyUsage[],
 ): CryptoKey {
-  const namedCurve = alg.namedCurve ?? "";
+  const namedCurve = need(alg.namedCurve, "namedCurve");
   if (format === "raw" && input.raw !== null) {
     checkUsages(usages, ["verify"]);
     if (!isSupportedCurve(namedCurve)) {
       throw domError("NotSupportedError", `Curve "${namedCurve}" is not supported`);
     }
-    const handle = keyOf(importPublicRaw(namedCurve, input.raw));
-    return makeKey("public", extractable, ecAlgorithm(namedCurve), usages, handle);
+    const { raw } = input;
+    const hostKey = host(() => importPublicRaw(namedCurve, raw));
+    return makeKey("public", extractable, ecAlgorithm(namedCurve), usages, hostKey);
   }
   if (format !== "jwk" || input.jwk === null) {
     // The usage checks come before parsing, so they still apply to the unsupported formats.
@@ -316,13 +306,13 @@ export function importEcdsa(
   if (jwk.x === undefined || jwk.y === undefined) {
     throw domError("DataError", 'JWK "x" or "y" is missing');
   }
-  const handle = keyOf(importJwk(namedCurve, jwkMaterial(jwk), isPrivate, 0, extractable));
+  const hostKey = host(() => importJwk(namedCurve, jwkMaterial(jwk), isPrivate, 0, extractable));
   return makeKey(
     isPrivate ? "private" : "public",
     extractable,
     ecAlgorithm(namedCurve),
     usages,
-    handle,
+    hostKey,
   );
 }
 
@@ -344,17 +334,13 @@ export function importOkp(
   usages: KeyUsage[],
 ): CryptoKey {
   const signing = name === "Ed25519";
-  const privateUsages: KeyUsage[] = signing ? ["sign"] : ["deriveKey", "deriveBits"];
+  const privateUsages: KeyUsage[] = signing ? ["sign"] : DERIVING_USAGES;
   const publicUsages: KeyUsage[] = signing ? ["verify"] : [];
   if (format === "raw" && input.raw !== null) {
     checkUsages(usages, publicUsages);
-    return makeKey(
-      "public",
-      extractable,
-      plainAlgorithm(name),
-      usages,
-      keyOf(importPublicRaw(name, input.raw)),
-    );
+    const { raw } = input;
+    const hostKey = host(() => importPublicRaw(name, raw));
+    return makeKey("public", extractable, plainAlgorithm(name), usages, hostKey);
   }
   if (format !== "jwk" || input.jwk === null) {
     // The usage checks come before parsing, so they still apply to the unsupported formats.
@@ -378,13 +364,13 @@ export function importOkp(
   if (jwk.x === undefined) {
     throw domError("DataError", 'JWK "x" is missing');
   }
-  const handle = keyOf(importJwk(name, jwkMaterial(jwk), isPrivate, 0, extractable));
+  const hostKey = host(() => importJwk(name, jwkMaterial(jwk), isPrivate, 0, extractable));
   return makeKey(
     isPrivate ? "private" : "public",
     extractable,
     plainAlgorithm(name),
     usages,
-    handle,
+    hostKey,
   );
 }
 
@@ -430,4 +416,28 @@ export function importAny(
     throw domError("SyntaxError", "Usages must not be empty for a secret or private key");
   }
   return key;
+}
+
+/**
+ * Make a key of a secret the host derived, as `importAny` does of raw bytes. The host discards
+ * the secret if the key can't be made.
+ *
+ * @param secret - The host's secret key.
+ * @param alg - The algorithm normalized for `importKey`.
+ * @param extractable - Whether the key is extractable.
+ * @param usages - The normalized usages.
+ * @returns The key.
+ */
+export function importDerived(
+  secret: HostKey,
+  alg: Normalized,
+  extractable: boolean,
+  usages: KeyUsage[],
+): CryptoKey {
+  try {
+    return importAny("raw", new KeyInput(null, null, secret), alg, extractable, usages);
+  } catch (error) {
+    releaseHostKey(secret);
+    throw error;
+  }
 }

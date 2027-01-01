@@ -1,12 +1,13 @@
 /**
  * JSON Web Keys: the checks on import, and export.
  */
-import { exportJwk as componentExportJwk } from "jco:wintertc/crypto@0.1.0";
+import { exportJwk as hostExportJwk } from "jco:wintertc/crypto@0.1.0";
 import type { JwkMaterial } from "jco:wintertc/crypto@0.1.0";
 
 import { Utf8Decoder, utf8Encode } from "../utf8.js";
-import { domError, jwkOf } from "./errors.js";
-import { stateOf } from "./key.js";
+import { need } from "./algorithm.js";
+import { domError, host } from "./errors.js";
+import { hostKeyOf, stateOf } from "./key.js";
 import type { CryptoKey } from "./key.js";
 import type { JsonWebKey, KeyUsage } from "./types.js";
 
@@ -81,7 +82,7 @@ export function checkJwkCommon(
 }
 
 /**
- * The key-material members of a JWK, for the component.
+ * The key-material members of a JWK, for the host.
  *
  * @param jwk - The key.
  * @returns The members.
@@ -115,7 +116,8 @@ export function finishJwk(jwk: JsonWebKey, key: CryptoKey): void {
  */
 export function exportJwk(key: CryptoKey): JsonWebKey {
   const state = stateOf(key);
-  const material = jwkOf(componentExportJwk(state.handle));
+  const hostKey = hostKeyOf(key);
+  const material = host(() => hostExportJwk(hostKey));
   const name = state.algorithm.name;
   const jwk: JsonWebKey = {};
   if (name === "HMAC" || name === "AES-GCM") {
@@ -123,11 +125,11 @@ export function exportJwk(key: CryptoKey): JsonWebKey {
     jwk.k = material.k;
     jwk.alg =
       name === "HMAC"
-        ? hmacJwkAlg(state.algorithm.hash ?? "SHA-256")
-        : aesJwkAlg(state.algorithm.length ?? 0);
+        ? hmacJwkAlg(need(state.algorithm.hash, "hash"))
+        : aesJwkAlg(need(state.algorithm.length, "length"));
   } else if (name === "ECDSA") {
     jwk.kty = "EC";
-    jwk.crv = state.algorithm.namedCurve ?? "";
+    jwk.crv = need(state.algorithm.namedCurve, "namedCurve");
     jwk.x = material.x;
     jwk.y = material.y;
     if (material.d !== "") {

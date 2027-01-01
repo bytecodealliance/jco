@@ -1,12 +1,12 @@
 /**
  * The checks before exporting a key, and the raw format.
  */
-import { exportRaw as componentExportRaw } from "jco:wintertc/crypto@0.1.0";
+import { exportRaw as hostExportRaw } from "jco:wintertc/crypto@0.1.0";
 
 import { lookupName } from "./algorithm.js";
-import { bytesOf, domError } from "./errors.js";
+import { domError, host } from "./errors.js";
 import { rejectDerFormats } from "./import.js";
-import { isCryptoKey, stateOf } from "./key.js";
+import { hostKeyOf, isCryptoKey, stateOf } from "./key.js";
 import type { CryptoKey } from "./key.js";
 import type { KeyFormat } from "./types.js";
 
@@ -41,5 +41,6 @@ export function exportRaw(key: CryptoKey): Uint8Array {
   if (stateOf(key).type === "private") {
     throw domError("InvalidAccessError", "Private keys cannot be exported as raw");
   }
-  return bytesOf(componentExportRaw(stateOf(key).handle));
+  const hostKey = hostKeyOf(key);
+  return host(() => hostExportRaw(hostKey));
 }

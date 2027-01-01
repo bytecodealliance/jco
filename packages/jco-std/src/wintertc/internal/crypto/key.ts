@@ -1,9 +1,9 @@
 /**
- * `CryptoKey`, its internal slots, and the lifetime of its material in the crypto component.
+ * `CryptoKey`, its internal slots, and the host's key behind it.
  */
-import { freeKey } from "jco:wintertc/crypto@0.1.0";
+import { disposeKey } from "jco:wintertc/crypto@0.1.0";
+import type { Key as HostKey } from "jco:wintertc/crypto@0.1.0";
 
-import { HandleRegistry } from "../handle-registry.js";
 import { domError } from "./errors.js";
 import type {
   AesKeyAlgorithm,
@@ -57,8 +57,8 @@ export class CryptoKeyState {
   readonly extractable: boolean;
   readonly algorithm: AlgorithmSlot;
   readonly usages: KeyUsage[];
-  /** The component's key handle; 0 once the material has been freed. */
-  handle: number;
+  /** The host's key; `null` once it has been disposed of. */
+  hostKey: HostKey | null;
   /** The object `CryptoKey.algorithm` returns. */
   readonly algorithmCached: KeyAlgorithm;
   /** The array `CryptoKey.usages` returns. */
@@ -69,20 +69,20 @@ export class CryptoKeyState {
    * @param extractable - Whether the key can be exported.
    * @param algorithm - The key's algorithm.
    * @param usages - The normalized usages.
-   * @param handle - The component's key handle.
+   * @param hostKey - The host's key.
    */
   constructor(
     type: KeyType,
     extractable: boolean,
     algorithm: AlgorithmSlot,
     usages: KeyUsage[],
-    handle: number,
+    hostKey: HostKey,
   ) {
     this.type = type;
     this.extractable = extractable;
     this.algorithm = algorithm;
     this.usages = usages;
-    this.handle = handle;
+    this.hostKey = hostKey;
     this.algorithmCached = algorithmObject(algorithm);
     this.usagesCached = usages.slice();
   }
@@ -172,10 +172,6 @@ export class CryptoKey {
   }
 }
 
-/** Frees the material of keys that are garbage collected. */
-// It holds no state until a key is tracked, so creating it at module scope has no effect.
-const collectedKeys = /* @__PURE__ */ new HandleRegistry(freeKey);
-
 /**
  * Create a `CryptoKey`.
  *
@@ -183,47 +179,73 @@ const collectedKeys = /* @__PURE__ */ new HandleRegistry(freeKey);
  * @param extractable - Whether it can be exported.
  * @param algorithm - Its algorithm.
  * @param usages - Its normalized usages.
- * @param handle - The component's key handle.
- * @returns The key, whose material is freed when it is garbage collected.
+ * @param hostKey - The host's key, which the host discards when the key is garbage collected.
+ * @returns The key.
  */
 export function makeKey(
   type: KeyType,
   extractable: boolean,
   algorithm: AlgorithmSlot,
   usages: KeyUsage[],
-  handle: number,
+  hostKey: HostKey,
 ): CryptoKey {
-  const state = new CryptoKeyState(type, extractable, algorithm, usages, handle);
-  pendingState = state;
-  const key = new CryptoKey();
-  collectedKeys.track(key, handle, state);
-  return key;
+  pendingState = new CryptoKeyState(type, extractable, algorithm, usages, hostKey);
+  return new CryptoKey();
 }
 
 /**
- * Free a key's material in the component and stop tracking it for garbage collection. Does
- * nothing if it was already freed.
+ * The host's key behind a `CryptoKey`.
+ *
+ * @param key - The key.
+ * @returns The host's key.
+ * @throws `InvalidAccessError` if the key was disposed of.
+ */
+export function hostKeyOf(key: CryptoKey): HostKey {
+  const { hostKey } = stateOf(key);
+  if (hostKey === null) {
+    throw domError("InvalidAccessError", "Key was disposed of");
+  }
+  return hostKey;
+}
+
+/** The host keys given back to the host, which must not be passed to it again. */
+// Creating the set at module scope has no observable effect.
+const released = /* @__PURE__ */ new WeakSet<HostKey>();
+
+/**
+ * Give a key back to the host, which discards its material. Does nothing if it was given back
+ * before.
+ *
+ * @param hostKey - The host's key.
+ */
+export function releaseHostKey(hostKey: HostKey): void {
+  if (!released.has(hostKey)) {
+    released.add(hostKey);
+    disposeKey(hostKey);
+  }
+}
+
+/**
+ * Have the host discard a key's material. Does nothing if it already has.
  *
  * @param state - The key's state.
  */
 export function disposeKeyState(state: CryptoKeyState): void {
-  if (state.handle === 0) {
-    return;
+  const { hostKey } = state;
+  if (hostKey !== null) {
+    state.hostKey = null;
+    releaseHostKey(hostKey);
   }
-  collectedKeys.untrack(state);
-  freeKey(state.handle);
-  state.handle = 0;
 }
 
 /**
- * Free the component-side material of a key now, rather than when the key is garbage collected.
+ * Have the host discard a key's material now, rather than when the key is garbage collected.
  *
  * Non-standard: the Web Cryptography API has no way to release a key. It exists because key
- * material lives in the composed crypto component, outside the JavaScript heap, and is otherwise
- * freed only when the key is garbage collected (through `FinalizationRegistry`, on engines that
- * have it), which may be late or never; a component that creates many short-lived keys can free
- * them deterministically. The key must not be used afterwards; operations on it reject with
- * `InvalidAccessError`. Repeated calls are harmless.
+ * material is held by the host, outside the JavaScript heap, and is otherwise discarded only when
+ * the key is garbage collected, which may be late or never; a component that creates many
+ * short-lived keys can release them deterministically. The key must not be used afterwards;
+ * operations on it reject with `InvalidAccessError`. Repeated calls are harmless.
  *
  * @param key - The key to dispose of.
  * @throws `TypeError` if `key` is not a `CryptoKey`.

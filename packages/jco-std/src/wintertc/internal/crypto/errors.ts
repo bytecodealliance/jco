@@ -1,14 +1,6 @@
 /**
- * Exceptions, and unwrapping the outcomes the crypto component returns.
+ * Exceptions, and the failures the host reports.
  */
-import type {
-  BytesOutcome,
-  JwkMaterial,
-  JwkOutcome,
-  KeyOutcome,
-  VerifyOutcome,
-} from "jco:wintertc/crypto@0.1.0";
-
 import { DOMException } from "../../dom-exception.js";
 
 /**
@@ -23,68 +15,52 @@ export function domError(name: string, message: string): DOMException {
 }
 
 /**
- * The exception for a failure reported by the component.
+ * The interface's `error` record in a value, if it is one.
  *
- * @param name - The `DOMException` name the component chose.
- * @param message - The message.
- * @returns The exception to throw.
+ * @param value - Any value.
+ * @returns The exception for the record, or `null`.
  */
-export function fromComponent(name: string, message: string): DOMException {
+function fromRecord(value: unknown): DOMException | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const name: unknown = Reflect.get(value, "name");
+  const message: unknown = Reflect.get(value, "message");
+  if (typeof name !== "string" || typeof message !== "string") {
+    return null;
+  }
   return domError(name === "" ? "OperationError" : name, message);
 }
 
 /**
- * Unwrap a component byte outcome.
+ * Call a `jco:wintertc/crypto` function that returns a `result`.
  *
- * @param outcome - The outcome.
- * @returns The bytes.
- * @throws The failure as a `DOMException`.
- */
-export function bytesOf(outcome: BytesOutcome): Uint8Array {
-  if (!outcome.ok) {
-    throw fromComponent(outcome.errorName, outcome.message);
-  }
-  return outcome.value;
-}
-
-/**
- * Unwrap a component key outcome.
+ * Guest toolchains hand a `result` to JavaScript in different ways: the value or a thrown `error`
+ * record, the value or a thrown `Error` with the record as its `payload`, or an object with a
+ * `tag` and a `val`. All three are read here.
  *
- * @param outcome - The outcome.
- * @returns The key handle.
- * @throws The failure as a `DOMException`.
+ * @param call - The call.
+ * @returns The `ok` value.
+ * @throws The `error` as a `DOMException`; anything else the call throws, as it is.
  */
-export function keyOf(outcome: KeyOutcome): number {
-  if (!outcome.ok) {
-    throw fromComponent(outcome.errorName, outcome.message);
+export function host<Value>(call: () => Value): Value {
+  let result: unknown;
+  try {
+    result = call();
+  } catch (thrown) {
+    const isError = thrown instanceof Error;
+    const payload: unknown = isError ? Reflect.get(thrown, "payload") : thrown;
+    throw fromRecord(payload) ?? thrown;
   }
-  return outcome.handle;
-}
-
-/**
- * Unwrap a component verification outcome.
- *
- * @param outcome - The outcome.
- * @returns Whether the signature is valid.
- * @throws The failure as a `DOMException`.
- */
-export function validOf(outcome: VerifyOutcome): boolean {
-  if (!outcome.ok) {
-    throw fromComponent(outcome.errorName, outcome.message);
+  if (typeof result === "object" && result !== null) {
+    const tag: unknown = Reflect.get(result, "tag");
+    if (tag === "ok" || tag === "err") {
+      const value: unknown = Reflect.get(result, "val");
+      if (tag === "ok") {
+        return value as Value;
+      }
+      throw fromRecord(value) ?? domError("OperationError", "the operation failed");
+    }
   }
-  return outcome.valid;
-}
-
-/**
- * Unwrap a component JWK outcome.
- *
- * @param outcome - The outcome.
- * @returns The JWK material members; absent ones are empty strings.
- * @throws The failure as a `DOMException`.
- */
-export function jwkOf(outcome: JwkOutcome): JwkMaterial {
-  if (!outcome.ok) {
-    throw fromComponent(outcome.errorName, outcome.message);
-  }
-  return outcome.material;
+  return result as Value;
 }

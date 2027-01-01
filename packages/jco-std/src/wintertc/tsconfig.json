@@ -29,5 +29,7 @@
       "wasi:cli/stderr@0.3.0": ["./generated/types/interfaces/wasi-cli-stderr.d.ts"]
     }
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts"],
+  // Host implementations of the `jco:wintertc` interfaces run in Node.js, not in a component.
+  "exclude": ["host/**"]
 }
