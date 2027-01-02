@@ -9,6 +9,7 @@
     "all": "pnpm run build:component && pnpm run transpile && pnpm run demo"
   },
   "dependencies": {
-    "@bytecodealliance/jco": "1.31.0"
+    "@bytecodealliance/jco": "1.31.0",
+    "@bytecodealliance/preview2-shim": "^0.32.0"
   }
 }

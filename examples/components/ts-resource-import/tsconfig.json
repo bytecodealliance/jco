@@ -2,7 +2,8 @@
   "compilerOptions": {
     "noEmitOnError": true,
     "lib": [
-      "esnext"
+      "esnext",
+      "dom"
     ],
     "target": "es2024",
     "module": "nodenext",

@@ -26,8 +26,9 @@ async function main() {
     };
 
     // The transpiled component looks up WASI imports by unversioned name,
-    // so one import object serves every 0.2.x version it uses.
-    const { resources } = await instantiate(loader, new WASIShim().getImportObject());
+    // so one import object serves every 0.2.x version it uses. The generated
+    // types list the versioned names only, hence the cast.
+    const { resources } = await instantiate(loader, new WASIShim().getImportObject() as any);
 
     // TODO: disposable resources are not yet implemented properly
     // {
